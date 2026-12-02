@@ -337,6 +337,26 @@
       "category_provenance": "default_drpy"
     },
     {
+      "key": "drpyS_非凡采集[采]",
+      "name": "非凡",
+      "type": 4,
+      "api": "http://127.0.0.1:5757/api/非凡采集[采]?pwd=ponyo-local-drpy",
+      "searchable": 2,
+      "filterable": 0,
+      "quickSearch": 1,
+      "title": "非凡采集[采]",
+      "类型": "影视",
+      "lang": "ds",
+      "ext": "",
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫"
+      ],
+      "category_provenance": "default_drpy"
+    },
+    {
       "id": "9c3bab8d-99c1-4c72-8771-cef896b3c56a",
       "key": "红牛资源",
       "name": "红牛",
@@ -373,26 +393,6 @@
       "filterable": 1,
       "quickSearch": 0,
       "title": "girigiri愛動漫",
-      "类型": "影视",
-      "lang": "ds",
-      "ext": "",
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫"
-      ],
-      "category_provenance": "default_drpy"
-    },
-    {
-      "key": "drpyS_非凡采集[采]",
-      "name": "非凡",
-      "type": 4,
-      "api": "http://127.0.0.1:5757/api/非凡采集[采]?pwd=ponyo-local-drpy",
-      "searchable": 2,
-      "filterable": 0,
-      "quickSearch": 1,
-      "title": "非凡采集[采]",
       "类型": "影视",
       "lang": "ds",
       "ext": "",
@@ -480,46 +480,6 @@
       "category_provenance": "default_drpy"
     },
     {
-      "key": "jisuzy",
-      "name": "极速",
-      "type": 1,
-      "api": "https://jszyapi.com/api.php/provide/vod/from/jsm3u8/at/json/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电视剧",
-        "电影",
-        "动漫",
-        "综艺",
-        "体育",
-        "短剧",
-        "其他"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "drpyS_热播影视[优]",
-      "name": "热播",
-      "type": 4,
-      "api": "http://127.0.0.1:5757/api/热播影视[优]?pwd=ponyo-local-drpy",
-      "searchable": 1,
-      "filterable": 1,
-      "quickSearch": 1,
-      "title": "热播影视[优]",
-      "author": "EylinSir",
-      "类型": "影视",
-      "lang": "ds",
-      "ext": "",
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫"
-      ],
-      "category_provenance": "default_drpy"
-    },
-    {
       "searchable": 1,
       "search": 1,
       "quickSearch": 1,
@@ -536,22 +496,24 @@
       "category_provenance": "detected"
     },
     {
-      "key": "csp_tt",
-      "name": "天堂",
-      "type": 1,
-      "api": "http://dyttzy5.tv/api.php/provide/vod/from/dyttm3u8/",
-      "playUrl": "",
+      "key": "drpyS_wai76[画]",
+      "name": "wai76",
+      "type": 4,
+      "api": "http://127.0.0.1:5757/api/wai76[画]?pwd=ponyo-local-drpy",
       "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "playerType": 2,
+      "filterable": 0,
+      "quickSearch": 0,
+      "title": "wai76[画]",
+      "类型": "图片",
+      "lang": "ds",
+      "ext": "",
       "categories": [
         "电影",
         "电视剧",
         "综艺",
         "动漫"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "default_drpy"
     },
     {
       "key": "大奶子",
@@ -610,15 +572,16 @@
       "category_provenance": "detected"
     },
     {
-      "key": "drpyS_wai76[画]",
-      "name": "wai76",
+      "key": "drpyS_热播影视[优]",
+      "name": "热播",
       "type": 4,
-      "api": "http://127.0.0.1:5757/api/wai76[画]?pwd=ponyo-local-drpy",
+      "api": "http://127.0.0.1:5757/api/热播影视[优]?pwd=ponyo-local-drpy",
       "searchable": 1,
-      "filterable": 0,
-      "quickSearch": 0,
-      "title": "wai76[画]",
-      "类型": "图片",
+      "filterable": 1,
+      "quickSearch": 1,
+      "title": "热播影视[优]",
+      "author": "EylinSir",
+      "类型": "影视",
       "lang": "ds",
       "ext": "",
       "categories": [
@@ -630,25 +593,14 @@
       "category_provenance": "default_drpy"
     },
     {
-      "key": "*鲨鱼资源",
-      "name": "鲨鱼",
+      "key": "cms_非凡备用",
+      "name": "非凡备用",
       "type": 1,
-      "api": "https://www.shayuzy.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "style": {
-        "type": "rect",
-        "ratio": 1.6
-      }
-    },
-    {
-      "key": "s14",
-      "name": "非凡资源",
-      "type": 1,
-      "api": "https://api.ffzyapi.com/api.php/provide/vod/from/ffm3u8/at/json/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
+      "api": "https://ffzy.tv/api.php/provide/vod/?from=ffm3u8",
+      "searchable": 0,
+      "quickSearch": 0,
+      "filterable": 0,
+      "changeable": 1,
       "categories": [
         "电影",
         "电视剧",
@@ -674,6 +626,21 @@
       "category_provenance": "detected"
     },
     {
+      "api": "http://ys.cxkjg.cn/api/provide/vod?source=1840804598",
+      "filterable": 1,
+      "key": "source_1840804598",
+      "name": "非凡",
+      "quickSearch": 1,
+      "searchable": 1,
+      "type": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "动漫"
+      ],
+      "category_provenance": "detected"
+    },
+    {
       "key": "drpyS_飞牛影视",
       "name": "飞牛",
       "type": 4,
@@ -683,6 +650,26 @@
       "quickSearch": 1,
       "title": "飞牛影视",
       "author": "EylinSir",
+      "类型": "影视",
+      "lang": "ds",
+      "ext": "",
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫"
+      ],
+      "category_provenance": "default_drpy"
+    },
+    {
+      "key": "drpyS_247看",
+      "name": "247看",
+      "type": 4,
+      "api": "http://127.0.0.1:5757/api/247看?pwd=ponyo-local-drpy",
+      "searchable": 2,
+      "filterable": 0,
+      "quickSearch": 0,
+      "title": "247看",
       "类型": "影视",
       "lang": "ds",
       "ext": "",
@@ -716,26 +703,6 @@
       "category_provenance": "detected"
     },
     {
-      "key": "drpyS_247看",
-      "name": "247看",
-      "type": 4,
-      "api": "http://127.0.0.1:5757/api/247看?pwd=ponyo-local-drpy",
-      "searchable": 2,
-      "filterable": 0,
-      "quickSearch": 0,
-      "title": "247看",
-      "类型": "影视",
-      "lang": "ds",
-      "ext": "",
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫"
-      ],
-      "category_provenance": "default_drpy"
-    },
-    {
       "key": "drpyS_毒舌影视[优]",
       "name": "毒舌",
       "type": 4,
@@ -756,17 +723,20 @@
       "category_provenance": "default_drpy"
     },
     {
-      "api": "http://ys.cxkjg.cn/api/provide/vod?source=1840804598",
-      "filterable": 1,
-      "key": "source_1840804598",
-      "name": "非凡",
-      "quickSearch": 1,
-      "searchable": 1,
+      "key": "csp_tt",
+      "name": "天堂",
       "type": 1,
+      "api": "http://dyttzy5.tv/api.php/provide/vod/from/dyttm3u8/",
+      "playUrl": "",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2,
       "categories": [
         "电影",
         "电视剧",
-        "综艺"
+        "综艺",
+        "动漫"
       ],
       "category_provenance": "detected"
     },
@@ -805,23 +775,6 @@
       "category_provenance": "detected"
     },
     {
-      "key": "暴风采集",
-      "name": "暴风影音",
-      "type": 1,
-      "api": "https://app.bfzyapi.com/api.php/provide/vod/",
-      "playUrl": "",
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "其他",
-        "体育",
-        "短剧"
-      ],
-      "category_provenance": "cache"
-    },
-    {
       "key": "360资源",
       "name": "360",
       "type": 0,
@@ -835,27 +788,6 @@
         "动漫",
         "体育",
         "短剧"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "wujinapi.com",
-      "name": "无尽",
-      "type": 1,
-      "api": "https://api.wujinapi.com/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "纪录片",
-        "体育",
-        "其他",
-        "短剧",
-        "少儿"
       ],
       "category_provenance": "detected"
     },
@@ -932,18 +864,17 @@
       "category_provenance": "detected"
     },
     {
-      "key": "hgyx.vip",
-      "name": "HG",
+      "key": "创享",
+      "name": "创享 |",
       "type": 1,
-      "api": "https://hong.hgyx.vip/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
+      "api": "https://ys.cxkjg.cn/api/provide/vod/",
       "categories": [
-        "影视片",
-        "影视剧",
-        "综艺",
+        "电视剧",
+        "电影",
+        "纪录片",
         "动漫",
+        "综艺",
+        "体育",
         "短剧"
       ],
       "category_provenance": "detected"
@@ -968,24 +899,21 @@
       "category_provenance": "detected"
     },
     {
-      "key": "drpyS_麦田影院",
-      "name": "麦田",
-      "type": 4,
-      "api": "http://127.0.0.1:5757/api/麦田影院?pwd=ponyo-local-drpy",
-      "searchable": 2,
-      "filterable": 0,
-      "quickSearch": 0,
-      "title": "麦田影院",
-      "类型": "影视",
-      "lang": "ds",
-      "ext": "",
+      "key": "大众资源",
+      "name": "大众资源-刺桐",
+      "type": 1,
+      "api": "https://cdn.dzzyapi.com/api.php/provide/vod/?ac=list",
+      "searchable": 1,
+      "quickSearch": 1,
       "categories": [
         "电影",
         "电视剧",
         "综艺",
-        "动漫"
+        "动漫",
+        "短剧",
+        "纪录片"
       ],
-      "category_provenance": "default_drpy"
+      "category_provenance": "detected"
     },
     {
       "key": "drpyS_映像星球",
@@ -1008,23 +936,6 @@
       "category_provenance": "default_drpy"
     },
     {
-      "key": "大众资源",
-      "name": "大众资源-刺桐",
-      "type": 1,
-      "api": "https://cdn.dzzyapi.com/api.php/provide/vod/?ac=list",
-      "searchable": 1,
-      "quickSearch": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "短剧",
-        "纪录片"
-      ],
-      "category_provenance": "detected"
-    },
-    {
       "key": "srcX7",
       "name": "subozy",
       "type": 1,
@@ -1038,6 +949,23 @@
         "体育",
         "短剧",
         "其他"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "key": "hgyx.vip",
+      "name": "HG",
+      "type": 1,
+      "api": "https://hong.hgyx.vip/api.php/provide/vod",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "影视片",
+        "影视剧",
+        "综艺",
+        "动漫",
+        "短剧"
       ],
       "category_provenance": "detected"
     },
@@ -1060,14 +988,14 @@
       "category_provenance": "detected"
     },
     {
-      "key": "drpyS_枫林影视",
-      "name": "枫林",
+      "key": "drpyS_麦田影院",
+      "name": "麦田",
       "type": 4,
-      "api": "http://127.0.0.1:5757/api/枫林影视?pwd=ponyo-local-drpy",
+      "api": "http://127.0.0.1:5757/api/麦田影院?pwd=ponyo-local-drpy",
       "searchable": 2,
       "filterable": 0,
       "quickSearch": 0,
-      "title": "枫林影视",
+      "title": "麦田影院",
       "类型": "影视",
       "lang": "ds",
       "ext": "",
@@ -1101,20 +1029,44 @@
       "category_provenance": "detected"
     },
     {
-      "key": "创享",
-      "name": "创享 |",
-      "type": 1,
-      "api": "https://ys.cxkjg.cn/api/provide/vod/",
+      "key": "drpyS_枫林影视",
+      "name": "枫林",
+      "type": 4,
+      "api": "http://127.0.0.1:5757/api/枫林影视?pwd=ponyo-local-drpy",
+      "searchable": 2,
+      "filterable": 0,
+      "quickSearch": 0,
+      "title": "枫林影视",
+      "类型": "影视",
+      "lang": "ds",
+      "ext": "",
       "categories": [
-        "电视剧",
         "电影",
-        "纪录片",
-        "动漫",
+        "电视剧",
         "综艺",
-        "体育",
-        "短剧"
+        "动漫"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "default_drpy"
+    },
+    {
+      "key": "drpyS_旺旺影视",
+      "name": "旺旺",
+      "type": 4,
+      "api": "http://127.0.0.1:5757/api/旺旺影视?pwd=ponyo-local-drpy",
+      "searchable": 2,
+      "filterable": 1,
+      "quickSearch": 0,
+      "title": "旺旺影视",
+      "类型": "影视",
+      "lang": "ds",
+      "ext": "",
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫"
+      ],
+      "category_provenance": "default_drpy"
     },
     {
       "key": "iqiyizyapi.com",
@@ -1129,8 +1081,7 @@
         "电视剧",
         "综艺",
         "动漫",
-        "体育",
-        "短剧"
+        "体育"
       ],
       "category_provenance": "detected"
     },
@@ -1152,6 +1103,15 @@
         "短剧"
       ],
       "category_provenance": "detected"
+    },
+    {
+      "api": "http://ys.cxkjg.cn/api/provide/vod?source=1470828922",
+      "filterable": 1,
+      "key": "source_1470828922",
+      "name": "量子",
+      "quickSearch": 1,
+      "searchable": 1,
+      "type": 1
     },
     {
       "key": "量子资源_2",
@@ -1284,6 +1244,26 @@
       "category_provenance": "detected"
     },
     {
+      "key": "jisuzy",
+      "name": "极速",
+      "type": 1,
+      "api": "https://www.jisuzy.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电视剧",
+        "电影",
+        "动漫",
+        "综艺",
+        "体育",
+        "短剧",
+        "其他"
+      ],
+      "ext": "",
+      "category_provenance": "detected"
+    },
+    {
       "key": "src_13",
       "name": "极速2",
       "type": 1,
@@ -1321,33 +1301,34 @@
       "category_provenance": "detected"
     },
     {
-      "key": "drpyS_旺旺影视",
-      "name": "旺旺",
-      "type": 4,
-      "api": "http://127.0.0.1:5757/api/旺旺影视?pwd=ponyo-local-drpy",
-      "searchable": 2,
+      "key": "wujinapi.com",
+      "name": "无尽",
+      "type": 1,
+      "api": "https://api.wujinapi.com/api.php/provide/vod",
+      "searchable": 1,
+      "quickSearch": 1,
       "filterable": 1,
-      "quickSearch": 0,
-      "title": "旺旺影视",
-      "类型": "影视",
-      "lang": "ds",
-      "ext": "",
       "categories": [
         "电影",
         "电视剧",
         "综艺",
-        "动漫"
+        "动漫",
+        "纪录片",
+        "体育",
+        "其他",
+        "短剧",
+        "少儿"
       ],
-      "category_provenance": "default_drpy"
+      "category_provenance": "detected"
     },
     {
-      "key": "apibdzy.com",
-      "name": "百度云",
+      "key": "百度",
+      "name": "百度",
       "type": 1,
-      "api": "https://api.apibdzy.com/api.php/provide/vod",
+      "api": "https://api.apibdzy.com/api.php/provide/vod/?ac=list",
       "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
+      "filterable": 0,
+      "jar": "https://ghproxy.net/https://raw.githubusercontent.com/liu673cn/box/main/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
       "categories": [
         "电影",
         "电视剧",
@@ -1448,6 +1429,35 @@
       "category_provenance": "detected"
     },
     {
+      "key": "fqzy资源",
+      "name": "国产",
+      "type": 1,
+      "api": "https://fqzy.me/api.php/provide/vod/?ac=list",
+      "quickSearch": 1,
+      "searchable": 1,
+      "filterable": 0,
+      "categories": [
+        "视频一区",
+        "视频二区",
+        "视频三区",
+        "短剧"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "id": "62",
+      "key": "桃花资源",
+      "name": "桃花",
+      "api": "https://thzy1.me/api.php/provide/vod/",
+      "playUrl": "",
+      "search": 1,
+      "group": "影视",
+      "type": 1,
+      "ext": "",
+      "categories": "",
+      "isActive": true
+    },
+    {
       "key": "fqzy_me",
       "name": "番茄",
       "type": 1,
@@ -1458,7 +1468,8 @@
       "categories": [
         "视频一区",
         "视频二区",
-        "视频三区"
+        "视频三区",
+        "短剧"
       ],
       "category_provenance": "detected"
     },
@@ -1476,7 +1487,8 @@
       "categories": [
         "视频一区",
         "视频二区",
-        "视频三区"
+        "视频三区",
+        "短剧"
       ],
       "category_provenance": "detected"
     },
@@ -1557,6 +1569,38 @@
       "category_provenance": "detected"
     },
     {
+      "searchable": 1,
+      "search": 1,
+      "quickSearch": 1,
+      "api": "https://hsckzy888.com/api.php/provide/vod/from/hsckm3u8/at/json",
+      "key": "黄仓",
+      "type": 1,
+      "name": "黄仓",
+      "categories": [
+        "动漫",
+        "其他",
+        "OnlyFans"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "api": "http://ys.cxkjg.cn/api/provide/vod?source=2680151544",
+      "filterable": 1,
+      "key": "source_2680151544",
+      "name": "金鹰",
+      "quickSearch": 1,
+      "searchable": 1,
+      "type": 1,
+      "categories": [
+        "电视剧",
+        "纪录片",
+        "动漫",
+        "综艺",
+        "短剧"
+      ],
+      "category_provenance": "detected"
+    },
+    {
       "key": "subocj.com",
       "name": "速播",
       "type": 1,
@@ -1597,25 +1641,6 @@
       "category_provenance": "detected"
     },
     {
-      "key": "s11",
-      "name": "巨量",
-      "type": 1,
-      "api": "https://api.juliang.live/api/provide/vod/at/json/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "短剧",
-        "体育",
-        "AI制作"
-      ],
-      "category_provenance": "detected"
-    },
-    {
       "key": "huyazy.net",
       "name": "虎牙",
       "type": 1,
@@ -1652,7 +1677,7 @@
         "短剧",
         "其他"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "cache"
     },
     {
       "key": "suboziyuan.net",
@@ -1696,45 +1721,6 @@
         "动漫",
         "体育",
         "短剧"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "huyazy_net",
-      "name": "虎牙资源站",
-      "type": 1,
-      "api": "https://huyazy.net/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "rating": 4.4,
-      "categories": [
-        "电视剧",
-        "电影",
-        "动漫",
-        "综艺",
-        "体育",
-        "短剧",
-        "其他"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "subocj_com",
-      "name": "速播资源站",
-      "type": 1,
-      "api": "https://subocj.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "rating": 4.4,
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "纪录片",
-        "体育",
-        "短剧",
-        "其他"
       ],
       "category_provenance": "detected"
     }
