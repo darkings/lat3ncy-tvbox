@@ -207,6 +207,7 @@ public class LivePlayActivity extends BaseActivity {
     /** 换台快照层缓冲调度 */
     private LoadingIndicator mSnapshotLoadingIndicator;
     private View ll_right_top_huikan;
+    private View ll_right_top_status;
     private View divLoadEpg;
     private TextView tv_arrow;
     private LinearLayout divEpg;
@@ -325,6 +326,7 @@ public class LivePlayActivity extends BaseActivity {
         txtNoEpg = (TextView) findViewById(R.id.txtNoEpg);
         ll_right_top_loading = findViewById(R.id.ll_right_top_loading);
         ll_right_top_huikan = findViewById(R.id.ll_right_top_huikan);
+        ll_right_top_status = findViewById(R.id.ll_right_top_status);
         divLoadEpg = (View) findViewById(R.id.divLoadEpg);
         tv_arrow = (TextView) findViewById(R.id.tv_arrow);
         divEpg = (LinearLayout) findViewById(R.id.divEPG);
@@ -1101,7 +1103,9 @@ public class LivePlayActivity extends BaseActivity {
                 countDownTimer.cancel();
             }
             if(!tip_epg1.getText().equals("暂无信息")){
-                ll_right_top_loading.setVisibility(View.VISIBLE);
+                if (tvRightSettingLayout == null || tvRightSettingLayout.getVisibility() != View.VISIBLE) {
+                    ll_right_top_loading.setVisibility(View.VISIBLE);
+                }
                 if (mChannelSwitchIndicator != null) mChannelSwitchIndicator.hide();
                 if (iv_circle_bg != null) iv_circle_bg.setVisibility(View.GONE);
                 ll_epg.setVisibility(View.VISIBLE);
@@ -2136,6 +2140,22 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
+    private void setRightTopOverlaysSuppressed(boolean suppressed) {
+        if (suppressed) {
+            if (ll_right_top_loading != null) ll_right_top_loading.setVisibility(View.GONE);
+            if (ll_right_top_huikan != null) ll_right_top_huikan.setVisibility(View.GONE);
+            if (ll_right_top_status != null) ll_right_top_status.setVisibility(View.GONE);
+            if (tvChannelInfo != null) tvChannelInfo.setVisibility(View.GONE);
+            if (mVideoView != null) {
+                View pauseOverlay = mVideoView.findViewById(R.id.tv_pause_container);
+                if (pauseOverlay != null) pauseOverlay.setVisibility(View.GONE);
+            }
+            if (tvRightSettingLayout != null) tvRightSettingLayout.bringToFront();
+        } else {
+            if (ll_right_top_status != null) ll_right_top_status.setVisibility(View.VISIBLE);
+        }
+    }
+
     private Runnable mFocusAndShowSettingGroup = new Runnable() {
         @Override
         public void run() {
@@ -2155,6 +2175,7 @@ public class LivePlayActivity extends BaseActivity {
                     tvRightSettingLayout.setLayoutParams(params);
                 }
                 int panelWidth = livePanelSlideWidth(tvRightSettingLayout, params) + edgeMargin;
+                setRightTopOverlaysSuppressed(true);
                 tvRightSettingLayout.setVisibility(View.VISIBLE);
                 long duration = livePanelAnimationDuration();
                 Runnable finishAction = new Runnable() {
@@ -2193,6 +2214,7 @@ public class LivePlayActivity extends BaseActivity {
                     public void run() {
                         tvRightSettingLayout.setVisibility(View.INVISIBLE);
                         liveSettingGroupAdapter.setSelectedGroupIndex(-1);
+                        setRightTopOverlaysSuppressed(false);
                     }
                 };
                 if (duration == 0L) {

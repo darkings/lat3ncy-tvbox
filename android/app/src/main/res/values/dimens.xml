@@ -173,11 +173,11 @@
     <dimen name="md3_poster_width">200mm</dimen>
     <dimen name="md3_poster_height">300mm</dimen>
     <!-- 遮罩固定占海报高度的 1/3，足够覆盖两行标题，不再按行数收缩。 -->
-    <dimen name="md3_poster_scrim_height">100mm</dimen>
-    <dimen name="md3_poster_scrim_height_two_line">100mm</dimen>
-    <dimen name="md3_poster_scrim_height_two_line_with_subtitle">100mm</dimen>
+    <dimen name="md3_poster_scrim_height">132mm</dimen>
+    <dimen name="md3_poster_scrim_height_two_line">132mm</dimen>
+    <dimen name="md3_poster_scrim_height_two_line_with_subtitle">132mm</dimen>
     <dimen name="md3_poster_scrim_top_gap">0dp</dimen>
-    <dimen name="md3_poster_scrim_height_compact">100mm</dimen>
+    <dimen name="md3_poster_scrim_height_compact">132mm</dimen>
     <dimen name="md3_poster_badge_height">32mm</dimen>
     <dimen name="md3_poster_title_size">20mm</dimen>
     <dimen name="md3_poster_subtitle_size">18mm</dimen>

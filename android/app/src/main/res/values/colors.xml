@@ -56,7 +56,7 @@
     <color name="md3_scrim">#000000</color>
     <!-- Poster title scrim: black only, alpha fades from opaque bottom to transparent top. -->
     <color name="md3_poster_scrim_bottom">#FF000000</color>
-    <color name="md3_poster_scrim_mid">#80000000</color>
+    <color name="md3_poster_scrim_mid">#C8000000</color>
     <color name="md3_poster_scrim_top">#00000000</color>
     <!-- Legacy aliases kept for live/video overlays that still reference the old names. -->
     <color name="md3_poster_scrim_start">#00000000</color>

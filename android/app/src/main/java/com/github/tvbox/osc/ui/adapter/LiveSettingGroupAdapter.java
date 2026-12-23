@@ -34,7 +34,7 @@ public class LiveSettingGroupAdapter extends BaseQuickAdapter<LiveSettingGroup, 
         int groupIndex = group.getGroupIndex();
         boolean selected = groupIndex == selectedGroupIndex;
         holder.itemView.setSelected(selected);
-        holder.<View>getView(R.id.stateRail).setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+        holder.<View>getView(R.id.stateRail).setVisibility(selected && groupIndex != focusedGroupIndex ? View.VISIBLE : View.INVISIBLE);
         if (groupIndex == selectedGroupIndex && groupIndex != focusedGroupIndex) {
             tvGroupName.setTextColor(ContextCompat.getColor(mContext, R.color.md3_primary));
         } else {
