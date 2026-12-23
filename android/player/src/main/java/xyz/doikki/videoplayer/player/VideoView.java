@@ -411,7 +411,10 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
      */
     public void resume() {
         if (isInPlaybackState() && !mMediaPlayer.isPlaying()) {
-            assert mRenderView != null;
+            if (mRenderView == null) {
+                resumePlay();
+                return;
+            }
             View renderView = mRenderView.getView();
             if (renderView instanceof SurfaceView) {
                 final SurfaceView surfaceView = (SurfaceView) renderView;
@@ -427,8 +430,8 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
                         public void surfaceCreated(SurfaceHolder createdHolder) {
                             if (mMediaPlayer != null) {
                                 mMediaPlayer.setDisplay(createdHolder);
+                                resumePlay();
                             }
-                            resumePlay();
                             createdHolder.removeCallback(this);
                         }
 
@@ -457,6 +460,7 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
     }
 
     private void resumePlay(){
+        if (mMediaPlayer == null) return;
         mMediaPlayer.start();
         setPlayState(STATE_PLAYING);
         if (mAudioFocusHelper != null && !isMute()) {

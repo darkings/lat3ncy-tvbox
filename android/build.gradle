@@ -9,10 +9,6 @@ buildscript {
         maven { url "https://maven.aliyun.com/repository/releases" }
         maven { url "https://storage.googleapis.com/r8-releases/raw" }
         maven { url "https://chaquo.com/maven" }
-        maven {
-            url "http://4thline.org/m2"
-            allowInsecureProtocol = true
-        }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:7.2.2'
@@ -34,6 +30,10 @@ allprojects {
         maven {
             url "http://4thline.org/m2"
             allowInsecureProtocol = true
+            content {
+                includeGroup "org.fourthline.cling"
+                includeGroup "org.seamless"
+            }
         }
     }
 }

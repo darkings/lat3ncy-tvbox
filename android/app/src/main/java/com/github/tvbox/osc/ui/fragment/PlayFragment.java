@@ -1260,6 +1260,10 @@ public class PlayFragment extends BaseLazyFragment {
         }
         stopLoadWebView(true);
         stopParse();
+        mHandler.removeCallbacksAndMessages(null);
+        if (parseThreadPool != null) {
+            parseThreadPool.shutdownNow();
+        }
         mController.stopOther();
     }
 
@@ -2596,6 +2600,10 @@ public class PlayFragment extends BaseLazyFragment {
                     mSysWebView.stopLoading();
                     mSysWebView.loadUrl("about:blank");
                     if (destroy) {
+                        android.view.ViewParent parent = mSysWebView.getParent();
+                        if (parent instanceof android.view.ViewGroup) {
+                            ((android.view.ViewGroup) parent).removeView(mSysWebView);
+                        }
                         mSysWebView.clearCache(true);
                         mSysWebView.removeAllViews();
                         mSysWebView.destroy();
@@ -2676,10 +2684,10 @@ public class PlayFragment extends BaseLazyFragment {
         /* 添加webView配置 */
         final WebSettings settings = webView.getSettings();
         settings.setNeedInitialFocus(false);
-        settings.setAllowContentAccess(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowUniversalAccessFromFileURLs(true);
-        settings.setAllowFileAccessFromFileURLs(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setAllowFileAccessFromFileURLs(false);
         settings.setDatabaseEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
@@ -2718,16 +2726,19 @@ public class PlayFragment extends BaseLazyFragment {
 
             @Override
             public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+                result.cancel();
                 return true;
             }
 
             @Override
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+                result.cancel();
                 return true;
             }
 
             @Override
             public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) {
+                result.cancel();
                 return true;
             }
         });
@@ -2741,7 +2752,11 @@ public class PlayFragment extends BaseLazyFragment {
         @SuppressLint("WebViewClientOnReceivedSslError")
         @Override
         public void onReceivedSslError(WebView webView, SslErrorHandler sslErrorHandler, SslError sslError) {
-            sslErrorHandler.proceed();
+            if (Hawk.get(HawkConfig.DEBUG_OPEN, false)) {
+                sslErrorHandler.proceed();
+            } else {
+                sslErrorHandler.cancel();
+            }
         }
 
         @Override
@@ -2861,10 +2876,10 @@ public class PlayFragment extends BaseLazyFragment {
         requireActivity().addContentView(webView, layoutParams);
         /* 添加webView配置 */
         final XWalkSettings settings = webView.getSettings();
-        settings.setAllowContentAccess(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowUniversalAccessFromFileURLs(true);
-        settings.setAllowFileAccessFromFileURLs(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setAllowFileAccessFromFileURLs(false);
         settings.setDatabaseEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);

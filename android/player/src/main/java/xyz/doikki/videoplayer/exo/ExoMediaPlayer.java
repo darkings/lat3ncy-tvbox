@@ -231,10 +231,9 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
 
     @Override
     public void setDisplay(SurfaceHolder holder) {
-        if (holder == null)
-            setSurface(null);
-        else
-            setSurface(holder.getSurface());
+        if (mInternalPlayer != null) {
+            mInternalPlayer.setVideoSurfaceHolder(holder);
+        }
     }
 
     @Override
@@ -284,7 +283,11 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
             if (playbackState == Player.STATE_READY) {
                 mBehindLiveRecoverCount = 0;
                 mPlayerEventListener.onPrepared();
-                // L06: 不再人工把 READY 当首帧，等 onRenderedFirstFrame 真实回调
+                // L06: 有视频轨时等待 onRenderedFirstFrame 真实首帧回调；
+                // 纯音频流无视频帧回调，需在此派发 RENDERING_START，否则永久卡在 STATE_PREPARED
+                if (mInternalPlayer != null && mInternalPlayer.getVideoFormat() == null) {
+                    mPlayerEventListener.onInfo(MEDIA_INFO_RENDERING_START, 0);
+                }
                 mIsPreparing = false;
             }
             return;

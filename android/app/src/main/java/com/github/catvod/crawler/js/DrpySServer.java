@@ -34,10 +34,31 @@ public class DrpySServer extends NanoHTTPD {
     //       sync 后文件已新但缓存仍是旧版（实测哔哩影视线路顺序 39ms 竞态）。
     private final java.util.Map<String, String> runtimeShas = new java.util.concurrent.ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, DrpySRuntime> runtimes = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> moduleLocks = new ConcurrentHashMap<>();
 
     public DrpySServer(Context context, File rulesDir) {
-        super(5757);
+        // 严格绑定回环地址 127.0.0.1，防止局域网未授权访问与 SSRF
+        super("127.0.0.1", 5757);
         this.rulesDir = rulesDir;
+    }
+
+    private boolean isSafeModuleName(String module) {
+        if (TextUtils.isEmpty(module)) return false;
+        if (module.contains("/") || module.contains("\\") || module.contains("..")
+                || module.indexOf('\0') >= 0 || module.startsWith(".")) {
+            return false;
+        }
+        return true;
+    }
+
+    private Object lockFor(String module) {
+        Object lock = moduleLocks.get(module);
+        if (lock == null) {
+            Object created = new Object();
+            Object prev = moduleLocks.putIfAbsent(module, created);
+            lock = prev != null ? prev : created;
+        }
+        return lock;
     }
 
     public void startQuietly() {
@@ -62,6 +83,7 @@ public class DrpySServer extends NanoHTTPD {
             String module = path.substring(5);
             if (TextUtils.isEmpty(module)) return notFound();
             module = decodeModule(module);
+            if (!isSafeModuleName(module)) return notFound();
 
             Map<String, String> params = session.getParms();
             String ac = params.get("ac");
@@ -100,29 +122,38 @@ public class DrpySServer extends NanoHTTPD {
     }
 
     private DrpySRuntime getRuntime(String module) {
-        File f = new File(rulesDir, module + ".js");
+        if (!isSafeModuleName(module)) return null;
+        File f;
+        try {
+            File baseDir = rulesDir.getCanonicalFile();
+            f = new File(baseDir, module + ".js").getCanonicalFile();
+            if (!f.getAbsolutePath().startsWith(baseDir.getAbsolutePath() + File.separator)) {
+                return null;
+            }
+        } catch (IOException e) {
+            return null;
+        }
         if (!f.isFile()) return null;
         String js = readFile(f);
         if (js == null || js.trim().isEmpty()) return null;
-        // 当前文件内容指纹（sha256 前 16 位足够检测变化，避免全量 hex 浪费）
         String sha = sha16(js);
-        DrpySRuntime r = runtimes.get(module);
-        if (r != null && sha.equals(runtimeShas.get(module))) {
-            return r;  // 缓存命中且文件未变
+        synchronized (lockFor(module)) {
+            DrpySRuntime r = runtimes.get(module);
+            if (r != null && sha.equals(runtimeShas.get(module))) {
+                return r;
+            }
+            DrpySRuntime rt = new DrpySRuntime();
+            if (!rt.loadRule(js)) {
+                rt.destroy();
+                return null;
+            }
+            if (r != null) {
+                try { r.destroy(); } catch (Throwable ignored) {}
+            }
+            runtimeShas.put(module, sha);
+            runtimes.put(module, rt);
+            return rt;
         }
-        if (r != null) {
-            // 文件已变（sync 热更新）：销毁旧 runtime，加载新版
-            try { r.destroy(); } catch (Throwable ignored) {}
-            runtimes.remove(module);
-        }
-        DrpySRuntime rt = new DrpySRuntime();
-        if (!rt.loadRule(js)) {
-            rt.destroy();
-            return null;
-        }
-        runtimeShas.put(module, sha);
-        DrpySRuntime prev = runtimes.putIfAbsent(module, rt);
-        return prev != null ? prev : rt;
     }
 
     /** 内容指纹：sha256 前 16 个 hex 字符（快速变化检测）。 */
@@ -195,9 +226,14 @@ public class DrpySServer extends NanoHTTPD {
     }
 
     private Response jsonError(String msg) {
+        String safe = msg == null ? "" : msg
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r");
         return NanoHTTPD.newFixedLengthResponse(
                 Response.Status.OK, "application/json; charset=utf-8",
-                "{\"error\":\"" + msg + "\"}");
+                "{\"error\":\"" + safe + "\"}");
     }
 
     private Response notFound() {

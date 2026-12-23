@@ -401,5 +401,10 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
     public void onDestroy() {
         super.onDestroy();
         EventBus.getDefault().unregister(this);
+        if (tvHotList != null) {
+            tvHotList.setAdapter(null);
+            tvHotList = null;
+        }
+        homeHotVodAdapter = null;
     }
 }

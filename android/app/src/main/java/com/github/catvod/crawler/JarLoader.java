@@ -166,19 +166,41 @@ public class JarLoader {
             }
             File file = fileForJar(source);
             if (!TextUtils.isEmpty(md5) && exists(file) && MD5.getFileMd5(file).equalsIgnoreCase(md5)) {
+                file.setReadOnly();
                 load(key, file);
             } else if (TextUtils.isEmpty(md5) && exists(file) && !FileUtils.isWeekAgo(file)) {
+                file.setReadOnly();
                 load(key, file);
-            } else if (source.startsWith("http")) {
-                load(key, download(source, file));
+            } else if (source.startsWith("http") || source.startsWith("clan://")) {
+                String dlUrl = source.startsWith("clan://") ? clanToAddress(source) : source;
+                File downloaded = download(dlUrl, file);
+                if (!verifyAndLockJar(downloaded, md5)) return;
+                load(key, downloaded);
             } else if (source.startsWith("assets")) {
-                load(key, copyAsset(source, file));
+                File copied = copyAsset(source, file);
+                if (!verifyAndLockJar(copied, md5)) return;
+                load(key, copied);
             } else if (source.startsWith("file")) {
-                load(key, local(source));
-            } else if (source.startsWith("clan://")) {
-                load(key, download(clanToAddress(source), file));
+                File localFile = local(source);
+                if (!verifyAndLockJar(localFile, md5)) return;
+                load(key, localFile);
             }
         }
+    }
+
+    private boolean verifyAndLockJar(File file, String expectedMd5) {
+        if (file == null || !file.exists()) return false;
+        if (!TextUtils.isEmpty(expectedMd5)) {
+            String actual = MD5.getFileMd5(file);
+            if (!expectedMd5.equalsIgnoreCase(actual)) {
+                file.delete();
+                return false;
+            }
+        }
+        try {
+            file.setReadOnly();
+        } catch (Throwable ignored) {}
+        return true;
     }
 
     public DexClassLoader dex(String jar) {

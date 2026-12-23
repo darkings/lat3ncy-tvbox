@@ -85,11 +85,10 @@ public final class ExoMediaSourceHelper {
         }
         DataSource.Factory factory;
         if (isCache) {
-            factory = getCacheDataSourceFactory();
+            factory = getCacheDataSourceFactory(headers);
         } else {
-            factory = getDataSourceFactory();
+            factory = getDataSourceFactory(headers);
         }
-        applyHeaders(headers);
         switch (contentType) {
             case C.TYPE_DASH:
                 return new DashMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(contentUri));
@@ -162,13 +161,13 @@ public final class ExoMediaSourceHelper {
         return path.endsWith("/live.php") || path.contains("/live/");
     }
 
-    private DataSource.Factory getCacheDataSourceFactory() {
+    private DataSource.Factory getCacheDataSourceFactory(Map<String, String> headers) {
         if (mCache == null) {
             mCache = newCache();
         }
         return new CacheDataSource.Factory()
                 .setCache(mCache)
-                .setUpstreamDataSourceFactory(getDataSourceFactory())
+                .setUpstreamDataSourceFactory(getDataSourceFactory(headers))
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
     }
 
@@ -192,8 +191,8 @@ public final class ExoMediaSourceHelper {
      *
      * @return A new DataSource factory.
      */
-    private DataSource.Factory getDataSourceFactory() {
-        return new com.google.android.exoplayer2.upstream.DefaultDataSourceFactory(mAppContext, getHttpDataSourceFactory());
+    private DataSource.Factory getDataSourceFactory(Map<String, String> headers) {
+        return new com.google.android.exoplayer2.upstream.DefaultDataSourceFactory(mAppContext, createHttpDataSourceFactory(headers));
     }
 
     /**
@@ -209,7 +208,17 @@ public final class ExoMediaSourceHelper {
         return mHttpDataSourceFactory;
     }
 
-    private void applyHeaders(Map<String, String> headers) {
+    private OkHttpDataSource.Factory createHttpDataSourceFactory(Map<String, String> headers) {
+        OkHttpClient client = mClient;
+        if (client == null) {
+            client = new OkHttpClient.Builder().build();
+        }
+        OkHttpDataSource.Factory factory = new OkHttpDataSource.Factory(client);
+        applyHeadersTo(factory, headers);
+        return factory;
+    }
+
+    private void applyHeadersTo(OkHttpDataSource.Factory factory, Map<String, String> headers) {
         Map<String, String> requestHeaders = new HashMap<>();
         String userAgent = null;
         if (headers != null && headers.size() > 0) {
@@ -229,8 +238,12 @@ public final class ExoMediaSourceHelper {
                 }
             }
         }
-        mHttpDataSourceFactory.setUserAgent(userAgent);
-        mHttpDataSourceFactory.setDefaultRequestProperties(requestHeaders);
+        factory.setUserAgent(userAgent);
+        factory.setDefaultRequestProperties(requestHeaders);
+    }
+
+    private void applyHeaders(Map<String, String> headers) {
+        applyHeadersTo(getHttpDataSourceFactory(), headers);
     }
 
     public void setCache(Cache cache) {

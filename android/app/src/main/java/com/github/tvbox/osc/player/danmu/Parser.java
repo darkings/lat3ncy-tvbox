@@ -6,9 +6,11 @@ import android.text.TextUtils;
 import com.github.tvbox.osc.bean.Danmu;
 import com.github.tvbox.osc.util.DanmuHelper;
 import com.github.tvbox.osc.util.FileUtils;
+import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.LOG;
 import com.github.tvbox.osc.util.OkGoHelper;
 import com.github.tvbox.osc.util.SSL.SSLSocketFactoryCompat;
+import com.orhanobut.hawk.Hawk;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -130,9 +132,9 @@ public class Parser extends BaseDanmakuParser {
                 LOG.e("echo-danmu load error: timeout");
                 return "";
             } catch (Throwable th) {
-                if (source.startsWith("https") && isSslError(th)) {
+                if (source.startsWith("https") && isSslError(th) && Hawk.get(HawkConfig.DEBUG_OPEN, false)) {
                     try {
-                        LOG.i("echo-danmu ssl verify failed, retry unsafe ssl");
+                        LOG.i("echo-danmu debug ssl verify failed, retry unsafe ssl");
                         if (isCancelled()) return "";
                         okhttp3.Response response = executeUnsafeHttp(source);
                         if (isCancelled()) {

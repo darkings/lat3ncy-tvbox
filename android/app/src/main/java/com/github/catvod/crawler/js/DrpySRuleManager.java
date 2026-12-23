@@ -75,11 +75,25 @@ public class DrpySRuleManager {
         Log.i(TAG, "sync: " + modules.size() + " modules, manifest " + manifest.size() + " entries");
 
         File dir = rulesDir();
+        File canonicalDir;
+        try {
+            canonicalDir = dir.getCanonicalFile();
+        } catch (Throwable e) {
+            Log.e(TAG, "rulesDir canonical error: " + e.getMessage());
+            return;
+        }
         Set<String> libs = new HashSet<>();
         for (String module : modules) {
+            if (!isSafeName(module)) continue;
             String sha = manifest.get(module);
             if (sha == null) continue;
-            File f = new File(dir, module + ".js");
+            File f;
+            try {
+                f = new File(canonicalDir, module + ".js").getCanonicalFile();
+                if (!f.getAbsolutePath().startsWith(canonicalDir.getAbsolutePath() + File.separator)) continue;
+            } catch (Throwable e) {
+                continue;
+            }
             String js;
             if (f.isFile() && sha.equals(sha256(f))) {
                 js = readFile(f); // 未变，读现有内容以扫描 _lib 依赖
@@ -93,17 +107,30 @@ public class DrpySRuleManager {
         }
         // 拉取 _lib 依赖（仅 .js；.cjs 需服务器端扩展后再支持）
         for (String lib : libs) {
-            if (!lib.endsWith(".js")) continue;
+            if (!lib.endsWith(".js") || !isSafeName(lib)) continue;
             String libModule = lib.substring(0, lib.length() - 3); // 去掉 .js
             String sha = manifest.get(libModule);
             if (sha == null) continue;
-            File f = new File(dir, lib);
+            File f;
+            try {
+                f = new File(canonicalDir, lib).getCanonicalFile();
+                if (!f.getAbsolutePath().startsWith(canonicalDir.getAbsolutePath() + File.separator)) continue;
+            } catch (Throwable e) {
+                continue;
+            }
             if (f.isFile() && sha.equals(sha256(f))) continue;
             String js = fetchRule(base, libModule);
             if (js == null || js.trim().isEmpty() || js.trim().startsWith("{\"error\"")) continue;
             writeFile(f, js);
             LOG.i("echo-drpys-lib-updated " + lib);
         }
+    }
+
+    private static boolean isSafeName(String name) {
+        return name != null && !name.isEmpty()
+                && !name.contains("/") && !name.contains("\\")
+                && !name.contains("..") && name.indexOf('\0') < 0
+                && !name.startsWith(".");
     }
 
     private static final java.util.regex.Pattern LIB_REQ =
@@ -224,11 +251,11 @@ public class DrpySRuleManager {
     private static String sha256(File f) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            java.io.FileInputStream in = new java.io.FileInputStream(f);
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) >= 0) md.update(buf, 0, n);
-            in.close();
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0) md.update(buf, 0, n);
+            }
             byte[] d = md.digest();
             StringBuilder sb = new StringBuilder();
             for (byte b : d) sb.append(String.format("%02x", b));
@@ -239,9 +266,23 @@ public class DrpySRuleManager {
     }
 
     private static void writeFile(File f, String content) {
-        try (FileOutputStream out = new FileOutputStream(f)) {
-            out.write(content.getBytes("UTF-8"));
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp." + Thread.currentThread().getId());
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(content.getBytes("UTF-8"));
+            }
+            if (!tmp.renameTo(f)) {
+                // 某些文件系统目标已存在时 renameTo 失败，先删后重命名
+                if (f.exists()) f.delete();
+                if (!tmp.renameTo(f)) {
+                    try (FileOutputStream out = new FileOutputStream(f)) {
+                        out.write(content.getBytes("UTF-8"));
+                    }
+                    tmp.delete();
+                }
+            }
         } catch (Throwable e) {
+            tmp.delete();
             Log.e(TAG, "writeFile error: " + e.getMessage());
         }
     }

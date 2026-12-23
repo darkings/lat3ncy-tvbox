@@ -132,7 +132,7 @@ public class GridFilterDialog extends BaseDialog {
                     }
                     itemView.animate().cancel();
                     itemView.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120)
-                            .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f)).start();
+                            .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f)).start();
                 }
 
                 @Override

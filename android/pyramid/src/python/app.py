@@ -14,10 +14,17 @@ def createFile(file_path):
     if os.path.exists(file_path) is False:
         os.makedirs(file_path)
 
-def redirectResponse(tUrl):
-  rsp = requests.get(tUrl, allow_redirects=False, verify=False, timeout=PLUGIN_DOWNLOAD_TIMEOUT)
+MAX_REDIRECTS = 5
+
+def redirectResponse(tUrl, _depth=0):
+  if _depth > MAX_REDIRECTS:
+    raise RuntimeError("too many redirects")
+  if not str(tUrl).lower().startswith(("http://", "https://")):
+    raise RuntimeError("disallowed scheme")
+  rsp = requests.get(tUrl, allow_redirects=False, verify=True, timeout=PLUGIN_DOWNLOAD_TIMEOUT)
   if 'Location' in rsp.headers:
-    return redirectResponse(rsp.headers['Location'])
+    next_url = parse.urljoin(tUrl, rsp.headers['Location'])
+    return redirectResponse(next_url, _depth + 1)
   else:
     return rsp
 

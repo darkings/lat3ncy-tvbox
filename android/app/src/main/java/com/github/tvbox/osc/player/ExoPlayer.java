@@ -28,18 +28,25 @@ public class ExoPlayer extends ExoMediaPlayer {
 
     public ExoPlayer(Context context) {
         super(context);
-        // 直播大分片（约 10s/8Mbps）不能按点播默认 50s 去攒缓冲，否则必然落后滑动窗口。
-        // 起播 1s、重缓冲 2.5s：出画更快；最大 16s 仍够扛一次慢切片，又不会掉出 live window。
-        // 字节上限提到 24MB，避免 8Mbps 源被 12MB 过早停读。
-        setLoadControl(new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(4_000, 16_000, 1_000, 2_500)
-                .setTargetBufferBytes(24 * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .setBackBuffer(0, false)
-                .build());
-        setRenderersFactory(buildRenderersFactory(context));
-        LOG.i("echo-exo-live-load-control");
-        memory = AudioTrackMemory.getInstance(context);
+        // 不再在构造器中无条件覆盖 LoadControl，使点播保留 ExoMediaPlayer 的 12s/25s 缓冲优化；
+        // 直播场景由 setLiveMode(true) 按需切换到 4s/16s 低延迟 LoadControl。
+        setRenderersFactory(buildRenderersFactory(context.getApplicationContext()));
+        if (com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.PLAYER_IS_LIVE, false)) {
+            setLiveMode(true);
+        }
+        memory = AudioTrackMemory.getInstance(context.getApplicationContext());
+    }
+
+    public void setLiveMode(boolean isLive) {
+        if (isLive) {
+            setLoadControl(new DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(4_000, 16_000, 1_000, 2_500)
+                    .setTargetBufferBytes(24 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .setBackBuffer(0, false)
+                    .build());
+            LOG.i("echo-exo-live-load-control");
+        }
     }
 
     private RenderersFactory buildRenderersFactory(Context context) {

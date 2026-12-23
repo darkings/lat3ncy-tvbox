@@ -38,19 +38,23 @@ public class InputRequestProcess implements RequestProcess {
 
                     switch (action) {
                         case "search": {
-                            mDataReceiver.onTextReceived(params.get("word").trim());
+                            String word = params.get("word");
+                            if (word != null) mDataReceiver.onTextReceived(word.trim());
                             break;
                         }
                         case "api": {
-                            mDataReceiver.onApiReceived(params.get("url").trim());
+                            String url = params.get("url");
+                            if (url != null) mDataReceiver.onApiReceived(url.trim());
                             break;
                         }
                         case "liveApi": {
-                            mDataReceiver.onLiveApiReceived(params.get("url").trim());
+                            String url = params.get("url");
+                            if (url != null) mDataReceiver.onLiveApiReceived(url.trim());
                             break;
                         }
                         case "danmuApi": {
-                            mDataReceiver.onDanmuApiReceived(params.get("url").trim());
+                            String url = params.get("url");
+                            if (url != null) mDataReceiver.onDanmuApiReceived(url.trim());
                             break;
                         }
                         case "push": {

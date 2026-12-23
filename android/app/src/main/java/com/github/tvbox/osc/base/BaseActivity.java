@@ -251,9 +251,7 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
 
     protected String getAssetText(String fileName) {
         StringBuilder stringBuilder = new StringBuilder();
-        try {
-            AssetManager assets = getAssets();
-            BufferedReader bf = new BufferedReader(new InputStreamReader(assets.open(fileName)));
+        try (BufferedReader bf = new BufferedReader(new InputStreamReader(getAssets().open(fileName)))) {
             String line;
             while ((line = bf.readLine()) != null) {
                 stringBuilder.append(line);
@@ -278,8 +276,10 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
     protected static BitmapDrawable globalWp = null;
 
     public void changeWallpaper(boolean force) {
-        if (!force && globalWp != null)
+        if (!force && globalWp != null) {
             getWindow().setBackgroundDrawable(globalWp);
+            return;
+        }
         try {
             File wp = new File(getFilesDir().getAbsolutePath() + "/wp");
             if (wp.exists()) {

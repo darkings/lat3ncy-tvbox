@@ -389,9 +389,20 @@ public class DrpySRuntime {
         if (name == null) return null;
         String n = name;
         if (n.startsWith("./")) n = n.substring(2);
-        else if (n.startsWith("../")) n = n.substring(3);
-        if (n.isEmpty()) return null;
-        File f = new File(DrpySRuleManager.rulesDir(), n);
+        if (n.isEmpty() || n.contains("/") || n.contains("\\") || n.contains("..")
+                || n.indexOf('\0') >= 0 || n.startsWith(".")) {
+            return null;
+        }
+        File f;
+        try {
+            File baseDir = DrpySRuleManager.rulesDir().getCanonicalFile();
+            f = new File(baseDir, n).getCanonicalFile();
+            if (!f.getAbsolutePath().startsWith(baseDir.getAbsolutePath() + File.separator)) {
+                return null;
+            }
+        } catch (Throwable e) {
+            return null;
+        }
         if (!f.isFile()) return null;
         try {
             byte[] bytes = new byte[(int) f.length()];
@@ -594,32 +605,39 @@ public class DrpySRuntime {
         final CountDownLatch latch = new CountDownLatch(1);
         JSFunction then = promise.getJSFunction("then");
         if (then == null) return promise;
-        then.call(new com.whl.quickjs.wrapper.JSCallFunction() {
-            @Override
-            public Object call(Object... args) {
-                value[0] = (args != null && args.length > 0) ? args[0] : null;
-                Log.i(TAG, "promise-then " + (value[0] == null ? "null" : value[0].getClass().getSimpleName()));
-                latch.countDown();
-                return null;
-            }
-        });
-        JSFunction cat = promise.getJSFunction("catch");
-        if (cat != null) {
-            cat.call(new com.whl.quickjs.wrapper.JSCallFunction() {
+        JSFunction cat = null;
+        try {
+            then.call(new com.whl.quickjs.wrapper.JSCallFunction() {
                 @Override
                 public Object call(Object... args) {
-                    if (args != null && args.length > 0) {
-                        Log.e(TAG, "promise-rejected " + String.valueOf(args[0]));
-                    }
+                    value[0] = (args != null && args.length > 0) ? args[0] : null;
+                    Log.i(TAG, "promise-then " + (value[0] == null ? "null" : value[0].getClass().getSimpleName()));
                     latch.countDown();
                     return null;
                 }
             });
-        }
-        try {
+            cat = promise.getJSFunction("catch");
+            if (cat != null) {
+                cat.call(new com.whl.quickjs.wrapper.JSCallFunction() {
+                    @Override
+                    public Object call(Object... args) {
+                        if (args != null && args.length > 0) {
+                            Log.e(TAG, "promise-rejected " + String.valueOf(args[0]));
+                        }
+                        latch.countDown();
+                        return null;
+                    }
+                });
+            }
             if (!latch.await(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)) return null;
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return null;
+        } finally {
+            try { then.release(); } catch (Throwable ignored) {}
+            if (cat != null) {
+                try { cat.release(); } catch (Throwable ignored) {}
+            }
         }
         return value[0];
     }
@@ -1003,8 +1021,21 @@ public class DrpySRuntime {
         StringBuilder sb = new StringBuilder("\"");
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '"' || c == '\\') sb.append('\\');
-            sb.append(c);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
         }
         return sb.append('"').toString();
     }

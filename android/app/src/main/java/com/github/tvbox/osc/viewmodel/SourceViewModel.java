@@ -1700,12 +1700,34 @@ public class SourceViewModel extends ViewModel {
         }
     }
 
+    private static XStream createSafeXStream(Class<?> rootType) {
+        XStream xstream = new XStream(new DomDriver());
+        xstream.addPermission(com.thoughtworks.xstream.security.NoTypePermission.NONE);
+        xstream.addPermission(com.thoughtworks.xstream.security.PrimitiveTypePermission.PRIMITIVES);
+        xstream.allowTypes(new Class<?>[]{
+                String.class,
+                java.util.ArrayList.class,
+                java.util.List.class,
+                AbsSortXml.class,
+                AbsXml.class,
+                Movie.class,
+                Movie.Video.class,
+                Movie.Video.UrlBean.class,
+                Movie.Video.UrlBean.UrlInfo.class,
+                MovieSort.class,
+                MovieSort.SortData.class,
+                MovieSort.SortFilter.class,
+        });
+        xstream.allowTypesByWildcard(new String[]{"com.github.tvbox.osc.bean.**"});
+        xstream.autodetectAnnotations(true);
+        xstream.processAnnotations(rootType);
+        xstream.ignoreUnknownElements();
+        return xstream;
+    }
+
     private AbsSortXml sortXml(MutableLiveData<AbsSortXml> result, String xml) {
         try {
-            XStream xstream = new XStream(new DomDriver());//创建Xstram对象
-            xstream.autodetectAnnotations(true);
-            xstream.processAnnotations(AbsSortXml.class);
-            xstream.ignoreUnknownElements();
+            XStream xstream = createSafeXStream(AbsSortXml.class);
             AbsSortXml data = (AbsSortXml) xstream.fromXML(xml);
             for (MovieSort.SortData sort : data.classes.sortList) {
                 if (sort.filters == null) {
@@ -1969,10 +1991,7 @@ public class SourceViewModel extends ViewModel {
 
     private AbsXml xml(MutableLiveData<AbsXml> result, String xml, String sourceKey, String searchToken, int requestSeq) {
         try {
-            XStream xstream = new XStream(new DomDriver());//创建Xstram对象
-            xstream.autodetectAnnotations(true);
-            xstream.processAnnotations(AbsXml.class);
-            xstream.ignoreUnknownElements();
+            XStream xstream = createSafeXStream(AbsXml.class);
             if (xml.contains("<year></year>")) {
                 xml = xml.replace("<year></year>", "<year>0</year>");
             }

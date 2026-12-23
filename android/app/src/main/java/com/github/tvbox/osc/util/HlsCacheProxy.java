@@ -64,6 +64,9 @@ public class HlsCacheProxy {
     private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36";
 
     private static final ExecutorService prefetchPool = Executors.newFixedThreadPool(3);
+    // 独立直播轮询线程池，防止 160s 阻塞轮询占满 prefetchPool 导致预取饿死
+    private static final ExecutorService livePollPool = Executors.newCachedThreadPool();
+    private static volatile java.util.concurrent.Future<?> activePollFuture = null;
     // 播放列表地址 -> 有序分片地址（已绝对化，未编码）
     private static final ConcurrentHashMap<String, List<String>> playlists = new ConcurrentHashMap<>();
     // 源端原始播放列表文本，刷新时优先本地秒回，避免和分片下载抢连接
@@ -103,7 +106,10 @@ public class HlsCacheProxy {
     }
 
     private static void addFailCount(String url) {
-        int count = FAIL_COUNTS.getOrDefault(url, 0) + 1;
+        if (FAIL_COUNTS.size() > 2000) FAIL_COUNTS.clear();
+        if (BLACKLIST.size() > 2000) BLACKLIST.clear();
+        Integer prev = FAIL_COUNTS.get(url);
+        int count = (prev == null ? 0 : prev) + 1;
         FAIL_COUNTS.put(url, count);
         if (count >= FAIL_THRESHOLD) {
             BLACKLIST.put(url, System.currentTimeMillis() + BLACKLIST_MS);
@@ -609,7 +615,9 @@ public class HlsCacheProxy {
 
     private static void startLivePoll(final String playlistUrl, final Map<String, String> params) {
         if (!polling.add(playlistUrl)) return;
-        prefetchPool.execute(new Runnable() {
+        java.util.concurrent.Future<?> prev = activePollFuture;
+        if (prev != null && !prev.isDone()) prev.cancel(true);
+        activePollFuture = livePollPool.submit(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -774,37 +782,45 @@ public class HlsCacheProxy {
         }
         // 失败黑名单：同一 URL 连续失败 3 次则拉黑 60 秒，避免无限重试浪费带宽
         if (isBlacklisted(url)) {
+            downloading.remove(url);
             LOG.i("echo-hls-prefetch-blacklist " + url.substring(url.lastIndexOf('/') + 1));
             return;
         }
         downloading.add(url);
-        Object lock = LIVE_DL_LOCKS.computeIfAbsent(url, k -> new Object());
-        synchronized (lock) {
-            // 重试 2 次：网络抖动时快速重试，避免一次失败就卡顿
-            for (int retry = 0; retry < 2; retry++) {
-                try {
-                    if (cacheIndex.containsKey(url)) {
-                        clearFailCount(url);
-                        return;
-                    }
-                    Request.Builder rb = new Request.Builder().url(url).header("User-Agent", UA);
-                    if (retry > 0) LOG.i("echo-hls-prefetch-retry-" + retry + " " + url.substring(url.lastIndexOf('/') + 1));
-                    else LOG.i("echo-hls-prefetch " + url.substring(url.lastIndexOf('/') + 1));
-                    try (Response resp = OkHttp.client(SEGMENT_TIMEOUT_MS).newCall(rb.build()).execute()) {
-                        if (resp.isSuccessful() && resp.body() != null) {
-                            byte[] data = resp.body().bytes();
-                            writeCache(url, data);
-                            LOG.i("echo-hls-prefetch-ok " + data.length + " " + url.substring(url.lastIndexOf('/') + 1));
+        try {
+            if (LIVE_DL_LOCKS.size() > 1000) LIVE_DL_LOCKS.clear();
+            Object lock = LIVE_DL_LOCKS.get(url);
+            if (lock == null) {
+                Object created = new Object();
+                Object prev = LIVE_DL_LOCKS.putIfAbsent(url, created);
+                lock = prev != null ? prev : created;
+            }
+            synchronized (lock) {
+                for (int retry = 0; retry < 2; retry++) {
+                    try {
+                        if (cacheIndex.containsKey(url)) {
                             clearFailCount(url);
                             return;
                         }
+                        Request.Builder rb = new Request.Builder().url(url).header("User-Agent", UA);
+                        if (retry > 0) LOG.i("echo-hls-prefetch-retry-" + retry + " " + url.substring(url.lastIndexOf('/') + 1));
+                        else LOG.i("echo-hls-prefetch " + url.substring(url.lastIndexOf('/') + 1));
+                        try (Response resp = OkHttp.client(SEGMENT_TIMEOUT_MS).newCall(rb.build()).execute()) {
+                            if (resp.isSuccessful() && resp.body() != null) {
+                                byte[] data = resp.body().bytes();
+                                writeCache(url, data);
+                                LOG.i("echo-hls-prefetch-ok " + data.length + " " + url.substring(url.lastIndexOf('/') + 1));
+                                clearFailCount(url);
+                                return;
+                            }
+                        }
+                    } catch (Throwable t) {
+                        LOG.e("echo-hls-prefetch-error-" + retry + " " + t.getMessage());
                     }
-                } catch (Throwable t) {
-                    LOG.e("echo-hls-prefetch-error-" + retry + " " + t.getMessage());
                 }
+                addFailCount(url);
             }
-            // 2 次重试都失败，计入黑名单
-            addFailCount(url);
+        } finally {
             downloading.remove(url);
         }
     }
@@ -852,10 +868,15 @@ public class HlsCacheProxy {
             if (f.delete()) cacheBytes -= len;
         }
         // 清理已删除文件的索引
-        cacheIndex.entrySet().removeIf(e -> !e.getValue().exists());
+        java.util.Iterator<java.util.Map.Entry<String, File>> it = cacheIndex.entrySet().iterator();
+        while (it.hasNext()) {
+            if (!it.next().getValue().exists()) it.remove();
+        }
     }
 
     public static void clear() {
+        java.util.concurrent.Future<?> prev = activePollFuture;
+        if (prev != null && !prev.isDone()) prev.cancel(true);
         playlists.clear();
         segIndex.clear();
         cacheIndex.clear();
@@ -863,6 +884,10 @@ public class HlsCacheProxy {
         livePinSeq.clear();
         liveHistory.clear();
         liveRawPlaylists.clear();
+        LIVE_DL_LOCKS.clear();
+        FAIL_COUNTS.clear();
+        BLACKLIST.clear();
+        downloading.clear();
         cacheBytes = 0L;
     }
 }

@@ -165,6 +165,11 @@ public class SocketHttpStreamServer implements StreamServer<SocketHttpStreamServ
             if (lengthHeaders == null || lengthHeaders.isEmpty()) return;
             int length = Integer.parseInt(lengthHeaders.get(0).trim());
             if (length <= 0) return;
+            // 防止局域网恶意超大 Content-Length 触发 OOM
+            final int MAX_BODY_BYTES = 1024 * 1024;
+            if (length > MAX_BODY_BYTES) {
+                throw new IOException("UPnP body too large: " + length);
+            }
             byte[] body = new byte[length];
             int offset = 0;
             int read;

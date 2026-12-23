@@ -141,9 +141,9 @@ public class RemoteServer extends NanoHTTPD {
     @Override
     public Response serve(IHTTPSession session) {
         EventBus.getDefault().post(new ServerEvent(ServerEvent.SERVER_CONNECTION));
-        // G09: 最小来源校验，仅允许回环或局域网地址访问管理接口
+        // G09: 严格来源校验（fail-closed）：remoteIp 为空或非回环/局域网地址一律拒绝
         String remoteIp = session.getRemoteIpAddress();
-        if (remoteIp != null && !remoteIp.isEmpty() && !isLocalOrLanAddress(remoteIp)) {
+        if (remoteIp == null || remoteIp.trim().isEmpty() || !isLocalOrLanAddress(remoteIp)) {
             LOG.i("echo-remote-server-denied ip:" + remoteIp);
             return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Access denied");
         }
@@ -152,8 +152,16 @@ public class RemoteServer extends NanoHTTPD {
             if (fileName.indexOf('?') >= 0) {
                 fileName = fileName.substring(0, fileName.indexOf('?'));
             }
+            // 内部代理端点仅允许本机回环访问，阻断局域网开放 SSRF 代理
+            if (isLoopbackOnlyPath(fileName) && !isLoopbackAddress(remoteIp)) {
+                LOG.i("echo-remote-server-loopback-only path:" + fileName + " ip:" + remoteIp);
+                return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Loopback only");
+            }
             if (session.getMethod() == Method.GET) {
                 if (isProxyRequest(fileName, session.getParms())) {
+                    if (!isLoopbackAddress(remoteIp)) {
+                        return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Loopback only");
+                    }
                     return handleProxy(session);
                 }
                 for (RequestProcess process : getRequestList) {
@@ -458,7 +466,10 @@ public class RemoteServer extends NanoHTTPD {
     @SuppressLint("DefaultLocale")
     public static String getLocalIPAddress(Context context) {
         WifiManager wifiManager = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
-        int ipAddress = wifiManager.getConnectionInfo().getIpAddress();
+        int ipAddress = 0;
+        if (wifiManager != null && wifiManager.getConnectionInfo() != null) {
+            ipAddress = wifiManager.getConnectionInfo().getIpAddress();
+        }
         if (ipAddress == 0) {
             try {
                 Enumeration<NetworkInterface> enumerationNi = NetworkInterface.getNetworkInterfaces();
@@ -538,41 +549,74 @@ public class RemoteServer extends NanoHTTPD {
         if (!destDir.exists()) {
             destDir.mkdirs();
         }
-        ZipFile zip = new ZipFile(zipFilePath);
-        Enumeration<ZipEntry> iter = (Enumeration<ZipEntry>) zip.entries();
-        while (iter.hasMoreElements()) {
-            ZipEntry entry = iter.nextElement();
-            InputStream is = zip.getInputStream(entry);
-            // G10: ZIP entry 规范化校验，防止 ../ 越出目标目录
-            File outFile = new File(destDir, entry.getName()).getCanonicalFile();
-            if (!outFile.getAbsolutePath().startsWith(destDir.getAbsolutePath() + File.separator)) {
-                is.close();
-                throw new SecurityException("ZIP entry 越界: " + entry.getName());
-            }
-            if (!entry.isDirectory()) {
-                extractFile(is, outFile.getAbsolutePath());
-            } else {
-                if (!outFile.exists())
-                    outFile.mkdirs();
-                File flag = new File(outFile, ".tvbox_folder");
-                if (!flag.exists())
-                    flag.createNewFile();
+        final int MAX_ENTRIES = 2000;
+        final long MAX_TOTAL_BYTES = 256L * 1024L * 1024L;
+        int entryCount = 0;
+        long totalBytes = 0L;
+        try (ZipFile zip = new ZipFile(zipFilePath)) {
+            Enumeration<? extends ZipEntry> iter = zip.entries();
+            while (iter.hasMoreElements()) {
+                if (++entryCount > MAX_ENTRIES) {
+                    throw new SecurityException("ZIP 条目过多");
+                }
+                ZipEntry entry = iter.nextElement();
+                // G10: ZIP entry 规范化校验，防止 ../ 越出目标目录
+                File outFile = new File(destDir, entry.getName()).getCanonicalFile();
+                if (!outFile.getAbsolutePath().startsWith(destDir.getAbsolutePath() + File.separator)) {
+                    throw new SecurityException("ZIP entry 越界: " + entry.getName());
+                }
+                if (!entry.isDirectory()) {
+                    if (outFile.getParentFile() != null && !outFile.getParentFile().exists()) {
+                        outFile.getParentFile().mkdirs();
+                    }
+                    try (InputStream is = zip.getInputStream(entry)) {
+                        totalBytes += extractFile(is, outFile.getAbsolutePath(), MAX_TOTAL_BYTES - totalBytes);
+                    }
+                } else {
+                    if (!outFile.exists())
+                        outFile.mkdirs();
+                    File flag = new File(outFile, ".tvbox_folder");
+                    if (!flag.exists())
+                        flag.createNewFile();
+                }
             }
         }
     }
 
-    void extractFile(InputStream inputStream, String destFilePath) throws Throwable {
+    long extractFile(InputStream inputStream, String destFilePath, long maxBytes) throws Throwable {
         File dst = new File(destFilePath);
         if (dst.exists())
             dst.delete();
-        BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(destFilePath));
-        byte[] bytesIn = new byte[2048];
-        int len = inputStream.read(bytesIn);
-        while (len > 0) {
-            bos.write(bytesIn, 0, len);
-            len = inputStream.read(bytesIn);
+        long written = 0L;
+        try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(destFilePath))) {
+            byte[] bytesIn = new byte[4096];
+            int len;
+            while ((len = inputStream.read(bytesIn)) > 0) {
+                written += len;
+                if (written > maxBytes) {
+                    throw new SecurityException("ZIP 解压体积超限");
+                }
+                bos.write(bytesIn, 0, len);
+            }
         }
-        bos.close();
+        return written;
+    }
+
+    private boolean isLoopbackOnlyPath(String path) {
+        return "/hls".equals(path)
+                || "/proxy".equals(path)
+                || "/dns-query".equals(path)
+                || "/cache".equals(path)
+                || path.startsWith("/proxyM3u8")
+                || path.startsWith("/dash/");
+    }
+
+    private boolean isLoopbackAddress(String ip) {
+        if (ip == null || ip.isEmpty()) return false;
+        return "127.0.0.1".equals(ip)
+                || "::1".equals(ip)
+                || "0:0:0:0:0:0:0:1".equals(ip)
+                || "localhost".equalsIgnoreCase(ip);
     }
 
     /**

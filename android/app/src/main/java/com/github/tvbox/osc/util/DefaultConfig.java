@@ -153,7 +153,12 @@ public class DefaultConfig {
                 }
             }
             if (parent != null) {
-                children.computeIfAbsent(parent, k -> new java.util.ArrayList<>()).add(sd);
+                java.util.List<MovieSort.SortData> group = children.get(parent);
+                if (group == null) {
+                    group = new java.util.ArrayList<>();
+                    children.put(parent, group);
+                }
+                group.add(sd);
             }
         }
         // 2. 顶级分类挂筛选（类型/地区）

@@ -1440,9 +1440,18 @@ public class LivePlayActivity extends BaseActivity {
             mVideoView.release();
             mVideoView = null;
         }
-        mHandler.removeCallbacks(mLoadEpgRun);
-        mHandler.removeCallbacks(mUpdateResolutionInfoRun);
-        mHandler.removeCallbacks(mHideResolutionInfoRun);
+        mHandler.removeCallbacksAndMessages(null);
+        if (countDownTimer != null) {
+            countDownTimer.cancel();
+            countDownTimer = null;
+        }
+        if (countDownTimer3 != null) {
+            countDownTimer3.cancel();
+            countDownTimer3 = null;
+        }
+        if (context == this) {
+            context = null;
+        }
         LoadingCallback.unbindRetry(this);
     }
 

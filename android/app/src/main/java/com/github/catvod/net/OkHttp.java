@@ -167,6 +167,10 @@ public class OkHttp {
 
     private static void setOkHttpSsl(OkHttpClient.Builder builder) {
         try {
+            // 仅在调试模式下允许跳过 TLS 校验，生产模式严格使用系统证书校验
+            if (!com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.DEBUG_OPEN, false)) {
+                return;
+            }
             SSLSocketFactory sslSocketFactory = new SSLSocketFactoryCompat(TRUST_ALL_CERT);
             builder.sslSocketFactory(sslSocketFactory, TRUST_ALL_CERT);
             builder.hostnameVerifier((hostname, session) -> true);

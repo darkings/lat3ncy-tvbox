@@ -199,13 +199,13 @@ public class HomeActivity extends BaseActivity {
                             textView.getPaint().setFakeBoldText(false);
                             if (sortFocused == p) {
                                 view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(200)
-                                        .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f)).start();
+                                        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f)).start();
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
                             } else {
                             if (!Hawk.get(HawkConfig.REDUCE_MOTION, false)) {
                                 contentLayout.invalidate();
                                 view.animate().scaleX(1.0f).scaleY(1.0f).setDuration(180)
-                                        .setInterpolator(new PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                                        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.3f, 0f, 0.8f, 0.15f))
                                         .withEndAction(() -> contentLayout.invalidate())
                                         .start();
                             } else {
@@ -244,7 +244,7 @@ public class HomeActivity extends BaseActivity {
                     // 减动效模式：跳过焦点缩放动画
                     if (!Hawk.get(HawkConfig.REDUCE_MOTION, false)) {
                         view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(200)
-                                .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f)).start();
+                                .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f)).start();
                     } else {
                         view.setScaleX(1.05f);
                         view.setScaleY(1.05f);
@@ -254,7 +254,7 @@ public class HomeActivity extends BaseActivity {
                     textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
                     textView.invalidate();
                     MovieSort.SortData sortData = sortAdapter.getItem(position);
-                    if (!sortData.filters.isEmpty()) {
+                    if (sortData != null && sortData.filters != null && !sortData.filters.isEmpty()) {
                         showFilterIcon(sortData.filterSelectCount());
                     }
                     HomeActivity.this.sortFocusView = view;
@@ -851,7 +851,9 @@ public class HomeActivity extends BaseActivity {
         // 如果处于 VOD 删除模式，则退出该模式并刷新界面
         if (HawkConfig.hotVodDelete) {
             HawkConfig.hotVodDelete = false;
-            UserFragment.homeHotVodAdapter.notifyDataSetChanged();
+            if (UserFragment.homeHotVodAdapter != null) {
+                UserFragment.homeHotVodAdapter.notifyDataSetChanged();
+            }
             return;
         }
 
@@ -878,7 +880,7 @@ public class HomeActivity extends BaseActivity {
             } else {
                 doExit();
             }
-        } else if (baseLazyFragment instanceof UserFragment && UserFragment.tvHotList.canScrollVertically(-1)) {
+        } else if (baseLazyFragment instanceof UserFragment && UserFragment.tvHotList != null && UserFragment.tvHotList.canScrollVertically(-1)) {
             // 如果 UserFragment 列表可以向上滚动，则滚动到顶部
             UserFragment.tvHotList.scrollToPosition(0);
             this.mGridView.setSelection(0);

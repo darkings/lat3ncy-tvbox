@@ -111,24 +111,24 @@ public class JsLoader {
                 }
             }
         }
-        try {
-            Response response = OkGo.<File>get(jar).execute();
-            InputStream is = response.body().byteStream();
-            OutputStream os = new FileOutputStream(cache);
-            try {
-                byte[] buffer = new byte[2048];
+        try (Response response = OkGo.<File>get(jar).execute()) {
+            if (response.body() == null) return null;
+            if (cache.getParentFile() != null && !cache.getParentFile().exists()) {
+                cache.getParentFile().mkdirs();
+            }
+            try (InputStream is = response.body().byteStream();
+                 OutputStream os = new FileOutputStream(cache)) {
+                byte[] buffer = new byte[4096];
                 int length;
                 while ((length = is.read(buffer)) > 0) {
                     os.write(buffer, 0, length);
                 }
-            } finally {
-                try {
-                    is.close();
-                    os.close();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
             }
+            if (!md5.isEmpty() && !MD5.getFileMd5(cache).equalsIgnoreCase(md5)) {
+                cache.delete();
+                return null;
+            }
+            try { cache.setReadOnly(); } catch (Throwable ignored) {}
             loadClassLoader(cache.getAbsolutePath(), key);
             return classes.get(key);
         } catch (Throwable e) {

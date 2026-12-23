@@ -304,7 +304,7 @@ public class FastSearchActivity extends BaseActivity {
                 .scaleX(scale)
                 .scaleY(scale)
                 .setDuration(POSTER_FOCUS_ANIM_DURATION)
-                .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
+                .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f))
                 .start();
     }
 
