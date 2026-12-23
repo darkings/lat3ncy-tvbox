@@ -75,3 +75,34 @@ def test_cloud_probe_extracts_shares_and_detects_expired(monkeypatch):
     )
     assert dead["success"] == 0
     assert dead["stage"] == "expired_share"
+
+
+def test_cloud_probe_strips_tvbox_param_suffixes(monkeypatch):
+    assert (
+        cloud_probe.extract_site_base_url("http://mogg.top/$$$noproxy$$$1$$$./lib/wogg.json$$$MOGG")
+        == "http://mogg.top/"
+    )
+    assert (
+        cloud_probe.extract_site_base_url(
+            json.dumps({"site": "https://tudou.lvdoui.top/$$$proxy$$$1#frag"})
+        )
+        == "https://tudou.lvdoui.top/"
+    )
+    seen_urls: list[str] = []
+
+    def fake_check(url, timeout=8.0):
+        seen_urls.append(url)
+        return url
+
+    monkeypatch.setattr(cloud_probe.net, "check_public_url", fake_check)
+    res = cloud_probe.probe_cloud_source(
+        {
+            "name": "网盘 | 木偶哥哥[jar]",
+            "api": "csp_Wobg",
+            "ext": "http://mogg.top/$$$noproxy$$$1$$$./lib/wogg.json$$$MOGG",
+        },
+        fetch_text=lambda *_a, **_kw: "x" * 120,
+    )
+    assert res["success"] == 1
+    assert res["target_url"] == "http://mogg.top/"
+    assert seen_urls == ["http://mogg.top/"]

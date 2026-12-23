@@ -54,14 +54,22 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _strip_tvbox_params(url: str) -> str:
+    cleaned = str(url or "").strip()
+    if "$$$" in cleaned:
+        cleaned = cleaned.split("$$$", 1)[0]
+    cleaned = cleaned.split("#", 1)[0].strip().rstrip("\"'")
+    return cleaned
+
+
 def extract_cloud_share_urls(text: str) -> list[str]:
-    return list(dict.fromkeys(CLOUD_SHARE_RE.findall(str(text or ""))))
+    return list(dict.fromkeys(_strip_tvbox_params(u) for u in CLOUD_SHARE_RE.findall(str(text or "")) if _strip_tvbox_params(u)))
 
 
 def extract_site_base_url(ext_raw: str) -> str:
     raw = str(ext_raw or "").strip()
     if raw.startswith(("http://", "https://")):
-        return raw
+        return _strip_tvbox_params(raw)
     if raw.startswith("{"):
         try:
             doc = json.loads(raw)
@@ -69,11 +77,11 @@ def extract_site_base_url(ext_raw: str) -> str:
                 for key in ("site", "url", "baseUrl", "host"):
                     val = str(doc.get(key) or "").strip()
                     if val.startswith(("http://", "https://")):
-                        return val
+                        return _strip_tvbox_params(val)
         except ValueError:
             pass
     m = re.search(r"https?://[^\s\"'<>]+", raw)
-    return m.group(0) if m else ""
+    return _strip_tvbox_params(m.group(0)) if m else ""
 
 
 def probe_cloud_source(
