@@ -116,7 +116,9 @@ def test_sanitize_published_site_blocks_loopback_canary():
     assert rewritten["type"] == 3
 
 
-def test_generate_crontab_includes_hybrid_drpy2_env():
+def test_generate_crontab_includes_hybrid_drpy2_env(monkeypatch):
+    monkeypatch.delenv("DRPY2_ADAPTER", raising=False)
+    monkeypatch.delenv("DRPY2_RULE_MAP_FILE", raising=False)
     cron = generate_crontab("/opt/ponyo-source-manager/data/sources.db", python="/usr/bin/python3")
     assert "hybrid-http-adapter.js" in cron
     assert "DRPY2_DR2_BASE_URL=" in cron
