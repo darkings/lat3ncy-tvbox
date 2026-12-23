@@ -313,8 +313,8 @@ def _is_sub_name(name: str, tx: dict[str, Any]) -> bool:
     if is_top_name(name, tx):
         return False
     canonical = normalize_category_name(name, tx)
-    if canonical == "电影":
-        return True  # 动作片/喜剧片等二级类型
+    if canonical in ("电影", "短剧"):
+        return True  # 动作片/喜剧片及短剧子类型等二级分类
     return name.endswith(("剧", "综艺", "动漫", "动画"))
 
 
@@ -463,23 +463,46 @@ SITE_GROUPS: list[list[str]] = [
         "ffzy.tv",
         "ffzy3.tv",
         "ffzy4.tv",
+        "yonghu.ffzyapi8.com",
+        "ffzyapi8.com",
     ],
-    ["cj.lziapi.com", "lziapi.com", "cj.lzcaiji.com"],
+    [
+        "cj.lziapi.com",
+        "lziapi.com",
+        "cj.lzcaiji.com",
+        "lzizy1.com",
+        "lzizy2.com",
+        "lzizy3.com",
+        "lzizy4.com",
+        "lzizy5.com",
+        "lzizy8.com",
+        "lzzyapi.com",
+    ],
     ["api.apibdzy.com", "apibdzy.com"],
     ["mdzyapi.com", "caiji.moduapi.cc", "moduapi.cc"],
     ["api.zuidapi.com", "zuidapi.com", "zuidazy.me", "zuidazy.co"],
     ["p2100.net"],
-    ["bfzyapi.com"],
-    ["caiji.dyttzyapi.com", "dyttzyapi.com"],
-    ["jszyapi.com"],
+    ["bfzyapi.com", "apibfzy.com", "bfzy2.tv", "bf.xoxowin86cisyap.com"],
+    [
+        "caiji.dyttzyapi.com",
+        "dyttzyapi.com",
+        "dyttzy.tv",
+        "dyttzy3.tv",
+        "dyttzy5.tv",
+        "api.dyttcj.com",
+    ],
+    ["jszyapi.com", "jisuziyuan.com", "jisuzy.com", "jszyapicj.com"],
     ["lovedan.net"],
     ["api.maoyanapi.top", "maoyanapi.top"],
     ["iqiyizyapi.com"],
     ["jyzyapi.com", "jinyingzy.com"],
-    ["huyaapi.com"],
+    ["huyaapi.com", "huyazy.net"],
     ["api.ddapi.cc", "ddapi.cc"],
     ["api.guangsuapi.com", "guangsuapi.com"],
-    ["cj.rycjapi.com", "rycjapi.com"],
+    ["cj.rycjapi.com", "rycjapi.com", "cj.rytvapi.com", "bycj.rytvapi.com", "rytvapi.com"],
+    ["mujiziyuan00.com", "mujiziyuan07.com"],
+    ["caiji.jjzyapi.com", "api.juliang.live"],
+    ["cdn.dzzyapi.com", "dzzyapi.com"],
     ["hhzyapi.com", "haohuazy.com"],
     ["apiyhzy.com", "m3u8.apiyhzy.com", "api.apiyhzy.com", "yhzy.cc"],
     ["subocaiji.com", "suboziyuan.net"],
@@ -525,9 +548,39 @@ def _host_of(api: str) -> str | None:
 _WEBDAV_HINT = re.compile(r"web\s*dav|webdav|dav\.|davcom|网盘|云盘|云盤|\[盘\]|\[盤\]", re.I)
 
 
+ADULT_HOSTS: set[str] = {
+    "fqzy.me",
+    "hsckzy.vip",
+    "hsckzy888.com",
+    "bhziyuan.com",
+    "jingpinx.com",
+    "jipinvip1.com",
+    "api.xjzyapi.com",
+    "xjzyapi.com",
+    "api.xjzyapi.xyz",
+    "xjzyapi.xyz",
+    "thzy1.me",
+    "api.heiapi.cc",
+    "heiapi.cc",
+    "slapibf.com",
+}
+
+
+def _is_adult_host(api: str) -> bool:
+    host = _host_of(str(api or ""))
+    if not host:
+        return False
+    low = host.lower()
+    return any(low == d or low.endswith("." + d) for d in ADULT_HOSTS)
+
+
 def _is_adult_source(name: str, key: str, deny_tokens: list[str], api: str = "") -> bool:
-    """判断源是否成人内容。命中 adult_deny 词即视为成人, 但豁免 WebDAV/dav 网盘的 AV 误判。"""
+    """判断源是否成人内容。命中 🔞/ADULT_HOSTS/adult_deny 词即视为成人, 但豁免 WebDAV/dav 网盘的 AV 误判。"""
     text = f"{name or ''} {key or ''}"
+    if "🔞" in text:
+        return True
+    if _is_adult_host(api):
+        return True
     lowered = text.lower()
     matched = [t for t in deny_tokens if t.lower() in lowered]
     if not matched:

@@ -20,7 +20,7 @@ import re
 import subprocess
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -100,17 +100,12 @@ TRUSTED_HOSTS = {
     # 百视通 CDN（东方卫视等官方源）
     "bestv.cn",
     "bp-resource-dfl.bestv.cn",
-    # 其他可信公开流
-    "xykt-fix.github.io", # 已知公开镜像
-    "go.bkpcp.top",       # 已知公开代理
-    "t.061899.xyz",       # 实测可通的个人代理
     # 大陆个人/自建转发（少儿/体育/新闻/CHC 频道线路，境外服务器不可达，客户端可播）
     "itv.iptv1688.top",
     "tvbox6.icu",
     "wouu.net",
     "119.32.12.17",
     "122.228.73.138",
-    "148.135.93.213",
     "58.19.38.162",
     "101.35.240.114",
     "111.22.153.159",
@@ -125,7 +120,47 @@ BLOCKED_LIVE_HOSTS = (
     "69.30.245.50",
     "antik.sk",
     "ottiptv.cc",
+    "xykt-fix.github.io",
+    "go.bkpcp.top",
+    "t.061899.xyz",
+    "148.135.93.213",
+    "kwimgs.com",
 )
+
+STATIC_VOD_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv")
+
+
+def _is_static_vod_url(url: str) -> bool:
+    """判断 URL 是否指向静态视频文件（点播而非直播）。"""
+    try:
+        path = (urlparse(str(url or "")).path or "").lower()
+    except Exception:
+        return False
+    return path.endswith(STATIC_VOD_EXTS)
+
+
+def _is_stale_or_vod_playlist(playlist_text: str, max_age_days: int = 7) -> bool:
+    """识别伪装成直播的点播清单(#EXT-X-ENDLIST)或冻结陈旧直播流(EXT-X-PROGRAM-DATE-TIME 过期)。"""
+    if not playlist_text:
+        return False
+    if "#EXT-X-ENDLIST" in playlist_text:
+        return True
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, max_age_days))
+    for m in re.finditer(r"#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)", playlist_text):
+        raw = m.group(1).strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        elif re.search(r"[+-]\d{4}$", raw):
+            raw = raw[:-2] + ":" + raw[-2:]
+        try:
+            dt = datetime.fromisoformat(raw)
+        except ValueError:
+            continue
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        if dt.astimezone(timezone.utc) < cutoff:
+            return True
+    return False
 
 
 def _is_blocked_live_host(url: str) -> bool:
@@ -303,7 +338,12 @@ def collect_routes(sources: list[dict]) -> dict[str, list[tuple[str, str, str]]]
             continue
         n = 0
         for name, url, extinf in parse_entries(content):
-            if IPV6_HOST_RE.search(url) or PRIVATE_HOST_RE.search(url) or _is_blocked_live_host(url):
+            if (
+                IPV6_HOST_RE.search(url)
+                or PRIVATE_HOST_RE.search(url)
+                or _is_blocked_live_host(url)
+                or _is_static_vod_url(url)
+            ):
                 continue
             norm = _normalize_channel_name(name)
             if norm:
@@ -440,7 +480,7 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
                 max_latency_ms: int = 5000,
                 host_tracker: HostFailTracker | None = None) -> dict | None:
     """测单条线路：verified（服务器可播）或 candidate（403但可信域名）。"""
-    if _is_blocked_live_host(url):
+    if _is_blocked_live_host(url) or _is_static_vod_url(url):
         return None
     if host_tracker is not None and host_tracker.should_skip(url):
         return None
@@ -459,6 +499,8 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
         try:
             playlist_text = net.fetch_text(url, timeout=5, limiter=None) or ""
             if playlist_text:
+                if _is_stale_or_vod_playlist(playlist_text):
+                    return None
                 tier = parse_m3u8_resolution(playlist_text)
         except Exception:
             playlist_text = ""

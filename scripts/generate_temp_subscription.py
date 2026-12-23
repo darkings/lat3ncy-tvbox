@@ -72,7 +72,7 @@ def _fetch_json(url: str, timeout: int = 5) -> dict[str, Any] | None:
 # 两级分类规则（与 App 端 DefaultConfig 保持一致，需同步修改）：
 # 类型词 / 地区剧（…剧）/ 综艺地区（…综艺）/ 动漫地区（…动漫）→ 子分类；其余 → 顶级
 # 工具源：豆瓣推荐 + 本地视频（配置中心暂时隐藏，不进入订阅）
-EXEMPT_KEYS = {"drpy_js_豆瓣", "本地"}
+EXEMPT_KEYS = {"drpy_js_豆瓣"}
 
 # 暂不收录：央视大全（drpyS WASM 签名规则，App 端 QuickJS 无 WebAssembly，详情/播放不可用）
 BLOCKED_KEYS = {"drpyS_央视大全[官]"}
@@ -257,23 +257,46 @@ SITE_GROUPS: list[list[str]] = [
         "ffzy.tv",
         "ffzy3.tv",
         "ffzy4.tv",
+        "yonghu.ffzyapi8.com",
+        "ffzyapi8.com",
     ],
-    ["cj.lziapi.com", "lziapi.com", "cj.lzcaiji.com"],
+    [
+        "cj.lziapi.com",
+        "lziapi.com",
+        "cj.lzcaiji.com",
+        "lzizy1.com",
+        "lzizy2.com",
+        "lzizy3.com",
+        "lzizy4.com",
+        "lzizy5.com",
+        "lzizy8.com",
+        "lzzyapi.com",
+    ],
     ["api.apibdzy.com", "apibdzy.com"],
     ["mdzyapi.com", "caiji.moduapi.cc", "moduapi.cc"],
     ["api.zuidapi.com", "zuidapi.com", "zuidazy.me", "zuidazy.co"],
     ["p2100.net"],
-    ["bfzyapi.com"],
-    ["caiji.dyttzyapi.com", "dyttzyapi.com"],
-    ["jszyapi.com"],
+    ["bfzyapi.com", "apibfzy.com", "bfzy2.tv", "bf.xoxowin86cisyap.com"],
+    [
+        "caiji.dyttzyapi.com",
+        "dyttzyapi.com",
+        "dyttzy.tv",
+        "dyttzy3.tv",
+        "dyttzy5.tv",
+        "api.dyttcj.com",
+    ],
+    ["jszyapi.com", "jisuziyuan.com", "jisuzy.com", "jszyapicj.com"],
     ["lovedan.net"],
     ["api.maoyanapi.top", "maoyanapi.top"],
     ["iqiyizyapi.com"],
     ["jyzyapi.com", "jinyingzy.com"],
-    ["huyaapi.com"],
+    ["huyaapi.com", "huyazy.net"],
     ["api.ddapi.cc", "ddapi.cc"],
     ["api.guangsuapi.com", "guangsuapi.com"],
-    ["cj.rycjapi.com", "rycjapi.com"],
+    ["cj.rycjapi.com", "rycjapi.com", "cj.rytvapi.com", "bycj.rytvapi.com", "rytvapi.com"],
+    ["mujiziyuan00.com", "mujiziyuan07.com"],
+    ["caiji.jjzyapi.com", "api.juliang.live"],
+    ["cdn.dzzyapi.com", "dzzyapi.com"],
     ["hhzyapi.com", "haohuazy.com"],
     ["apiyhzy.com", "m3u8.apiyhzy.com", "api.apiyhzy.com", "yhzy.cc"],
     ["subocaiji.com", "suboziyuan.net"],
@@ -308,8 +331,9 @@ def _host_of(api: str) -> str | None:
 
 
 def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """同站点多入口去重：SITE_GROUPS 每组只保留评分降序中的第一个（评分高者优先）。"""
-    seen: set[tuple[str, ...]] = set()
+    """同站点多入口去重：SITE_GROUPS 与归一化域名均只保留评分降序中的第一个。"""
+    seen_groups: set[tuple[str, ...]] = set()
+    seen_hosts: set[str] = set()
     kept: list[dict[str, Any]] = []
     for s in sites:
         h = _host_of(str(s.get("api", "") or ""))
@@ -319,11 +343,15 @@ def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 if h in g:
                     group = tuple(g)
                     break
-        if group is None:
-            kept.append(s)
-        elif group not in seen:
-            seen.add(group)
-            kept.append(s)
+        if group is not None:
+            if group in seen_groups:
+                continue
+            seen_groups.add(group)
+        elif h and h not in ("127.0.0.1", "localhost"):
+            if h in seen_hosts:
+                continue
+            seen_hosts.add(h)
+        kept.append(s)
     return kept
 
 
@@ -535,6 +563,10 @@ DEAD_MACCMS_HOSTS = {
     "suboziyuan.net",
     "wyvod.com",
     "cj.jusj.top",
+    "cmsyun2.qijiyun.vip",
+    "hongniuzy2.com",
+    "api.apibdzy.com",
+    "apibdzy.com",
 }
 
 # 已确认失效的解析域名
@@ -803,6 +835,11 @@ def main() -> None:
         _deduped.append(_s)
     vod_sites = _deduped
     vod_sites = _apply_site_dedup(vod_sites)
+    _adult_tokens = [str(k) for k in load_taxonomy().get("adult_deny", [])]
+    # 清洗名前先做一次原始 name/key/api 成人过滤，避免 _assign_names() 剥掉 🔞 导致漏网
+    vod_sites, _pre_adult_dropped = _gs._filter_adult_sites(vod_sites, _adult_tokens)
+    if _pre_adult_dropped:
+        print(f"[adult-filter] 预清洗剔除 {len(_pre_adult_dropped)} 个成人源: {_pre_adult_dropped}")
     _assign_names(vod_sites)
     # 两级分类净化：对所有采集站源检测顶级分类并注入 categories（覆盖旧配置）
     # 顶级分类 + 成人名过滤 + 无子分类顶级的内容检测；检测失败回退缓存，无缓存保持原配置
@@ -817,7 +854,6 @@ def main() -> None:
                 s["category_provenance"] = "default_drpy"
 
     cache = _load_cache()
-    _adult_tokens = [str(k) for k in load_taxonomy().get("adult_deny", [])]
     _pure_adult_keys: set[str] = set()  # 被判定为纯色情站的源 key（整源剔除）
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {
@@ -903,8 +939,18 @@ def main() -> None:
     if not live_report_path.exists():
         live_report_path = Path("/opt/ponyo-source-manager/reports/live-report.json")
 
+    MIGU_LIVE_ENTRY = {
+        "name": "咪咕直播",
+        "type": 0,
+        "url": "https://develop202.github.io/migu_video/interface.txt",
+        "playerType": 2,
+        "ua": "okhttp/3.8.1",
+        "timeout": 20,
+        "epg": "http://epg.51zmt.top:8000/api/diyp/",
+    }
     injected_live = False
-    # 优先：聚合直播源
+    existing_lives = _filter_lives(list(template.get("lives", [])))
+    # 优先：咪咕直播置顶（全套央视/卫视），聚合直播紧随其后作为补充
     if agg_m3u.exists() and agg_m3u.stat().st_size > 100:
         live_entry = {
             "name": "聚合直播",
@@ -913,10 +959,12 @@ def main() -> None:
             "playerType": 1,
             "epg": "http://epg.51zmt.top:8000/api/diyp/",
         }
-        existing_lives = _filter_lives(list(template.get("lives", [])))
-        result["lives"] = [live_entry] + [l for l in existing_lives if l.get("url") != agg_cdn_url]
+        primary_urls = {MIGU_LIVE_ENTRY["url"], agg_cdn_url}
+        result["lives"] = [MIGU_LIVE_ENTRY, live_entry] + [
+            l for l in existing_lives if l.get("url") not in primary_urls
+        ]
         injected_live = True
-        print(f"Live: injected aggregated m3u ({agg_m3u.stat().st_size}B)")
+        print(f"Live: injected migu + aggregated m3u ({agg_m3u.stat().st_size}B)")
 
     # 兜底：live-report.json 的 official_url
     if not injected_live and live_report_path.exists():
@@ -932,10 +980,16 @@ def main() -> None:
                     "playerType": 1,
                     "epg": "http://epg.51zmt.top:8000/api/diyp/",
                 }
-                existing_lives = _filter_lives(list(template.get("lives", [])))
-                result["lives"] = [live_entry] + [l for l in existing_lives if l.get("url") != official_url]
+                primary_urls = {MIGU_LIVE_ENTRY["url"], official_url}
+                result["lives"] = [MIGU_LIVE_ENTRY, live_entry] + [
+                    l for l in existing_lives if l.get("url") not in primary_urls
+                ]
         except Exception as e:
             print(f"Warning: failed to inject live source: {e}")
+    elif not injected_live:
+        result["lives"] = [MIGU_LIVE_ENTRY] + [
+            l for l in existing_lives if l.get("url") != MIGU_LIVE_ENTRY["url"]
+        ]
 
     # 儿童聚合源（方向1）：ready 时把「儿童动画」站点并入主订阅，并输出 ponyo-children.json
     os.environ.setdefault("CHILDREN_API_URL", "https://api.ponyo.fun")

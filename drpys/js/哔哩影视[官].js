@@ -277,20 +277,14 @@ var rule = {
             }
         }
         if (jRoot1 === null) {
-            return [{vod_name: KEY, vod_id: 'no_data', vod_remarks: 'B站风控拦截,稍后再试', vod_pic: urljoin(publicUrl, './images/404.jpg')}];
+            return [];
         }
         // === ponyo patch: B站 API 成功时 message="OK"（旧规则误判为失败），改用 code 判断 ===
         msg = jRoot1.code !== 0 ? (jRoot1.message || 'error') : null;
         let VODS = [];
         if (msg !== null) {
         // === end ponyo patch ===
-            VODS = [{
-                vod_name: KEY + "➢" + msg,
-                vod_id: "no_data",
-                vod_remarks: "别点,缺少bili_cookie",
-                vod_pic: urljoin(publicUrl, './images/404.jpg'),
-            }];
-            return VODS;
+            return [];
         } else {
             let jo1 = jRoot1.data;
             // === ponyo patch: media_ft 响应解析防护 + 412 重试（B站风控瞬时波动） ===
