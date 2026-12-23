@@ -184,3 +184,61 @@ def test_apply_approved_jars_only_applies_verified_github_assets(tmp_path):
     assert approved_calls[0]["sha"] == sha
     assert approved_calls[0]["commit"] == commit
     assert approved_calls[0]["prov"]["content_sha256"] == sha
+
+
+def test_generate_subscription_reuses_fresh_live_report_only_for_prod_db(tmp_path, monkeypatch):
+    import json
+    from ponyo_source_manager.core.initdb import init_db
+    from ponyo_source_manager.publishing import children_aggregate
+
+    data_dir = tmp_path / "data"
+    report_dir = tmp_path / "reports"
+    data_dir.mkdir()
+    report_dir.mkdir()
+    prod_db = data_dir / "sources.db"
+    other_db = tmp_path / "other.db"
+    init_db(prod_db)
+    init_db(other_db)
+
+    (report_dir / "children-report.json").write_text(
+        json.dumps({"summary": {"tvbox_site": {"key": "children_agg", "name": "少儿", "type": 3, "api": "https://api.ponyo.fun/children"}}}),
+        encoding="utf-8",
+    )
+    (report_dir / "live-report.json").write_text(
+        json.dumps({"summary": {"official_key": "live1", "official_url": "https://live.example/all.m3u", "official_score": 90}}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(generate_subscription, "DATA_DIR", data_dir)
+    monkeypatch.setattr(generate_subscription, "REPORT_DIR", report_dir)
+    monkeypatch.setattr(
+        generate_subscription,
+        "_load_approved_jar_urls",
+        lambda con, *, now, base_url=None: {},
+    )
+
+    live_calls: list[str] = []
+    children_calls: list[str] = []
+
+    def fake_select_live(db_path, *, now=None):
+        live_calls.append(str(db_path))
+        return {"official_key": None, "official_url": None, "official_score": 0}
+
+    def fake_children(db_path, *, now=None):
+        children_calls.append(str(db_path))
+        return {"tvbox_site": None}
+
+    monkeypatch.setattr(live_manager, "select_official_live_source", fake_select_live)
+    monkeypatch.setattr(children_aggregate, "aggregate_children_sources", fake_children)
+
+    out1 = tmp_path / "out_prod"
+    generate_subscription.generate_all_subscriptions(prod_db, output_dir=out1)
+    assert live_calls == []
+    assert children_calls == []
+    live_cfg = json.loads((out1 / "ponyo-live.json").read_text(encoding="utf-8"))
+    assert live_cfg["lives"][0]["url"] == "https://live.example/all.m3u"
+
+    out2 = tmp_path / "out_other"
+    generate_subscription.generate_all_subscriptions(other_db, output_dir=out2)
+    assert live_calls == [str(other_db)]
+    assert children_calls == [str(other_db)]

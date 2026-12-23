@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ponyo_source_manager.core.db import utc_cutoff_iso, utc_now_iso
 from ponyo_source_manager.probes import probe_conn
 from ponyo_source_manager.probes.probe_conn import (
     _approved_jar_rewrites,
@@ -269,13 +270,13 @@ def test_run_probe_skips_recent_ok_urls_incrementally(tmp_path):
     )
     con.execute(
         "INSERT INTO conn_probe VALUES "
-        "(1,'fp1','https://ok.example.com/a','morning',1,1,1,200,50,1,NULL,"
-        "datetime('now'));"
+        "(1,'fp1','https://ok.example.com/a','morning',1,1,1,200,50,1,NULL,?)",
+        (utc_now_iso(),),
     )
     con.execute(
         "INSERT INTO conn_probe VALUES "
-        "(2,'fp1','https://fail.example.com/c','morning',1,1,1,500,50,0,'x',"
-        "datetime('now','-1 hour'));"
+        "(2,'fp1','https://fail.example.com/c','morning',1,1,1,500,50,0,'x',?)",
+        (utc_cutoff_iso(hours=1),),
     )
     con.commit()
     con.close()
@@ -302,13 +303,13 @@ def test_run_probe_skips_recent_ok_urls_incrementally(tmp_path):
         con.execute("DELETE FROM conn_probe")
         con.execute(
             "INSERT INTO conn_probe VALUES "
-            "(1,'fp1','https://ok.example.com/a','morning',1,1,1,200,50,1,NULL,"
-            "datetime('now'));"
+            "(1,'fp1','https://ok.example.com/a','morning',1,1,1,200,50,1,NULL,?)",
+            (utc_now_iso(),),
         )
         con.execute(
             "INSERT INTO conn_probe VALUES "
-            "(2,'fp1','https://fail.example.com/c','morning',1,1,1,500,50,0,'x',"
-            "datetime('now','-1 hour'));"
+            "(2,'fp1','https://fail.example.com/c','morning',1,1,1,500,50,0,'x',?)",
+            (utc_cutoff_iso(hours=1),),
         )
         con.commit()
         con.close()
@@ -396,7 +397,7 @@ def test_run_probe_rotates_one_fourth_of_recent_ok_urls(tmp_path):
     for i, u in enumerate(urls):
         con.execute(
             "INSERT INTO conn_probe VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (i + 1, "fp1", u, "morning", 1, 1, 1, 200, 50, 1, None, "datetime('now')"),
+            (i + 1, "fp1", u, "morning", 1, 1, 1, 200, 50, 1, None, utc_now_iso()),
         )
     con.commit()
     con.close()

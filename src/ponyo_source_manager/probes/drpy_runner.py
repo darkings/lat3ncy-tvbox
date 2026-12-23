@@ -688,8 +688,8 @@ def _maybe_save_playback_quality(
         has = con.execute(
             "SELECT 1 FROM media_probe WHERE fingerprint=? AND play_url=? "
             "AND quality_tier IS NOT NULL AND quality_tier != '' "
-            "AND probed_at >= datetime('now','-1 day') LIMIT 1",
-            (fp, url),
+            "AND probed_at >= ? LIMIT 1",
+            (fp, url, utc_cutoff_iso(days=1)),
         ).fetchone()
         con.close()
         if has:

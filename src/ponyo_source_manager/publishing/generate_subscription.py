@@ -807,10 +807,11 @@ def generate_all_subscriptions(
     # 同站点去重：每站只保留最高分入口（正式版同样生效）
     vod_sites = _apply_site_dedup(vod_sites)[:29]
 
-    # 复用近期新鲜（<6h）的 children-report.json，避免与 scheduler 前序阶段重复跑 30 分钟被 SIGKILL
+    # 仅在生产主库上复用近期新鲜（<6h）的前序阶段报告，避免测试临时 DB 被磁盘缓存污染
+    use_report_cache = Path(db_path).resolve() == (DATA_DIR / "sources.db").resolve()
     children_res = None
     children_report = REPORT_DIR / "children-report.json"
-    if children_report.is_file():
+    if use_report_cache and children_report.is_file():
         try:
             age_s = time.time() - children_report.stat().st_mtime
             if age_s < 6 * 3600:
@@ -830,8 +831,21 @@ def generate_all_subscriptions(
         counted_sites.append(children_site)
     counted_sites.extend(vod_sites)
 
-    # 获取唯一正式直播源
-    live_res = live_manager.select_official_live_source(db_path, now=now)
+    # 获取唯一正式直播源（生产主库优先复用 6h 内新鲜 live-report.json，避免重复测速超时）
+    live_res = None
+    live_report = REPORT_DIR / "live-report.json"
+    if use_report_cache and live_report.is_file():
+        try:
+            age_s = time.time() - live_report.stat().st_mtime
+            if age_s < 6 * 3600:
+                cached_live = json.loads(live_report.read_text(encoding="utf-8"))
+                summary = cached_live.get("summary")
+                if isinstance(summary, dict) and "official_url" in summary:
+                    live_res = summary
+        except Exception:
+            live_res = None
+    if live_res is None:
+        live_res = live_manager.select_official_live_source(db_path, now=now)
     official_live_key = live_res.get("official_key")
 
     # 2. 读取基础配置模板（如豆瓣推荐、设置、本地播放等）

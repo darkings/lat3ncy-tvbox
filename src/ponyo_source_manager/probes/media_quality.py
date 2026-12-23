@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
+from ponyo_source_manager.core.db import utc_cutoff_iso
 
 DURATION_RULES = {
     "movie": 20 * 60,
@@ -420,9 +421,9 @@ def get_quality_stats(db_path: str, fingerprint: str, days: int = 7) -> dict:
     rows = con.execute(
         "SELECT quality_tier, COUNT(*) FROM media_probe "
         "WHERE fingerprint=? AND success=1 "
-        "AND probed_at >= datetime('now', ?) "
+        "AND probed_at >= ? "
         "GROUP BY quality_tier",
-        (fingerprint, f"-{days} days"),
+        (fingerprint, utc_cutoff_iso(days=days)),
     ).fetchall()
     con.close()
 

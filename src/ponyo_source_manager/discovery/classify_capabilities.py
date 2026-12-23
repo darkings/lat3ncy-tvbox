@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import CONFIG_DIR, DATA_DIR, REPORT_DIR
+from ponyo_source_manager.core.db import utc_cutoff_iso
 from ponyo_source_manager.discovery.audit_types import audit_source
 
 
@@ -138,8 +139,8 @@ def _observed_evidence(
         "FROM drpy_test_result d LEFT JOIN drpy_run r ON r.run_id=d.run_id "
         "WHERE d.test_type='search' AND d.success=1 "
         "AND COALESCE(d.result_count,0)>0 "
-        "AND d.tested_at >= datetime('now', ?) ORDER BY d.tested_at,d.id",
-        (f"-{days} days",),
+        "AND d.tested_at >= ? ORDER BY d.tested_at,d.id",
+        (utc_cutoff_iso(days=days),),
     ).fetchall()
     canonical: dict[tuple[str, str, str, str], sqlite3.Row] = {}
     for row in rows:
