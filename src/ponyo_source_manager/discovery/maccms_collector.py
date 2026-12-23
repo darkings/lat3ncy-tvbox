@@ -21,6 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
+from ponyo_source_manager.core.source_filters import is_adult_source
 from ponyo_source_manager.discovery.discover_sources import check_url_safety
 
 # 扩展关键词矩阵：覆盖影视/动画/儿童/音乐/短剧/通用词。
@@ -117,11 +118,13 @@ def load_endpoints_from_db(db_path: str | Path) -> list[str]:
     """Read only likely MacCMS APIs; discovery must not alter source state."""
     with sqlite3.connect(db_path) as con:
         rows = con.execute(
-            "SELECT DISTINCT api FROM raw_source WHERE api IS NOT NULL AND api <> ''"
+            "SELECT DISTINCT name, api FROM raw_source WHERE api IS NOT NULL AND api <> ''"
         ).fetchall()
     endpoints: list[str] = []
     seen: set[str] = set()
-    for (raw_url,) in rows:
+    for raw_name, raw_url in rows:
+        if is_adult_source(str(raw_name or ""), str(raw_url or "")):
+            continue
         endpoint = normalize_endpoint(str(raw_url))
         if endpoint and endpoint not in seen:
             seen.add(endpoint)

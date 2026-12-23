@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from ponyo_source_manager.core.common import CODE_DIR, DATA_DIR, PONYO_ROOT
+from ponyo_source_manager.core.source_filters import canonical_api_key
 from ponyo_source_manager.publishing.category_taxonomy import (
     apply_site_category_overrides,
     ensure_official_platform_categories,
@@ -559,23 +560,78 @@ def _filter_adult_sites(
 
 
 def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """同站点多入口去重：SITE_GROUPS 每组只保留评分降序中的第一个。"""
-    seen: set[tuple[str, ...]] = set()
+    """同站点多入口去重：SITE_GROUPS 与 canonical_api_key 均只保留评分降序中的第一个。"""
+    seen_groups: set[tuple[str, ...]] = set()
+    seen_canonical: set[str] = set()
     kept: list[dict[str, Any]] = []
     for s in sites:
-        h = _host_of(str(s.get("api", "") or ""))
+        api = str(s.get("api", "") or "")
+        h = _host_of(api)
         group = None
         if h:
             for g in SITE_GROUPS:
                 if h in g:
                     group = tuple(g)
                     break
-        if group is None:
-            kept.append(s)
-        elif group not in seen:
-            seen.add(group)
-            kept.append(s)
+        if group is not None:
+            if group in seen_groups:
+                continue
+            seen_groups.add(group)
+        ckey = canonical_api_key(api) if api.startswith(("http://", "https://")) else ""
+        if ckey:
+            if ckey in seen_canonical:
+                continue
+            seen_canonical.add(ckey)
+        kept.append(s)
     return kept
+
+
+_HOME_BROKEN_HOSTS = ("yhzy.cc", "api.apiyhzy.com", "m3u8.apiyhzy.com", "rycjapi.com")
+_HOME_PROTECTED_KEYS = {"php_如意资源", "csp_Ying", "drpyS_樱花动漫[优]"}
+_HOME_RYZY_SITE = {
+    "key": "php_如意资源",
+    "name": "如意",
+    "type": 1,
+    "api": "https://ryzy.tv/api.php/provide/vod/from/rym3u8/",
+}
+
+
+def _apply_home_source_policy(
+    sites: list[dict[str, Any]], max_count: int | None = None
+) -> list[dict[str, Any]]:
+    """首页源策略：剔除坏 CMS/TG搜，确保注入 ryzy.tv，并在配额内保留受保护站点。"""
+    kept: list[dict[str, Any]] = []
+    for s in sites:
+        key = str(s.get("key") or "")
+        api = str(s.get("api") or "")
+        if key == "drpyS_TG搜[搜]":
+            continue
+        if any(host in api for host in _HOME_BROKEN_HOSTS):
+            continue
+        kept.append(s)
+
+    has_ryzy = any(
+        str(s.get("key") or "") == "php_如意资源" or "ryzy.tv" in str(s.get("api") or "")
+        for s in kept
+    )
+    if not has_ryzy:
+        kept.append(dict(_HOME_RYZY_SITE))
+
+    if max_count is None or len(kept) <= max_count:
+        return kept
+
+    protected_indices = {
+        i for i, s in enumerate(kept) if str(s.get("key") or "") in _HOME_PROTECTED_KEYS
+    }
+    remaining_slots = max(0, max_count - len(protected_indices))
+    result: list[dict[str, Any]] = []
+    for i, s in enumerate(kept):
+        if i in protected_indices:
+            result.append(s)
+        elif remaining_slots > 0:
+            result.append(s)
+            remaining_slots -= 1
+    return result
 
 
 def _calc_sha256(content: str) -> str:

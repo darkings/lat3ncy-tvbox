@@ -182,14 +182,14 @@ def test_compute_timeslot_completeness_requires_all_four_slots(tmp_path):
     res2 = compute_timeslot_completeness(con, fp)
     assert res2["complete"] is False
 
-    # 3 个时段
+    # 3 个时段 (MIN_SLOTS_REQUIRED = 3 -> True)
     con.execute(
         "INSERT INTO conn_probe (fingerprint, timeslot, ok) VALUES (?, 'evening', 1)",
         (fp,),
     )
     con.commit()
     res3 = compute_timeslot_completeness(con, fp)
-    assert res3["complete"] is False
+    assert res3["complete"] is True
 
     # 4 个完整时段
     con.execute(

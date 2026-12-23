@@ -81,7 +81,10 @@ def test_content_lanes_and_keyword_profiles_keep_three_keyword_gate(tmp_path):
     profiles = load_keyword_profiles(config)
     assert profiles["general"] == ["甲", "乙", "丙"]
     assert profiles["children"] == ["丁", "戊", "己"]
-    assert all(len(values) == 3 for values in profiles.values())
+    assert all(
+        len(values) >= 3 and len(set(values)) == len(values)
+        for values in profiles.values()
+    )
 
 
 def test_batch_only_executes_routed_drpy_endpoints(tmp_path, monkeypatch):

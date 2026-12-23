@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
 from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
+from ponyo_source_manager.core.source_filters import canonical_api_key, is_adult_source
 
 MAX_DAILY_CHANGES = 3
 MIN_OBSERVATION_DAYS = 7
@@ -141,11 +142,55 @@ def has_high_security_finding(con: sqlite3.Connection, fp: str) -> bool:
     return (row[0] or 0) > 0
 
 
+def _source_meta(con: sqlite3.Connection, fp: str) -> tuple[str, str]:
+    try:
+        row = con.execute(
+            "SELECT r.name, r.api FROM norm_source n "
+            "JOIN raw_source r ON r.id = n.raw_id "
+            "WHERE n.fingerprint=? LIMIT 1",
+            (fp,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return "", ""
+    if not row:
+        return "", ""
+    return str(row[0] or ""), str(row[1] or "")
+
+
+def _allow_canonical_apis(con: sqlite3.Connection) -> set[str]:
+    try:
+        rows = con.execute(
+            "SELECT r.api FROM list_state ls "
+            "JOIN norm_source n ON n.fingerprint = ls.fingerprint "
+            "JOIN raw_source r ON r.id = n.raw_id "
+            "WHERE ls.state = 'allow'"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return set()
+    keys: set[str] = set()
+    for (api,) in rows:
+        api_s = str(api or "")
+        if api_s.startswith(("http://", "https://")):
+            ckey = canonical_api_key(api_s)
+            if ckey:
+                keys.add(ckey)
+    return keys
+
+
 def evaluate_promotion(con: sqlite3.Connection, fp: str) -> dict:
     """评估候选源是否应该晋级。"""
     state = get_current_state(con, fp)
     if state != "candidate":
         return {"action": "hold", "reason": f"state is {state}, not candidate"}
+
+    src_name, src_api = _source_meta(con, fp)
+    if is_adult_source(src_name, src_api):
+        return {"action": "hold", "reason": "成人源禁止晋级"}
+
+    if src_api.startswith(("http://", "https://")):
+        ckey = canonical_api_key(src_api)
+        if ckey and ckey in _allow_canonical_apis(con):
+            return {"action": "hold", "reason": f"同站点已存在正式源: {ckey}"}
 
     obs_days = get_observation_days(con, fp)
     if obs_days < MIN_OBSERVATION_DAYS:
