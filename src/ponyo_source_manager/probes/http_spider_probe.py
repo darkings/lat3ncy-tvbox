@@ -9,6 +9,7 @@ Never mutates ``list_state``.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -22,7 +23,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
-from ponyo_source_manager.core.source_filters import is_adult_source
+from ponyo_source_manager.core.source_filters import is_adult_source, strip_github_proxy
 from ponyo_source_manager.probes import media_quality, playback
 
 ADAPTER_VERSION = "http-spider-v1"
@@ -66,6 +67,32 @@ def _extract_app_play_urls(detail: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(urls))
 
 
+def _clean_ext_url(raw: str) -> str:
+    text = str(raw or "").strip()
+    if "$$$" in text:
+        text = text.split("$$$", 1)[0]
+    text = strip_github_proxy(text)
+    if "$$$" in text:
+        text = text.split("$$$", 1)[0]
+    return text.split("#", 1)[0].strip().rstrip("\"'")
+
+
+def _parse_rule_dict(raw: str) -> dict[str, Any]:
+    text = str(raw or "").strip()
+    if not text.startswith("{"):
+        raise ValueError("not a dict literal")
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed
+    except ValueError:
+        pass
+    parsed = ast.literal_eval(text)
+    if isinstance(parsed, dict):
+        return parsed
+    raise ValueError("parsed value is not a dict")
+
+
 def probe_app_ys(
     api_base: str,
     *,
@@ -76,7 +103,7 @@ def probe_app_ys(
 ) -> dict[str, Any]:
     """Probe an AppYsV2 / AppYs / AppGet JSON endpoint."""
     t0 = time.monotonic()
-    base = str(api_base or "").strip()
+    base = _clean_ext_url(api_base)
     if not base.startswith(("http://", "https://")):
         return {"success": 0, "stage": "invalid_ext", "error": "ext is not HTTP(S)"}
     try:
@@ -155,17 +182,15 @@ def probe_xbpq(
     raw = str(ext_raw or "").strip()
     if raw.startswith("{"):
         try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                cfg = parsed
-        except ValueError as exc:
+            cfg = _parse_rule_dict(raw)
+        except Exception as exc:
             return {"success": 0, "stage": "invalid_ext", "error": f"bad json: {exc}"}
     elif raw.startswith(("http://", "https://")):
         try:
-            safe_cfg_url = net.check_public_url(raw, timeout=timeout)
-            parsed = json.loads(fetch_text(safe_cfg_url, timeout=timeout, max_bytes=MAX_BYTES))
-            if isinstance(parsed, dict):
-                cfg = parsed
+            cleaned_cfg_url = _clean_ext_url(raw)
+            safe_cfg_url = net.check_public_url(cleaned_cfg_url, timeout=timeout)
+            fetched = fetch_text(safe_cfg_url, timeout=timeout, max_bytes=MAX_BYTES)
+            cfg = _parse_rule_dict(fetched)
         except Exception as exc:
             return {"success": 0, "stage": "config_fetch", "error": str(exc)[:200]}
     else:
@@ -222,6 +247,8 @@ def load_http_spider_candidates(db_path: str | Path, limit: int = 30) -> list[di
             "LEFT JOIN list_state ls ON ls.fingerprint = n.fingerprint "
             f"WHERE r.type = 3 AND r.api IN ({placeholders}) "
             "AND COALESCE(ls.state, 'candidate') <> 'deny' "
+            "AND COALESCE(r.ext, '') <> '' "
+            "AND COALESCE(r.ext, '') NOT LIKE './%' "
             "GROUP BY n.fingerprint "
             "ORDER BY (last_at IS NOT NULL), COALESCE(last_at, ''), r.id "
             "LIMIT ?",

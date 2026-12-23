@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from ponyo_source_manager.core import net
+from ponyo_source_manager.core.alerts import send_webhook_alert
 from ponyo_source_manager.core.common import DATA_DIR, PONYO_ROOT, REPORT_DIR
 
 DEFAULT_UPSTREAM_URLS = (
@@ -377,6 +378,15 @@ def main() -> None:
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if not report["approved"]:
+        findings = ", ".join(
+            f"{f.get('rule_id')}: {f.get('evidence')}"
+            for f in (report.get("findings") or [])[:5]
+        )
+        send_webhook_alert(
+            "spider.jar 自动审核拒绝",
+            f"source={report.get('source')}\nmd5={report.get('actual_md5')}\nfindings={findings}",
+            level="error",
+        )
         raise SystemExit(2)
 
 

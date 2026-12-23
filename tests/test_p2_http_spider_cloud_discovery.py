@@ -106,3 +106,69 @@ def test_cloud_probe_strips_tvbox_param_suffixes(monkeypatch):
     assert res["success"] == 1
     assert res["target_url"] == "http://mogg.top/"
     assert seen_urls == ["http://mogg.top/"]
+
+
+def test_cloud_probe_parses_python_dict_mirrors_and_filters_token_json(monkeypatch):
+    ext_multi = "{'site': ['https://dead.example.net', 'https://live.example.net/$$$noproxy']}"
+    assert cloud_probe.extract_site_candidate_urls(ext_multi) == [
+        "https://dead.example.net",
+        "https://live.example.net/",
+    ]
+    assert cloud_probe.extract_site_candidate_urls(
+        "https://ghproxy.net/https://raw.githubusercontent.com/gaotianliuyun/gao/master/lib/token.json"
+    ) == []
+
+    monkeypatch.setattr(cloud_probe.net, "check_public_url", lambda u, timeout=8.0: u)
+
+    def fake_fetch(url, timeout=8.0, max_bytes=262144):
+        if "dead.example.net" in url:
+            raise RuntimeError("connect failed")
+        return "<html>" + "4K" * 80 + "</html>"
+
+    res = cloud_probe.probe_cloud_source(
+        {"name": "玩偶4K", "api": "csp_Wogg", "ext": ext_multi},
+        fetch_text=fake_fetch,
+    )
+    assert res["success"] == 1
+    assert res["target_url"] == "https://live.example.net/"
+
+    token_res = cloud_probe.probe_cloud_source(
+        {
+            "name": "TokenOnly",
+            "api": "csp_Wobg",
+            "ext": "{'token': 'http://127.0.0.1:9978/file/TVBox/token.txt'}",
+        },
+        fetch_text=fake_fetch,
+    )
+    assert token_res["success"] == 0
+    assert token_res["stage"] == "non_site_ext"
+
+
+def test_http_spider_probe_supports_python_dict_and_ghproxy(monkeypatch):
+    seen_urls: list[str] = []
+
+    def fake_check(url, timeout=10.0):
+        seen_urls.append(url)
+        return url
+
+    monkeypatch.setattr(http_spider_probe.net, "check_public_url", fake_check)
+    py_ext = "{'主页url': 'https://dora.example.net/', '搜索url': '/search/{wd}-{pg}.html'}"
+    res = http_spider_probe.probe_xbpq(
+        py_ext,
+        fetch_text=lambda *_a, **_kw: "<html>" + "vod" * 100 + "</html>",
+    )
+    assert res["success"] == 1
+    assert "dora.example.net" in res["target_url"]
+
+    seen_urls.clear()
+    proxied = "https://gh-proxy.org/https://raw.githubusercontent.com/user/repo/main/xbpq.json$$$extra"
+    res2 = http_spider_probe.probe_xbpq(
+        proxied,
+        fetch_text=lambda url, **_kw: (
+            "{'主页url': 'https://mirror.example.net/'}"
+            if "raw.githubusercontent.com" in url
+            else "<html>" + "list" * 80 + "</html>"
+        ),
+    )
+    assert res2["success"] == 1
+    assert seen_urls[0] == "https://raw.githubusercontent.com/user/repo/main/xbpq.json"

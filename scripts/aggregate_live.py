@@ -18,6 +18,7 @@ import concurrent.futures
 import json
 import re
 import subprocess
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -384,12 +385,53 @@ def is_relay_select_url(url: str) -> bool:
     return False
 
 
+class HostFailTracker:
+    """In-memory per-run circuit breaker for hosts failing repeatedly."""
+
+    def __init__(self, threshold: int = 5):
+        self.threshold = max(1, int(threshold))
+        self._lock = threading.Lock()
+        self._consecutive_fails: dict[str, int] = {}
+
+    @staticmethod
+    def _host_of(url: str) -> str:
+        try:
+            return (urlparse(str(url or "")).hostname or "").lower()
+        except Exception:
+            return ""
+
+    def should_skip(self, url: str) -> bool:
+        host = self._host_of(url)
+        if not host:
+            return False
+        with self._lock:
+            return self._consecutive_fails.get(host, 0) >= self.threshold
+
+    def record(self, url: str, ok: bool) -> None:
+        host = self._host_of(url)
+        if not host:
+            return
+        with self._lock:
+            if ok:
+                self._consecutive_fails[host] = 0
+            else:
+                self._consecutive_fails[host] = self._consecutive_fails.get(host, 0) + 1
+
+
 def probe_route(url: str, extinf: str, timeout: int = 8,
-                ffprobe_timeout: int = 6) -> dict | None:
+                ffprobe_timeout: int = 6,
+                max_latency_ms: int = 5000,
+                host_tracker: HostFailTracker | None = None) -> dict | None:
     """测单条线路：verified（服务器可播）或 candidate（403但可信域名）。"""
+    if host_tracker is not None and host_tracker.should_skip(url):
+        return None
     res = playback.verify_playback(url)
     latency = int(res.get("latency_ms") or 9999)
     ok = res.get("success") == 1
+    if host_tracker is not None:
+        host_tracker.record(url, ok)
+    if ok and max_latency_ms > 0 and latency > max_latency_ms * 2:
+        return None
 
     # 分辨率优先级：M3U8 清单 > EXTINF 标记 > URL 推断 > ffprobe
     tier = None
@@ -521,7 +563,9 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
                   max_keep: int, workers: int,
                   max_probe: int = 40, per_source: int = 2,
                   global_fp: dict | None = None,
-                  prev_included: set | frozenset = frozenset()) -> dict | None:
+                  prev_included: set | frozenset = frozenset(),
+                  max_latency_ms: int = 5000,
+                  host_tracker: HostFailTracker | None = None) -> dict | None:
     """测一个频道的采样线路。
 
     收录裁决（无永久黑名单）：
@@ -533,7 +577,10 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
     uniq = list(dict.fromkeys((u, e) for u, _k, e in sampled))
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-        futures = {ex.submit(probe_route, u, e): u for u, e in uniq}
+        futures = {
+            ex.submit(probe_route, u, e, 8, 6, max_latency_ms, host_tracker): u
+            for u, e in uniq
+        }
         for fut in concurrent.futures.as_completed(futures):
             r = fut.result()
             if r:
@@ -554,7 +601,8 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
     def sort_key(r: dict) -> tuple:
         # verified 直连最优先；sniffed(网页嗅探,播放器直放易失败)其次；candidate 最后
         status_rank = {"verified": 0, "sniffed": 1, "candidate": 2, "relay": 3}.get(r["status"], 2)
-        return (status_rank, -r["res_tier"], r["latency_ms"])
+        slow_penalty = 1 if (max_latency_ms > 0 and r["latency_ms"] > max_latency_ms) else 0
+        return (status_rank, slow_penalty, -r["res_tier"], r["latency_ms"])
 
     results.sort(key=sort_key)
 
@@ -675,6 +723,8 @@ def main() -> None:
                    help="点播挖掘的 lives-screened.json, 作为额外线路来源")
     p.add_argument("--min-china", type=int, default=30,
                    help="挖掘源仅采用中国频道>=N 的")
+    p.add_argument("--max-latency-ms", type=int, default=5000,
+                   help="优先低于该延迟(ms)的线路；超过 2 倍直接淘汰")
     args = p.parse_args()
 
     t0 = time.time()
@@ -710,6 +760,7 @@ def main() -> None:
 
     # 全局内容指纹表 {指纹: 首个占用频道名}, 用于跨频道串台识别
     global_fp: dict = {}
+    host_tracker = HostFailTracker(threshold=5)
     for i, norm in enumerate(sorted(target_set), 1):
         routes = pool.get(norm)
         if not routes:
@@ -717,7 +768,9 @@ def main() -> None:
             continue
         ch = build_channel(norm, routes, args.max_keep, args.workers,
                            max_probe=args.max_probe, per_source=args.per_source,
-                           global_fp=global_fp, prev_included=prev_included)
+                           global_fp=global_fp, prev_included=prev_included,
+                           max_latency_ms=args.max_latency_ms,
+                           host_tracker=host_tracker)
         if ch:
             built.append(ch)
             status_mark = "V" if ch["best_status"] == "verified" else "~"
