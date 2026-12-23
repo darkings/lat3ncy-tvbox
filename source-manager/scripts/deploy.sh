@@ -5,10 +5,11 @@ set -euo pipefail
 DEPLOY_HOST="jie"
 DEPLOY_PATH="/opt/ponyo-source-manager"
 BACKUP_ROOT="/opt/ponyo-source-manager-backups"
-SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o ServerAliveInterval=60)
+SSH_BIN="${SSH_BIN:-ssh}"
+SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=60)
 
 echo "Creating pre-deploy backup..."
-ssh.exe "${SSH_OPTS[@]}" "$DEPLOY_HOST" << 'EOF'
+"$SSH_BIN" "${SSH_OPTS[@]}" "$DEPLOY_HOST" << 'EOF'
 set -euo pipefail
 DEPLOY_PATH="/opt/ponyo-source-manager"
 BACKUP_ROOT="/opt/ponyo-source-manager-backups"
@@ -19,6 +20,9 @@ if [ -d "$DEPLOY_PATH" ]; then
   rsync -a --delete --exclude='.git/' --exclude='.venv/' --exclude='data/' \
     --exclude='logs/' --exclude='reports/' --exclude='subscription/' \
     "$DEPLOY_PATH/" "$backup_dir/"
+  if [ -f "$DEPLOY_PATH/data/sources.db" ] && command -v sqlite3 >/dev/null 2>&1; then
+    sqlite3 "$DEPLOY_PATH/data/sources.db" ".backup '$backup_dir/sources.db.bak'" || true
+  fi
   crontab -l > "$backup_dir/crontab.before" 2>/dev/null || :
   ln -sfn "$backup_id" "$BACKUP_ROOT/current"
 fi
@@ -26,13 +30,13 @@ EOF
 
 echo "Deploying Ponyo Source Manager..."
 rsync -avz --delete \
-  -e "ssh.exe -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o ServerAliveInterval=60" \
+  -e "$SSH_BIN -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=60" \
   --exclude='.git' --exclude='.venv' --exclude='__pycache__' --exclude='*.db' \
   --exclude='data/' --exclude='cache/' --exclude='logs/' --exclude='reports/' \
   --exclude='subscription/' --exclude='.tmp/' --exclude='review.md' \
   ./ "$DEPLOY_HOST:$DEPLOY_PATH/"
 
-ssh.exe "${SSH_OPTS[@]}" "$DEPLOY_HOST" << 'EOF'
+"$SSH_BIN" "${SSH_OPTS[@]}" "$DEPLOY_HOST" << 'EOF'
 set -euo pipefail
 DEPLOY_PATH="/opt/ponyo-source-manager"
 cd "$DEPLOY_PATH"

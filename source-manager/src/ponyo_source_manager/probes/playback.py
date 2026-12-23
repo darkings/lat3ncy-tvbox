@@ -237,10 +237,11 @@ def is_short_vod_media(
 
 
 def fetch_with_headers(url: str, headers: dict, timeout: float = 8.0, is_bytes=False, max_bytes=8388608):
+    safe_url = net.check_public_url(url, timeout)
     last_error = None
     for attempt in range(2):
         try:
-            req = urllib.request.Request(iri_to_uri(url), headers=headers)
+            req = urllib.request.Request(safe_url, headers=headers)
             resp = net._ssrf_opener.open(req, timeout=timeout)
             try:
                 data = net._read_and_decompress(resp, max_bytes)
@@ -261,10 +262,11 @@ def fetch_with_headers(url: str, headers: dict, timeout: float = 8.0, is_bytes=F
 def fetch_direct_sample(url: str, headers: dict, timeout: float = 8.0,
                         max_bytes: int = 65536) -> dict:
     """Fetch a bounded sample together with non-secret response metadata."""
+    safe_url = net.check_public_url(url, timeout)
     last_error = None
     for attempt in range(2):
         try:
-            req = urllib.request.Request(iri_to_uri(url), headers=headers)
+            req = urllib.request.Request(safe_url, headers=headers)
             resp = net._ssrf_opener.open(req, timeout=timeout)
             try:
                 data = net._read_and_decompress(resp, max_bytes)
@@ -467,6 +469,17 @@ def verify_playback(play_url: str, mode: str = "fast", ext_str: str = "", _sniff
             result["latency_ms"] = int((time.monotonic() - t0) * 1000)
             return result
         best = max(variants, key=lambda v: v.get("bandwidth", 0))
+        # 回填 master m3u8 声明的分辨率/码率元数据，供下游画质统计与 live 复用
+        res_str = str(best.get("resolution") or "")
+        result["resolution"] = res_str
+        result["bandwidth"] = best.get("bandwidth") or 0
+        if "x" in res_str.lower():
+            try:
+                rw, rh = res_str.lower().split("x", 1)
+                result["m3u8_width"] = int(rw.strip())
+                result["m3u8_height"] = int(rh.strip())
+            except ValueError:
+                pass
         variant_url = best["url"]
         variant_url = resolve_hls_child_url(play_url, variant_url)
         try:
@@ -515,6 +528,13 @@ def verify_playback(play_url: str, mode: str = "fast", ext_str: str = "", _sniff
                         ff_res = check_media_with_ffprobe(data)
                         if ff_res.get("valid"):
                             result["ffprobe_valid"] = 1
+                            info = ff_res.get("info") or {}
+                            if info.get("width"):
+                                result["video_width"] = info["width"]
+                            if info.get("height"):
+                                result["video_height"] = info["height"]
+                            if info.get("codec"):
+                                result["video_codec"] = info["codec"]
         except Exception as e:
             error_type = type(e).__name__
             if isinstance(e, HTTPError):

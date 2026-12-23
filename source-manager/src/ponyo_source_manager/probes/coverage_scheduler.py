@@ -30,6 +30,8 @@ from __future__ import annotations
 import sqlite3
 from collections import defaultdict
 
+from ponyo_source_manager.core.db import utc_cutoff_iso
+
 # 四个时段，顺序与 cron 执行顺序一致
 SLOTS = ("morning", "noon", "evening", "night")
 
@@ -57,11 +59,12 @@ def load_coverage(
     按 (fingerprint, timeslot, probed_at) 分组，批次内 MIN(ok)=1 才算达标。
     这样调度目标与评分目标严格对齐，避免「调度认为覆盖了、评分不认」。
     """
+    cutoff = utc_cutoff_iso(days=days)
     rows = con.execute(
         "SELECT fingerprint, timeslot, probed_at, MIN(ok) AS batch_ok "
-        "FROM conn_probe WHERE probed_at >= datetime('now', ?) "
+        "FROM conn_probe WHERE probed_at >= ? "
         "GROUP BY fingerprint, timeslot, probed_at",
-        (f"-{days} days",),
+        (cutoff,),
     ).fetchall()
 
     covered: dict[str, set[str]] = defaultdict(set)
@@ -69,6 +72,14 @@ def load_coverage(
         if batch_ok == 1 and slot:
             covered[fp].add(slot)
     return covered
+
+
+def load_last_probed(con: sqlite3.Connection) -> dict[str, str]:
+    """读取每个源最近一次探测时间，用于在同优先级桶内做公平轮转，避免死源永久饿死活源。"""
+    rows = con.execute(
+        "SELECT fingerprint, MAX(probed_at) FROM conn_probe GROUP BY fingerprint"
+    ).fetchall()
+    return {fp: str(ts or "") for fp, ts in rows}
 
 
 def classify_priority(
@@ -94,24 +105,30 @@ def plan_round(
     timeslot: str,
     *,
     budget: int,
+    last_probed: dict[str, str] | None = None,
 ) -> dict:
     """为本轮挑选要探测的源。
 
-    参数
-    ----
-    covered : 每源已覆盖时段集合（load_coverage 的返回值）
-    all_fingerprints : 全部待调度源
-    timeslot : 当前时段
-    budget : 本轮最多探测多少个源（按源计数，非 URL）
-
-    返回
-    ----
-    dict，含 selected（选中的源列表）与各桶规模，便于报告与诊断。
+    桶内按 (last_probed_at IS NOT NULL, last_probed_at ASC, fingerprint ASC) 排序，
+    确保从未探测和最久未探测的源优先，防止 P0 中超过预算的死源永久饿死活源。
     """
     buckets: dict[int, list[str]] = defaultdict(list)
     for fp in all_fingerprints:
         prio = classify_priority(covered.get(fp, set()), timeslot)
         buckets[prio].append(fp)
+
+    if last_probed is not None:
+        for prio in buckets:
+            buckets[prio].sort(
+                key=lambda fp: (
+                    1 if last_probed.get(fp) else 0,
+                    last_probed.get(fp) or "",
+                    fp,
+                )
+            )
+    else:
+        for prio in buckets:
+            buckets[prio].sort()
 
     selected: list[str] = []
     for prio in sorted(buckets):

@@ -3,10 +3,11 @@
 set -euo pipefail
 
 DEPLOY_HOST="jie"
-SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o ServerAliveInterval=60)
+SSH_BIN="${SSH_BIN:-ssh}"
+SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=60)
 
 echo "Rolling back Ponyo Source Manager..."
-ssh.exe "${SSH_OPTS[@]}" "$DEPLOY_HOST" << 'EOF'
+"$SSH_BIN" "${SSH_OPTS[@]}" "$DEPLOY_HOST" << 'EOF'
 set -euo pipefail
 DEPLOY_PATH="/opt/ponyo-source-manager"
 BACKUP_ROOT="/opt/ponyo-source-manager-backups"
@@ -17,7 +18,7 @@ if [ -z "$BACKUP_DIR" ] || [ ! -d "$BACKUP_DIR" ]; then
 fi
 
 mkdir -p "$DEPLOY_PATH"
-rsync -a --delete --exclude='.venv/' --exclude='data/' --exclude='logs/' \
+rsync -a --delete --exclude='.git/' --exclude='.venv/' --exclude='data/' --exclude='logs/' \
   --exclude='reports/' --exclude='subscription/' --exclude='crontab.before' "$BACKUP_DIR/" "$DEPLOY_PATH/"
 cd "$DEPLOY_PATH"
 if [ ! -d ".venv" ]; then python3 -m venv .venv; fi

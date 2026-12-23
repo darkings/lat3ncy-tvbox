@@ -28,7 +28,12 @@ def run_dedupe(db_path, policy_path, report_path) -> dict:
                    h.verdict AS verdict, nm.new_name AS new_name
             FROM norm_source n
             JOIN raw_source r ON n.raw_id = r.id
-            LEFT JOIN health_snapshot h ON h.site_key = r.site_key
+            LEFT JOIN health_snapshot h
+              ON h.id = (
+                SELECT h2.id FROM health_snapshot h2
+                WHERE h2.site_key = r.site_key
+                ORDER BY h2.id DESC LIMIT 1
+              )
             LEFT JOIN name_map nm ON nm.site_key = r.site_key
         """).fetchall()
 

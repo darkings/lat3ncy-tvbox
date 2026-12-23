@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, assert_no_proxy, strip_md5
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 
 MAX_JAR_BYTES = 32 * 1024 * 1024
 MAX_JAR_ENTRIES = 20_000
@@ -52,7 +53,7 @@ JAR_SINGLE_CANDIDATE_AFTER_FAILURES = 2
 # 与 probe_conn 的 16 workers 保持一致。
 SCAN_FETCH_WORKERS = 16
 # 单批预抓取的 URL 上限，控制内存（并发持有多个 JAR 字节，单个最大 32MB）。
-SCAN_PREFETCH_BATCH = 400
+SCAN_PREFETCH_BATCH = 100
 
 # 已批准并物化的 jar 本地缓存（materialize_approved_assets 输出）,
 # 按 content_sha256 命名。命中缓存的 jar 无需重复下载（无代理环境下
@@ -372,50 +373,102 @@ def _cooldown_window_sql() -> str:
     return f"-{FETCH_COOLDOWN_HOURS:g} hours"
 
 
+def _ensure_url_fetch_state_table(con: sqlite3.Connection) -> None:
+    """幂等确保 url_fetch_state 表存在（兼容旧测试库或未跑迁移 018 的场景）。"""
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS url_fetch_state ("
+        "effective_url TEXT NOT NULL, "
+        "asset_type TEXT NOT NULL, "
+        "consecutive_fails INT NOT NULL DEFAULT 0, "
+        "last_status TEXT NOT NULL DEFAULT 'pending', "
+        "last_error TEXT, "
+        "last_attempt_at TEXT, "
+        "PRIMARY KEY (effective_url, asset_type))"
+    )
+
+
+def _record_url_fetch_result(
+    con: sqlite3.Connection,
+    url: str,
+    asset_type: str,
+    *,
+    status: str,
+    error: str | None,
+    now: str,
+) -> None:
+    """更新 URL 级真实连续失败次数：成功重置为 0，失败 +1。"""
+    if status == "fetched":
+        con.execute(
+            "INSERT INTO url_fetch_state "
+            "(effective_url, asset_type, consecutive_fails, last_status, last_error, last_attempt_at) "
+            "VALUES (?, ?, 0, 'fetched', NULL, ?) "
+            "ON CONFLICT(effective_url, asset_type) DO UPDATE SET "
+            "consecutive_fails=0, last_status='fetched', last_error=NULL, last_attempt_at=excluded.last_attempt_at",
+            (url, asset_type, now),
+        )
+    else:
+        con.execute(
+            "INSERT INTO url_fetch_state "
+            "(effective_url, asset_type, consecutive_fails, last_status, last_error, last_attempt_at) "
+            "VALUES (?, ?, 1, 'failed', ?, ?) "
+            "ON CONFLICT(effective_url, asset_type) DO UPDATE SET "
+            "consecutive_fails=url_fetch_state.consecutive_fails + 1, "
+            "last_status='failed', last_error=excluded.last_error, last_attempt_at=excluded.last_attempt_at",
+            (url, asset_type, error, now),
+        )
+
+
 def _recent_url_fetch_status(
     con: sqlite3.Connection, url: str, asset_type: str
 ) -> str | None:
     """查询同一 URL 在冷却窗口内是否已有成功/失败结果。
 
-    只按 effective_url + asset_type 判断，不限定 fingerprint：
-    同一 JAR/文本被上百个源引用时，避免对死链重复打网络。
-    返回值仅用于决定是否跳过抓取，不改写当前源的安全判定。
-
-    方案E：失败 URL 使用指数退避窗口，而非固定 24h。
-    连续失败次数越多，冷却窗口越长（24h -> 48h -> 96h -> 168h -> 336h），
-    避免死链每天消耗扫描预算。
+    优先使用 url_fetch_state（真实连续失败次数 + ISO 'T' 参数化时间窗口）；
+    若该 URL 尚未在 url_fetch_state 中记录（如历史数据），回退读取
+    dependency_asset_evidence 的最新扫描状态（同样使用 UTC ISO 比较）。
     """
-    # 成功：固定 24h 冷却
+    _ensure_url_fetch_state_table(con)
+    ok_cutoff = utc_cutoff_iso(hours=FETCH_COOLDOWN_HOURS)
+    state_row = con.execute(
+        "SELECT consecutive_fails, last_status, last_attempt_at "
+        "FROM url_fetch_state WHERE effective_url=? AND asset_type=?",
+        (url, asset_type),
+    ).fetchone()
+    if state_row is not None:
+        fails, status, last_at = int(state_row[0] or 0), state_row[1], str(state_row[2] or "")
+        if status == "fetched" and last_at >= ok_cutoff:
+            return "fetched"
+        if status == "failed" and fails > 0:
+            fail_cutoff = utc_cutoff_iso(hours=_fail_backoff_hours(fails))
+            if last_at >= fail_cutoff:
+                return "failed"
+        return None
+
+    # 回退兼容旧库中已有 dependency_asset_evidence 记录
     row = con.execute(
         "SELECT fetch_status FROM dependency_asset_evidence "
         "WHERE effective_url=? AND asset_type=? "
         "AND fetch_status='fetched' "
-        "AND scanned_at >= datetime('now', ?) "
+        "AND scanned_at >= ? "
         "LIMIT 1",
-        (url, asset_type, _cooldown_window_sql()),
+        (url, asset_type, ok_cutoff),
     ).fetchone()
     if row is not None:
         return "fetched"
 
-    # 失败：按连续失败次数指数退避
-    fail_row = con.execute(
-        "SELECT COUNT(*) FROM dependency_asset_evidence "
-        "WHERE effective_url=? AND asset_type=? AND fetch_status='failed'",
-        (url, asset_type),
-    ).fetchone()
-    fail_count = int(fail_row[0]) if fail_row else 0
-    if fail_count <= 0:
-        return None
-    backoff_hours = _fail_backoff_hours(fail_count)
     row = con.execute(
-        "SELECT fetch_status FROM dependency_asset_evidence "
+        "SELECT scanned_at FROM dependency_asset_evidence "
         "WHERE effective_url=? AND asset_type=? "
         "AND fetch_status='failed' "
-        "AND scanned_at >= datetime('now', ?) "
-        "LIMIT 1",
-        (url, asset_type, f"-{backoff_hours:g} hours"),
+        "ORDER BY scanned_at DESC LIMIT 1",
+        (url, asset_type),
     ).fetchone()
-    return None if row is None else "failed"
+    if row is None or not row[0]:
+        return None
+    # 旧表没有真实连续失败次数，保守按 1 次失败（24h 冷却）处理，防止共享 JAR 误退避 14 天
+    if str(row[0]) >= utc_cutoff_iso(hours=_fail_backoff_hours(1)):
+        return "failed"
+    return None
 
 
 def _fail_backoff_hours(fail_count: int) -> float:
@@ -428,13 +481,22 @@ def _fail_backoff_hours(fail_count: int) -> float:
 
 
 def _url_fail_count(con: sqlite3.Connection, url: str, asset_type: str) -> int:
-    """查询某 URL 的历史失败次数，用于决定 JAR 候选数（方案E）。"""
+    """查询某 URL 的真实连续失败次数（来自 url_fetch_state）。"""
+    _ensure_url_fetch_state_table(con)
     row = con.execute(
-        "SELECT COUNT(*) FROM dependency_asset_evidence "
-        "WHERE effective_url=? AND asset_type=? AND fetch_status='failed'",
+        "SELECT consecutive_fails FROM url_fetch_state "
+        "WHERE effective_url=? AND asset_type=?",
         (url, asset_type),
     ).fetchone()
-    return int(row[0]) if row else 0
+    if row is not None:
+        return int(row[0] or 0)
+    # 尚未写入 url_fetch_state 时，旧证据表最多按 1 次失败计（避免指纹数被误当成失败次数）
+    legacy = con.execute(
+        "SELECT 1 FROM dependency_asset_evidence "
+        "WHERE effective_url=? AND asset_type=? AND fetch_status='failed' LIMIT 1",
+        (url, asset_type),
+    ).fetchone()
+    return 1 if legacy else 0
 
 
 def _prefetch_concurrent(
@@ -445,37 +507,13 @@ def _prefetch_concurrent(
     text_cache: dict,
     summary: dict,
     deadline: float,
+    fetch_bytes=net.fetch_bytes,
+    fetch_text=net.fetch_text,
 ) -> None:
-    """方案A：并发预抓取。
-
-    原实现完全串行抓取，3891 个 URL 在 40min 预算内扫不完。本函数把
-    网络抓取提前并发完成并填入缓存，后续串行循环命中缓存后不再打网络，
-    业务逻辑（inspect / DB 写入 / 评分）完全不变。
-
-    并发策略：
-      * 按 host 分组，同 host 串行 —— 避免触发目标站限流
-        （RateLimiter 本身线程安全，但同 host 并发仍会撞 429）
-      * 跨 host 并发 —— ThreadPoolExecutor(SCAN_FETCH_WORKERS)
-      * 每个 worker 只做网络 IO，不碰 sqlite / findings，避免竞态
-
-    参数：
-      urls:          待抓取的 URL 列表（已去重）
-      con:           sqlite 连接。仅用于在主线程预读失败次数，
-                     不传入 worker（worker 只做网络 IO，不碰 sqlite）。
-      binary_cache:  JAR 字节缓存，key=url，value=(bytes, source) 或 Exception
-      text_cache:    文本缓存，key=url，value=str
-      summary:       统计计数器（仅主线程写，worker 不写）
-      deadline:      抓取截止时间（time.monotonic() 基准）
-    """
+    """并发预抓取（按 host 串行、跨 host 并发、支持依赖注入与分批上限）。"""
     if not urls:
         return
 
-    # 方案E 修复：在主线程预读每个 JAR URL 的历史失败次数。
-    # 原实现只在串行循环里判定 single_candidate，但预抓取先于串行循环执行
-    # 并填充 binary_cache，导致串行循环的 `if url not in binary_cache` 直接
-    # 跳过，单候选优化永远不生效（jar_single_candidate_fetches 恒为 0）。
-    # 这里提前判定，保证并发路径与串行路径语义一致。
-    # 注意：sqlite 连接非线程安全，必须在主线程查询，worker 只读该集合。
     single_candidate_urls: set[str] = set()
     for u in urls:
         if _asset_type(u) != "jar":
@@ -483,67 +521,51 @@ def _prefetch_concurrent(
         if _url_fail_count(con, u, "jar") >= JAR_SINGLE_CANDIDATE_AFTER_FAILURES:
             single_candidate_urls.add(u)
 
-    # 按 host 分组：同 host 的 URL 放进同一组，组内串行执行
-    by_host: dict[str, list[str]] = {}
-    for u in urls:
-        host = urlsplit(u).hostname or ""
-        by_host.setdefault(host, []).append(u)
-
-    # 每个 host 一个任务；任务内部串行抓取该 host 的所有 URL
-    def _fetch_host(host_urls: list[str]) -> list[tuple[str, object, object]]:
-        """抓取单个 host 下的所有 URL，返回 (url, kind, payload) 列表。
-
-        kind: "jar" -> payload=(bytes, source) 或 Exception
-              "text" -> payload=str 或 Exception
-        """
-        out: list[tuple[str, object, object]] = []
+    def _fetch_host(host_urls: list[str]) -> list[tuple[str, str, object]]:
+        out: list[tuple[str, str, object]] = []
         for u in host_urls:
-            # 每次抓取前检查截止时间，超时则放弃剩余 URL
             if time.monotonic() >= deadline:
                 break
             atype = _asset_type(u)
             try:
                 if atype == "jar":
-                    # JAR 走 _fetch_jar（含候选回退 + 单候选优化）。
-                    # 注意：_fetch_jar 第一个参数是 fetch_bytes 函数本身。
-                    # 本函数是模块级，无法访问 run_scan 的局部变量 fetch_bytes，
-                    # 因此直接引用 net.fetch_bytes。
-                    # single_candidate 由主线程预读的集合决定（见上方注释）。
                     payload = _fetch_jar(
-                        net.fetch_bytes,
+                        fetch_bytes,
                         u,
                         single_candidate=(u in single_candidate_urls),
                     )
                     out.append((u, "jar", payload))
                 else:
-                    # 文本抓取沿用原串行逻辑的默认超时（8s），
-                    # 仅 JAR 使用缩短后的 JAR_FETCH_TIMEOUT_SECONDS。
-                    # 同样直接引用 net.fetch_text（模块级函数无局部作用域）。
-                    payload = net.fetch_text(u)
+                    payload = fetch_text(u)
                     out.append((u, "text", payload))
-            except Exception as exc:  # noqa: BLE001 - 失败也要回填缓存
+            except Exception as exc:  # noqa: BLE001 - 失败回填缓存供主线程统一持久化
                 out.append((u, "jar" if atype == "jar" else "text", exc))
         return out
 
-    # 并发执行：host 数可能远小于 URL 数，用 min 避免空转线程
-    workers = max(1, min(SCAN_FETCH_WORKERS, len(by_host)))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(_fetch_host, host_urls) for host_urls in by_host.values()]
-        for fut in as_completed(futures):
-            try:
-                results = fut.result()
-            except Exception:  # noqa: BLE001 - 单个 host 失败不影响整体
-                continue
-            # 主线程统一回填缓存，避免 worker 并发写 dict
-            for u, kind, payload in results:
-                if kind == "jar":
-                    binary_cache[u] = payload
-                    # 方案E 统计修复：单候选路径实际触发次数。
-                    # 原实现从未递增该字段，报告恒为 0，无法诊断优化是否生效。
-                    if u in single_candidate_urls:
-                        summary["jar_single_candidate_fetches"] += 1
-                else:
-                    text_cache[u] = payload
+    # 按 SCAN_PREFETCH_BATCH 分批处理，避免同时在内存中持有上百个大 JAR
+    for start in range(0, len(urls), SCAN_PREFETCH_BATCH):
+        if time.monotonic() >= deadline:
+            break
+        batch = urls[start : start + SCAN_PREFETCH_BATCH]
+        by_host: dict[str, list[str]] = {}
+        for u in batch:
+            host = urlsplit(u).hostname or ""
+            by_host.setdefault(host, []).append(u)
+        workers = max(1, min(SCAN_FETCH_WORKERS, len(by_host)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_fetch_host, host_urls) for host_urls in by_host.values()]
+            for fut in as_completed(futures):
+                try:
+                    results = fut.result()
+                except Exception:  # noqa: BLE001 - 单个 host 失败不影响整体
+                    continue
+                for u, kind, payload in results:
+                    if kind == "jar":
+                        binary_cache[u] = payload
+                        if u in single_candidate_urls:
+                            summary["jar_single_candidate_fetches"] += 1
+                    else:
+                        text_cache[u] = payload
 
 
 def run_scan(
@@ -568,7 +590,8 @@ def run_scan(
     except Exception:
         allow_hosts = set()
     # timeout 是 sqlite busy timeout：其他阶段进程写入时可等待，避免直接崩溃。
-    con = sqlite3.connect(db_path, timeout=60)
+    con = db_connect(db_path, timeout=60)
+    _ensure_url_fetch_state_table(con)
     rows = con.execute("""
         SELECT n.fingerprint, n.required_urls, n.jar_md5, r.raw_json
         FROM norm_source n
@@ -695,6 +718,12 @@ def run_scan(
     # 先收集本轮所有待抓取 URL（跳过模板 / 动态本地 API / 已在缓存中的），
     # 按 host 分组并发抓取，结果回填 binary_cache / text_cache。
     # 后续串行循环命中缓存后不再打网络，业务逻辑完全不变。
+    # 记录本轮实际扫描过的 (fp, target_url) 和 inline:raw_json 指纹，
+    # 仅替换本轮实际重扫过的记录，绝不擦除因冷却/退避/预算跳过的历史安全告警。
+    scanned_url_pairs: set[tuple[str, str]] = set()
+    scanned_inline_fps: set[str] = set()
+    recorded_url_states: set[tuple[str, str]] = set()
+
     if not jar_only:
         prefetch_urls: list[str] = []
         for _fp, _info in fps.items():
@@ -705,16 +734,16 @@ def run_scan(
                     continue
                 if _u in binary_cache or _u in text_cache:
                     continue
-                # 关键：预抓取会填充 binary_cache/text_cache，使后续串行循环
-                # 跳过冷却检查（`if url not in binary_cache`）。因此必须在此
-                # 提前应用与串行循环完全一致的冷却/退避判定，否则会重复抓取
-                # 本应跳过的 URL，破坏方案E 的退避语义。
                 _atype = _asset_type(_u)
+                # 若本地已有已批准的 JAR 物化缓存，直接跳过网络预抓取
+                if _atype == "jar":
+                    _local_sha = jar_local_sha.get((_fp, _u))
+                    if _local_sha and (APPROVED_JAR_DIR / f"{_local_sha}.jar").is_file():
+                        continue
                 _prior = _recent_url_fetch_status(con, _u, _atype)
                 if _prior in ("failed", "fetched"):
                     continue
                 prefetch_urls.append(_u)
-        # 去重但保持稳定顺序
         prefetch_urls = list(dict.fromkeys(prefetch_urls))
         if prefetch_urls:
             _prefetch_concurrent(
@@ -724,11 +753,14 @@ def run_scan(
                 text_cache=text_cache,
                 summary=summary,
                 deadline=scan_deadline_monotonic,
+                fetch_bytes=fetch_bytes,
+                fetch_text=fetch_text,
             )
 
     for fp, info in fps.items():
         # Scan raw_json itself
         if info["raw_json"] and not jar_only:
+            scanned_inline_fps.add(fp)
             for h in match_text_rules(info["raw_json"], rules):
                 issue_key = (fp, "inline:raw_json", h["rule_id"])
                 if issue_key not in seen_issues:
@@ -839,16 +871,20 @@ def run_scan(
                                 url,
                             ),
                         )
+                    if (url, "jar") not in recorded_url_states:
+                        _record_url_fetch_result(
+                            con, url, "jar", status="fetched", error=None, now=now
+                        )
+                        recorded_url_states.add((url, "jar"))
+                    scanned_url_pairs.add((fp, url))
                     jar_updates += 1
                     if jar_updates % 25 == 0:
                         con.commit()
                 else:
                     if url not in text_cache:
-                        # 文本 URL 同样按 effective_url 跨指纹冷却，避免静态规则重复超时。
                         prior_text = _recent_url_fetch_status(con, url, atype)
                         if prior_text in ("fetched", "failed"):
                             summary["skipped_recent_text"] += 1
-                            # 方案E：区分「退避窗口内」与「普通冷却」
                             if prior_text == "failed" and _url_fail_count(
                                 con, url, atype
                             ) >= 2:
@@ -858,48 +894,60 @@ def run_scan(
                             summary["skipped_fetch_deadline"] += 1
                             continue
                         con.commit()  # 网络抓取前释放写锁
-                        text_cache[url] = fetch_text(url)
-                        if has_dependency_table:
-                            existing = con.execute(
-                                "SELECT id FROM dependency_asset_evidence "
-                                "WHERE fingerprint=? AND effective_url=? "
-                                "AND asset_type=?",
-                                (fp, url, atype),
-                            ).fetchone()
-                            if existing:
-                                con.execute(
-                                    "UPDATE dependency_asset_evidence "
-                                    "SET fetch_status='fetched',"
-                                    "validation_status='scanned',last_error=NULL,"
-                                    "scanned_at=?,last_seen_at=? WHERE id=?",
-                                    (now, now, existing[0]),
-                                )
-                            else:
-                                con.execute(
-                                    "INSERT INTO dependency_asset_evidence"
-                                    "(fingerprint,config_origin,source_field,"
-                                    "effective_url,asset_type,resolution_status,"
-                                    "fetch_status,validation_status,scanned_at,"
-                                    "first_seen_at,last_seen_at) "
-                                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                                    (
-                                        fp,
-                                        "scan_security",
-                                        "required_urls",
-                                        url,
-                                        atype,
-                                        "resolved",
-                                        "fetched",
-                                        "scanned",
-                                        now,
-                                        now,
-                                        now,
-                                    ),
-                                )
-                            text_updates += 1
-                            if text_updates % 25 == 0:
-                                con.commit()
-                    for h in match_text_rules(text_cache[url], rules):
+                        try:
+                            text_cache[url] = fetch_text(url)
+                        except Exception as fetch_exc:
+                            text_cache[url] = fetch_exc
+                    cached_text = text_cache[url]
+                    if isinstance(cached_text, Exception):
+                        raise cached_text
+                    if has_dependency_table:
+                        existing = con.execute(
+                            "SELECT id FROM dependency_asset_evidence "
+                            "WHERE fingerprint=? AND effective_url=? "
+                            "AND asset_type=?",
+                            (fp, url, atype),
+                        ).fetchone()
+                        if existing:
+                            con.execute(
+                                "UPDATE dependency_asset_evidence "
+                                "SET fetch_status='fetched',"
+                                "validation_status='scanned',last_error=NULL,"
+                                "scanned_at=?,last_seen_at=? WHERE id=?",
+                                (now, now, existing[0]),
+                            )
+                        else:
+                            con.execute(
+                                "INSERT INTO dependency_asset_evidence"
+                                "(fingerprint,config_origin,source_field,"
+                                "effective_url,asset_type,resolution_status,"
+                                "fetch_status,validation_status,scanned_at,"
+                                "first_seen_at,last_seen_at) "
+                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                                (
+                                    fp,
+                                    "scan_security",
+                                    "required_urls",
+                                    url,
+                                    atype,
+                                    "resolved",
+                                    "fetched",
+                                    "scanned",
+                                    now,
+                                    now,
+                                    now,
+                                ),
+                            )
+                        text_updates += 1
+                        if text_updates % 25 == 0:
+                            con.commit()
+                    if (url, atype) not in recorded_url_states:
+                        _record_url_fetch_result(
+                            con, url, atype, status="fetched", error=None, now=now
+                        )
+                        recorded_url_states.add((url, atype))
+                    scanned_url_pairs.add((fp, url))
+                    for h in match_text_rules(cached_text, rules):
                         issue_key = (fp, url, h["rule_id"])
                         if issue_key not in seen_issues:
                             findings.append(
@@ -931,6 +979,12 @@ def run_scan(
                         )
                     )
                     seen_issues.add(issue_key)
+                if (url, atype) not in recorded_url_states:
+                    _record_url_fetch_result(
+                        con, url, atype, status="failed", error=error_long, now=now
+                    )
+                    recorded_url_states.add((url, atype))
+                scanned_url_pairs.add((fp, url))
                 if atype == "jar" and has_dependency_table:
                     summary["jar_fetch_errors"] += 1
                     prior = con.execute(
@@ -994,19 +1048,28 @@ def run_scan(
                         text_updates += 1
                         if text_updates % 25 == 0:
                             con.commit()
-    scanned_fps = list(fps.keys())
-    if scanned_fps:
-        placeholders = ",".join("?" * len(scanned_fps))
-        if jar_only:
+    # 仅删除本轮实际重扫过的 (fingerprint, target_url) 记录，保留冷却/退避跳过的历史安全告警
+    if scanned_inline_fps:
+        inline_list = list(scanned_inline_fps)
+        for i in range(0, len(inline_list), 400):
+            chunk = inline_list[i : i + 400]
+            placeholders = ",".join("?" * len(chunk))
             con.execute(
-                "DELETE FROM security_finding WHERE asset_type='jar' "
+                "DELETE FROM security_finding WHERE target_url='inline:raw_json' "
                 f"AND fingerprint IN ({placeholders})",
-                scanned_fps,
+                chunk,
+            )
+    if scanned_url_pairs:
+        if jar_only:
+            con.executemany(
+                "DELETE FROM security_finding "
+                "WHERE fingerprint=? AND target_url=? AND asset_type='jar'",
+                list(scanned_url_pairs),
             )
         else:
-            con.execute(
-                f"DELETE FROM security_finding WHERE fingerprint IN ({placeholders})",
-                scanned_fps,
+            con.executemany(
+                "DELETE FROM security_finding WHERE fingerprint=? AND target_url=?",
+                list(scanned_url_pairs),
             )
     con.executemany(
         "INSERT INTO security_finding(fingerprint,target_url,asset_type,"

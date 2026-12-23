@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""统一 SQLite 连接、UTC 时间窗口与历史数据清理工具。
+
+约定：
+- 所有写入连接统一开启 WAL、synchronous=NORMAL、busy_timeout=60000、foreign_keys=ON。
+- 应用层统一写入带 'T' 的 UTC ISO-8601 时间戳；SQL 过滤时禁止与 SQLite
+  datetime('now', ...)（带空格 ' '）做字符串比较（ASCII 'T' > ' ' 会造成边界漂移），
+  应统一使用本模块生成的 utc_cutoff_iso(...) 绑定参数。
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+DEFAULT_BUSY_TIMEOUT_MS = 60_000
+DEFAULT_CONNECT_TIMEOUT_S = 60.0
+
+
+def utc_now_iso() -> str:
+    """返回当前 UTC 时间的 ISO-8601 字符串。"""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def utc_cutoff_iso(*, days: float = 0, hours: float = 0, minutes: float = 0) -> str:
+    """返回相对当前 UTC 时间往前偏移后的 ISO-8601 字符串。"""
+    return (
+        datetime.now(timezone.utc)
+        - timedelta(days=days, hours=hours, minutes=minutes)
+    ).isoformat()
+
+
+def connect(
+    db_path: str | Path,
+    *,
+    readonly: bool = False,
+    timeout: float = DEFAULT_CONNECT_TIMEOUT_S,
+    busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS,
+) -> sqlite3.Connection:
+    """打开配置好并发与外键约束的 SQLite 连接。"""
+    path = Path(db_path)
+    if readonly:
+        con = sqlite3.connect(
+            f"file:{path}?mode=ro", uri=True, timeout=timeout
+        )
+        try:
+            con.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
+        except sqlite3.Error:
+            pass
+        return con
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(path), timeout=timeout)
+    con.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA synchronous=NORMAL")
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
+def _table_exists(con: sqlite3.Connection, table_name: str) -> bool:
+    return (
+        con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (table_name,),
+        ).fetchone()
+        is not None
+    )
+
+
+def prune_old_history(
+    con: sqlite3.Connection,
+    *,
+    retention_days: int = 14,
+    batch_size: int = 50_000,
+    dry_run: bool = False,
+) -> dict[str, int]:
+    """按保留天数分批清理过期探测与评分历史。
+
+    score_snapshot 始终保留每个 fingerprint 的最新一条记录，其余超过 retention_days
+    的历史快照予以删除；其余探测表删除时间早于 cutoff 的记录。
+    """
+    cutoff = utc_cutoff_iso(days=retention_days)
+    deleted: dict[str, int] = {}
+
+    time_tables = [
+        ("conn_probe", "probed_at"),
+        ("drpy_test_result", "tested_at"),
+        ("media_probe", "probed_at"),
+        ("maccms_probe_result", "probed_at"),
+    ]
+    for table, col in time_tables:
+        if not _table_exists(con, table):
+            continue
+        if dry_run:
+            cnt = con.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE {col} < ?", (cutoff,)
+            ).fetchone()[0]
+            deleted[table] = int(cnt)
+            continue
+        total = 0
+        while True:
+            cur = con.execute(
+                f"DELETE FROM {table} WHERE rowid IN ("
+                f"  SELECT rowid FROM {table} WHERE {col} < ? LIMIT ?"
+                f")",
+                (cutoff, batch_size),
+            )
+            con.commit()
+            n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+            total += n
+            if n < batch_size:
+                break
+        deleted[table] = total
+
+    if _table_exists(con, "score_snapshot"):
+        where_sql = (
+            "scored_at < ? AND id NOT IN ("
+            "  SELECT MAX(id) FROM score_snapshot GROUP BY fingerprint"
+            ")"
+        )
+        if dry_run:
+            cnt = con.execute(
+                f"SELECT COUNT(*) FROM score_snapshot WHERE {where_sql}", (cutoff,)
+            ).fetchone()[0]
+            deleted["score_snapshot"] = int(cnt)
+        else:
+            total = 0
+            while True:
+                cur = con.execute(
+                    "DELETE FROM score_snapshot WHERE id IN ("
+                    "  SELECT id FROM score_snapshot "
+                    f"  WHERE {where_sql} LIMIT ?"
+                    ")",
+                    (cutoff, batch_size),
+                )
+                con.commit()
+                n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                total += n
+                if n < batch_size:
+                    break
+            deleted["score_snapshot"] = total
+
+    return deleted

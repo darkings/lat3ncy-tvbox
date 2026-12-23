@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  source-manager:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Python dependencies
+        run: pip install pytest requests fastapi uvicorn httpx
+      - name: Python syntax check
+        run: python source-manager/scripts/check_syntax.py
+      - name: Node adapter tests
+        run: node --test source-manager/tests/*.test.js
+      - name: Source-manager pytest
+        working-directory: source-manager
+        run: PYTHONPATH=src pytest tests -q
+
+  subscription-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate ponyo.json and assets parity
+        run: python tools/validate_config.py subscription/ponyo.json --check-assets android/app/src/main/assets/ponyo.json

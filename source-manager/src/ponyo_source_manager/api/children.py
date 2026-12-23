@@ -21,7 +21,9 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
+from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import CODE_DIR, DATA_DIR
+from ponyo_source_manager.core.db import connect as db_connect
 from ponyo_source_manager.api.quality_query import query_quality
 from ponyo_source_manager.api.direct_parse import direct_resolve
 from ponyo_source_manager.publishing.children_aggregate import (
@@ -59,17 +61,25 @@ def init_children_db():
     con.close()
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_children_db()
-    yield
-
-
 from concurrent.futures import ThreadPoolExecutor
 
 # drpy 子进程解析专用线程池：限制并发，防止批量 detail 拉起过多 node 进程
 # 占满 CPU/内存。4 个 worker 足以应付 TV 端详情页加载，又不会拖垮容器。
 _DRPY_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="drpy")
+_HTTP_CLIENT: httpx.AsyncClient | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _HTTP_CLIENT
+    init_children_db()
+    _HTTP_CLIENT = httpx.AsyncClient(timeout=20.0, follow_redirects=False, trust_env=False)
+    try:
+        yield
+    finally:
+        if _HTTP_CLIENT is not None:
+            await _HTTP_CLIENT.aclose()
+            _HTTP_CLIENT = None
 
 app = FastAPI(lifespan=lifespan, title="Ponyo Children API")
 
@@ -78,8 +88,108 @@ APPROVED_JAR_DIR = DATA_DIR / "approved-assets" / "jar"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 SUB_DIR = Path("/app/subscription")
 DRPYS_DIR = Path("/app/drpys/js")
-# host 上的 VIP 解析服务（Playwright 桌面 Chromium 出流，App 端作为 type=1 解析器接入）
-JX_PARSE_UPSTREAM = "http://172.19.0.1:8001"
+# host 上的 VIP 解析服务（可通过环境变量覆盖，支持共享内部鉴权头）
+JX_PARSE_UPSTREAM = os.environ.get("JX_PARSE_UPSTREAM", "http://172.19.0.1:8001").rstrip("/")
+JX_PARSE_TOKEN = os.environ.get("JX_PARSE_TOKEN", "").strip()
+ENABLE_LOCAL_SUB_ENDPOINT = os.environ.get("ENABLE_LOCAL_SUB_ENDPOINT", "").strip() == "1"
+MAX_DETAIL_BATCH_IDS = 50
+ALLOWED_JX_HOST_SUFFIXES = (
+    "v.qq.com",
+    "iqiyi.com",
+    "youku.com",
+    "mgtv.com",
+    "bilibili.com",
+    "sohu.com",
+    "le.com",
+    "pptv.com",
+    "1905.com",
+    "ixigua.com",
+    "douyin.com",
+    "yangshipin.cn",
+)
+_REQ_LIB_RE = re.compile(r"""(?:require|\$\.require)\s*\(\s*['"]\./([^'"]+\.js)['"]\s*\)""")
+_manifest_cache: dict = {"sig": None, "data": {}}
+
+
+def _is_allowed_jx_url(url: str) -> bool:
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            return False
+        host = parts.hostname.lower()
+        if not any(host == s or host.endswith("." + s) for s in ALLOWED_JX_HOST_SUFFIXES):
+            return False
+        net.check_public_url(url, timeout=5.0)
+        return True
+    except Exception:
+        return False
+
+
+def _allowed_drpys_modules() -> set[str]:
+    """仅允许下发当前已发布 ponyo.json 中 type=4 源引用的模块及其声明的 _lib.*.js 依赖。"""
+    from urllib.parse import unquote, urlsplit
+
+    ponyo_path = SUB_DIR / "ponyo.json"
+    if not ponyo_path.is_file():
+        return set()
+    try:
+        data = json.loads(ponyo_path.read_text(encoding="utf-8"))
+    except Exception:
+        return set()
+    seeds: set[str] = set()
+    for site in data.get("sites", []):
+        if not isinstance(site, dict) or site.get("type") != 4:
+            continue
+        api = str(site.get("api") or "")
+        path = urlsplit(api).path
+        if "/api/" not in path:
+            continue
+        mod = _safe_module(unquote(path.split("/api/", 1)[1]))
+        if mod:
+            seeds.add(mod)
+    allowed: set[str] = set()
+    queue = list(seeds)
+    while queue:
+        mod = queue.pop()
+        if mod in allowed:
+            continue
+        target = DRPYS_DIR / f"{mod}.js"
+        if not target.is_file():
+            continue
+        allowed.add(mod)
+        try:
+            text = target.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for rel in _REQ_LIB_RE.findall(text):
+            dep = _safe_module(rel[:-3] if rel.endswith(".js") else rel)
+            if dep and dep not in allowed:
+                queue.append(dep)
+    return allowed
+
+
+def _get_drpys_manifest() -> dict[str, str]:
+    ponyo_path = SUB_DIR / "ponyo.json"
+    try:
+        dir_mtime = DRPYS_DIR.stat().st_mtime_ns if DRPYS_DIR.is_dir() else 0
+        sub_mtime = ponyo_path.stat().st_mtime_ns if ponyo_path.is_file() else 0
+    except OSError:
+        return {}
+    sig = (dir_mtime, sub_mtime)
+    if _manifest_cache["sig"] == sig:
+        return _manifest_cache["data"]
+    allowed = _allowed_drpys_modules()
+    manifest: dict[str, str] = {}
+    if DRPYS_DIR.is_dir() and allowed:
+        for mod in sorted(allowed):
+            f = DRPYS_DIR / f"{mod}.js"
+            if f.is_file():
+                manifest[mod] = hashlib.sha256(f.read_bytes()).hexdigest()
+    _manifest_cache["sig"] = sig
+    _manifest_cache["data"] = manifest
+    return manifest
 
 
 @app.get("/healthz")
@@ -126,17 +236,16 @@ _UPSTREAM_SUBSCRIPTION = "https://api.ponyo.fun/ponyo.json"
 
 @app.get("/ponyo-local.json")
 async def ponyo_local_subscription():
-    """本地测试订阅：线上配置 + 本地解析器地址。"""
+    """本地测试订阅：默认在生产关闭，仅显式开启 ENABLE_LOCAL_SUB_ENDPOINT=1 时可用。"""
+    if not ENABLE_LOCAL_SUB_ENDPOINT:
+        raise HTTPException(status_code=404, detail="not found")
     async with httpx.AsyncClient(timeout=15.0, trust_env=False) as client:
         resp = await client.get(_UPSTREAM_SUBSCRIPTION)
         resp.raise_for_status()
         data = resp.json()
-    replaced = 0
     for p in data.get("parses", []):
-        # 只替换 type=1 的 Ponyo 官方解析器（JSON 解析），第三方网页解析器不动
         if p.get("type") == 1 and "api.ponyo.fun" in str(p.get("url", "")):
             p["url"] = _LOCAL_JX_URL
-            replaced += 1
     return JSONResponse(
         data,
         headers={"Cache-Control": "no-store"},
@@ -158,10 +267,13 @@ async def aggregated_live_m3u():
 @app.get("/libs/{file_path:path}")
 async def serve_lib_file(file_path: str):
     """Serve static dependency files under subscription/libs/."""
-    # 安全校验：禁止路径穿越
-    if ".." in file_path or file_path.startswith("/"):
+    # 安全校验：禁止路径穿越及符号链接逃逸
+    if ".." in file_path or "\\" in file_path or file_path.startswith("/") or "\x00" in file_path:
         raise HTTPException(status_code=400, detail="invalid path")
-    target = SUB_DIR / "libs" / file_path
+    libs_root = (SUB_DIR / "libs").resolve()
+    target = (libs_root / file_path).resolve()
+    if not target.is_relative_to(libs_root):
+        raise HTTPException(status_code=400, detail="invalid path")
     if not target.is_file():
         raise HTTPException(status_code=404, detail="file not found")
     # 根据扩展名设置 media_type
@@ -191,29 +303,30 @@ def _safe_module(name: str) -> str:
 
 @app.get("/drpys/manifest")
 async def drpys_manifest():
-    """drpy 规则清单：{module: sha256}，供 App 检查需要更新的规则。"""
-    manifest = {}
-    if DRPYS_DIR.is_dir():
-        for f in sorted(DRPYS_DIR.glob("*.js")):
-            manifest[f.stem] = hashlib.sha256(f.read_bytes()).hexdigest()
+    """drpy 规则清单：{module: sha256}，仅返回当前发布 ponyo.json 白名单模块及其依赖。"""
+    manifest = await asyncio.to_thread(_get_drpys_manifest)
     return JSONResponse(manifest, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/drpys/rule")
 async def drpys_rule(name: str = Query(...)):
-    """返回单个 drpy 规则 JS 源文件。"""
+    """返回单个已授权的 drpy 规则 JS 源文件。"""
     module = _safe_module(name)
     if not module:
         raise HTTPException(status_code=404, detail="rule not found")
-    target = DRPYS_DIR / f"{module}.js"
-    if not target.is_file():
+    manifest = await asyncio.to_thread(_get_drpys_manifest)
+    if module not in manifest:
+        raise HTTPException(status_code=404, detail="rule not found")
+    root = DRPYS_DIR.resolve()
+    target = (root / f"{module}.js").resolve()
+    if not target.is_relative_to(root) or not target.is_file():
         raise HTTPException(status_code=404, detail="rule not found")
     return FileResponse(
         target,
         media_type="application/javascript; charset=utf-8",
         headers={
             "Cache-Control": "public, max-age=300",
-            "ETag": f'"{hashlib.sha256(target.read_bytes()).hexdigest()}"',
+            "ETag": f'"{manifest[module]}"',
         },
     )
 
@@ -239,12 +352,26 @@ async def jx_parse_proxy(
         # 直连 miss：继续往下走 Playwright 兜底（日志留痕便于排查命中率）
         print(f"[jx/direct] miss: title={title!r} ep={ep!r} ep_index={ep_index}")
 
-    # ---- 模式 2：旧 Playwright 路径（原逻辑原样保留）----
-    if not url.startswith("http"):
-        raise HTTPException(status_code=400, detail="bad url")
+    # ---- 模式 2：旧 Playwright 路径（严格域名白名单 + SSRF 校验 + 内部 Token）----
+    if not await asyncio.to_thread(_is_allowed_jx_url, url):
+        raise HTTPException(status_code=400, detail="unsupported or disallowed url")
+    req_headers = {"X-Ponyo-Internal-Token": JX_PARSE_TOKEN} if JX_PARSE_TOKEN else {}
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            r = await client.get(f"{JX_PARSE_UPSTREAM}/jx/parse", params={"url": url})
+        client = _HTTP_CLIENT
+        if client is not None:
+            r = await client.get(
+                f"{JX_PARSE_UPSTREAM}/jx/parse",
+                params={"url": url},
+                headers=req_headers,
+                timeout=60.0,
+            )
+        else:
+            async with httpx.AsyncClient(timeout=60.0, trust_env=False) as tmp_client:
+                r = await tmp_client.get(
+                    f"{JX_PARSE_UPSTREAM}/jx/parse",
+                    params={"url": url},
+                    headers=req_headers,
+                )
         return JSONResponse(r.json(), headers={"Cache-Control": "no-store"})
     except Exception:
         return JSONResponse(
@@ -268,7 +395,7 @@ def resolve_approved_jar(
     asset_dir = Path(asset_dir) if asset_dir is not None else APPROVED_JAR_DIR
     now = now or datetime.now(timezone.utc).isoformat()
     try:
-        con = sqlite3.connect(f"file:{Path(db_path)}?mode=ro", uri=True)
+        con = db_connect(db_path, readonly=True)
         row = con.execute(
             "SELECT 1 FROM dependency_asset_approval "
             "WHERE content_sha256=? AND asset_type='jar' AND status='approved' "
@@ -318,8 +445,15 @@ def _is_media_url(url: str) -> bool:
 async def _fetch_maccms_json(url: str) -> dict | None:
     """异步拉取 MacCMS JSON。失败返回 None，不抛到点播主循环外。"""
     try:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-            r = await client.get(url, headers={"User-Agent": "ponyo-children"})
+        await asyncio.to_thread(net.check_public_url, url, 10.0)
+        client = _HTTP_CLIENT
+        if client is not None:
+            r = await client.get(url, headers={"User-Agent": "ponyo-children"}, timeout=20.0)
+            r.raise_for_status()
+            data = r.json()
+            return data if isinstance(data, dict) else None
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False, trust_env=False) as tmp_client:
+            r = await tmp_client.get(url, headers={"User-Agent": "ponyo-children"})
             r.raise_for_status()
             data = r.json()
             return data if isinstance(data, dict) else None
@@ -415,7 +549,7 @@ PAGE_SIZE = 20
 
 
 def _get_db():
-    con = sqlite3.connect(str(DATA_DIR / "children_cache.db"))
+    con = db_connect(DATA_DIR / "children_cache.db")
     con.row_factory = sqlite3.Row
     return con
 
@@ -438,8 +572,9 @@ def _query_video_page(con, t: Optional[str], wd: Optional[str], pg: Optional[str
         where += " AND type_id=?"
         params.append(t)
     if wd:
-        where += " AND name LIKE ?"
-        params.append(f"%{wd}%")
+        escaped_wd = wd.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        where += " AND name LIKE ? ESCAPE '\\'"
+        params.append(f"%{escaped_wd}%")
     total = con.execute(f"SELECT COUNT(*) FROM videos {where}", params).fetchone()[0]
     offset = (page - 1) * PAGE_SIZE
     rows = con.execute(
@@ -505,7 +640,9 @@ async def provide_vod(
                 return JSONResponse(_query_video_page(con, t, None, pg))
             if not ids:
                 return JSONResponse({"list": []})
-            id_list = ids.split(",")
+            id_list = [x.strip() for x in ids.split(",") if x.strip()][:MAX_DETAIL_BATCH_IDS]
+            if not id_list:
+                return JSONResponse({"list": []})
 
             # 主页推荐批量详情(ids 多个): 只返回基本信息, 不解析 drpy 播放地址。
             # 否则 14 个视频 x (detail+episode+每集 playurl) 个 drpy 子进程会超时,

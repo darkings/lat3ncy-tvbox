@@ -183,6 +183,13 @@ def run_ffprobe(
 
     可通过替换 ffprobe_cmd 或 mock subprocess 实现测试。
     """
+    from ponyo_source_manager.core import net
+
+    try:
+        safe_url = net.check_public_url(url, timeout=float(timeout))
+    except Exception as exc:
+        return {"success": False, "error": f"ssrf/url rejected: {exc}"[:500]}
+
     cmd = [
         ffprobe_cmd,
         "-v",
@@ -191,15 +198,21 @@ def run_ffprobe(
         "json",
         "-show_streams",
         "-show_format",
+        "-protocol_whitelist",
+        "http,https,tcp,tls,crypto",
         "-timeout",
         str(timeout * 1_000_000),  # ffprobe 用微秒
     ]
     if request_headers:
-        header_blob = "".join(
-            f"{key}: {value}\r\n" for key, value in request_headers.items()
-        )
-        cmd.extend(["-headers", header_blob])
-    cmd.append(url)
+        header_lines = []
+        for key, value in request_headers.items():
+            k, v = str(key), str(value)
+            if "\r" in k or "\n" in k or "\r" in v or "\n" in v:
+                continue
+            header_lines.append(f"{k}: {v}\r\n")
+        if header_lines:
+            cmd.extend(["-headers", "".join(header_lines)])
+    cmd.extend(["-i", safe_url])
     try:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout + 5

@@ -5,9 +5,9 @@
 |---|---:|
 | 播放成功率          | 35 |
 | 多时段稳定性        | 25 |
-| 首帧与读取速度      | 20 |
+| 首帧与读取速度      | 10 |
 | 搜索/详情/选集成功率 | 10 |
-| 高清比例与内容质量   | 10 |
+| 高清比例与内容质量   | 20 |
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
+from ponyo_source_manager.core.db import utc_cutoff_iso
 
 WEIGHTS = {
     "play_success": 35,
@@ -107,8 +108,8 @@ def _logical_test_rows(
         "COALESCE(evidence_json,'') "
         "FROM drpy_test_result WHERE fingerprint=? "
         f"AND test_type IN ({placeholders}) "
-        "AND tested_at >= datetime('now', ?) ORDER BY tested_at,id",
-        (fp, *test_types, f"-{days} days"),
+        "AND tested_at >= ? ORDER BY tested_at,id",
+        (fp, *test_types, utc_cutoff_iso(days=days)),
     ).fetchall()
 
     known_drpy_runs: set[str] = set()
@@ -197,10 +198,10 @@ def compute_stability(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
     rows = con.execute(
         "SELECT timeslot,probed_at,MIN(ok) FROM conn_probe "
         "WHERE fingerprint=? "
-        "AND probed_at >= datetime('now', ?) "
+        "AND probed_at >= ? "
         "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
         "GROUP BY timeslot,probed_at",
-        (fp, f"-{days} days"),
+        (fp, utc_cutoff_iso(days=days)),
     ).fetchall()
     if not rows:
         return {"rate": 0.0, "timeslots": {}}
@@ -278,8 +279,8 @@ def compute_quality(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
     rows = con.execute(
         "SELECT quality_tier,duration_pass,success,error FROM media_probe "
         "WHERE fingerprint=? "
-        "AND probed_at >= datetime('now', ?)",
-        (fp, f"-{days} days"),
+        "AND probed_at >= ?",
+        (fp, utc_cutoff_iso(days=days)),
     ).fetchall()
     total = len(rows)
     # 画质采纳: 成功且有有效清晰度分档(含 playback 回填记录)
@@ -317,7 +318,9 @@ def compute_consecutive_fail(con: sqlite3.Connection, fp: str) -> int:
     rows = con.execute(
         "SELECT batch_ok FROM ("
         "SELECT probed_at,MIN(ok) AS batch_ok FROM conn_probe "
-        "WHERE fingerprint=? GROUP BY probed_at "
+        "WHERE fingerprint=? "
+        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        "GROUP BY probed_at "
         "ORDER BY probed_at DESC LIMIT 20)",
         (fp,),
     ).fetchall()
@@ -335,9 +338,10 @@ def compute_timeslot_completeness(
 ) -> dict:
     rows = con.execute(
         "SELECT timeslot FROM conn_probe "
-        "WHERE fingerprint=? AND probed_at >= datetime('now', ?) "
+        "WHERE fingerprint=? AND probed_at >= ? "
+        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
         "GROUP BY timeslot,probed_at HAVING MIN(ok)=1",
-        (fp, f"-{days} days"),
+        (fp, utc_cutoff_iso(days=days)),
     ).fetchall()
     slots = {r[0] for r in rows if r[0]}
     required_slots = {"morning", "noon", "evening", "night"}
@@ -481,8 +485,11 @@ def check_hard_thresholds(
             f"{HARD_THRESHOLDS['max_consecutive_fail']}"
         )
     p50 = metrics["speed"].get("p50")
-    if p50 and p50 > HARD_THRESHOLDS["max_first_frame_ms"]:
-        failures.append(f"首帧中位 {p50}ms > {HARD_THRESHOLDS['max_first_frame_ms']}ms")
+    if p50 is None or p50 > HARD_THRESHOLDS["max_first_frame_ms"]:
+        failures.append(
+            "缺少首帧延迟样本" if p50 is None
+            else f"首帧中位 {p50}ms > {HARD_THRESHOLDS['max_first_frame_ms']}ms"
+        )
     if not metrics.get("timeslot_completeness", {}).get("complete"):
         _ts = metrics.get("timeslot_completeness", {})
         _found = _ts.get("slots_found", [])

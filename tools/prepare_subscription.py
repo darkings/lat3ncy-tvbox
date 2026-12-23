@@ -20,23 +20,11 @@ CDN_JAR_RE = re.compile(
 
 def to_jsdelivr(value):
     if isinstance(value, str):
-        value = value.replace(
-            "https://ghfast.top/https://ghfast.top/https://raw.githubusercontent.com/",
-            "https://ghfast.top/https://raw.githubusercontent.com/",
-        )
-        value = CDN_JAR_RE.sub(
-            lambda match: (
-                "https://ghfast.top/https://raw.githubusercontent.com/"
-                f"{match.group(1)}/{match.group(2)}/{match.group(3)}/{match.group(4)}"
-            ), value,
-        )
         def replace_raw(match):
             owner, repo, ref, asset = match.groups()
+            # 不再改写至第三方 ghfast.top 代理，统一使用 jsDelivr 或保留原地址以供人工审校
             if asset.startswith("jar/"):
-                return (
-                    "https://ghfast.top/https://raw.githubusercontent.com/"
-                    f"{owner}/{repo}/{ref}/{asset}"
-                )
+                return match.group(0)
             return f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{ref}/{asset}"
         return RAW_RE.sub(replace_raw, value)
     if isinstance(value, list):
@@ -182,10 +170,11 @@ def main():
     args.output.write_text(rendered, encoding="utf-8")
     args.asset_output.write_text(rendered, encoding="utf-8")
     args.name_map.write_text(json.dumps(mapping, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    sites_before = len(config.get("sites", []))
     print(json.dumps({
-        "sites_before": len(health["sites"]),
+        "sites_before": sites_before,
         "sites_after": len(kept),
-        "removed": len(health["sites"]) - len(kept),
+        "removed": sites_before - len(kept),
         "renamed": sum(1 for item in mapping if item["new"] and item["old"] != item["new"]),
     }, ensure_ascii=False))
 

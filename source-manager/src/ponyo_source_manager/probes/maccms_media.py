@@ -425,9 +425,9 @@ class MacCMSMediaBridge:
                 final_quality["video_codec"] = _pb.get("video_codec")
                 final_quality["video_bitrate"] = _pb.get("bandwidth") or None
                 final_quality["quality_tier"] = _tier
-                # playback 成功(segments_ok 达标)即流可连续播放, 时长达标
-                final_quality["duration_pass"] = 1
-                final_quality["duration_reason"] = "playback_quality_fallback"
+                # playback 回填只提供画质证据，不代表总时长达标（与 drpy_runner 口径一致）
+                final_quality["duration_pass"] = int(bool(final_quality.get("duration_pass", 0)))
+                final_quality["duration_reason"] = final_quality.get("duration_reason") or "playback_quality_fallback"
                 final_quality["ffprobe_success"] = int(bool(_pb.get("ffprobe_valid")))
                 # 该源清晰度证据来自播放验证, 标记 success 使其计入 accepted
                 if _pb.get("success"):

@@ -14,13 +14,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 import uvicorn
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Header, Query
 from fastapi.responses import JSONResponse
 
 # 独立脚本启动时也要能 import 仓库内的 HLS 时长探测
@@ -77,6 +79,24 @@ app = FastAPI(title="Ponyo JX Parse Server")
 _browser = None
 _browser_pw = None
 _browser_lock = asyncio.Lock()
+_GLOBAL_PAGE_SEM = asyncio.Semaphore(int(os.environ.get("JX_MAX_PAGES", "3")))
+_INTERNAL_TOKEN = os.environ.get("JX_PARSE_TOKEN", "").strip()
+_ALLOWED_VIP_SUFFIXES = (
+    "v.qq.com", "iqiyi.com", "youku.com", "mgtv.com", "bilibili.com",
+    "sohu.com", "le.com", "pptv.com", "1905.com", "ixigua.com",
+    "douyin.com", "yangshipin.cn",
+)
+
+
+def _is_allowed_vip_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            return False
+        host = parts.hostname.lower()
+        return any(host == s or host.endswith("." + s) for s in _ALLOWED_VIP_SUFFIXES)
+    except Exception:
+        return False
 
 
 def _load_parsers() -> list[dict]:
@@ -178,7 +198,7 @@ async def _probe(parser_url: str, vip_url: str, timeout: float) -> str | None:
         page.on("response", on_resp)
         try:
             await page.goto(
-                parser_url + vip_url,
+                parser_url + quote(vip_url, safe=""),
                 timeout=int(timeout * 1000),
                 wait_until="domcontentloaded",
             )
@@ -208,11 +228,9 @@ async def _parse(vip_url: str, timeout: float = 12.0,
     parsers = _filter_parsers(_load_parsers(), names, flag)
     if not parsers:
         return None
-    # 用信号量限制并发 page 数
-    sem = asyncio.Semaphore(len(parsers))
-
+    # 使用全局信号量限制整个服务的 Chromium 并发页数，防止 tab 爆炸 OOM
     async def run(p: dict) -> str | None:
-        async with sem:
+        async with _GLOBAL_PAGE_SEM:
             return await _probe(p["url"], vip_url, timeout)
 
     # FIRST_COMPLETED：第一个非空结果即返回
@@ -250,6 +268,7 @@ async def jx_parse(
     name: str = Query("", max_length=200),
     parsers: str = Query("", max_length=2000),
     flag: str = Query("", max_length=32),
+    x_ponyo_internal_token: str = Header("", alias="X-Ponyo-Internal-Token"),
 ):
     """解析 VIP url。
 
@@ -257,8 +276,10 @@ async def jx_parse(
     - parsers: 逗号分隔的解析器 name 列表，限定可用范围（name 优先于 parsers）
     - flag:    平台 qq/mgtv/qiyi/youku，解析器声明了 platforms 且不含该平台时跳过
     """
-    if not url.startswith("http"):
-        return JSONResponse({"url": "", "error": "bad url"}, headers={"Cache-Control": "no-store"})
+    if _INTERNAL_TOKEN and x_ponyo_internal_token != _INTERNAL_TOKEN:
+        return JSONResponse({"url": "", "error": "unauthorized"}, status_code=403, headers={"Cache-Control": "no-store"})
+    if not _is_allowed_vip_url(url):
+        return JSONResponse({"url": "", "error": "disallowed url"}, status_code=400, headers={"Cache-Control": "no-store"})
 
     names: set[str] | None = None
     if name.strip():
@@ -289,4 +310,5 @@ async def jx_parse(
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8001, log_level="info")
+    bind_host = os.environ.get("JX_BIND_HOST", "127.0.0.1")
+    uvicorn.run(app, host=bind_host, port=8001, log_level="info")

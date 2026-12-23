@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# Install Node.js, ffmpeg, cron, and uv
+# Install Node.js, ffmpeg, cron, tzdata, and uv
 RUN sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list.d/debian.sources && \
     apt-get update && apt-get install -y \
     nodejs \
@@ -8,6 +8,9 @@ RUN sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.li
     ffmpeg \
     cron \
     curl \
+    tzdata \
+    && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+    && echo Asia/Shanghai > /etc/timezone \
     && rm -rf /var/lib/apt/lists/* \
     && curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
 
@@ -30,6 +33,7 @@ RUN chown -R ponyo:ponyo /app
 
 USER ponyo
 ENV PONYO_ROOT=/app
+ENV TZ=Asia/Shanghai
 
 # By default run the scheduler quick phase
 CMD ["python", "-m", "ponyo_source_manager.scheduler", "--phase", "quick"]

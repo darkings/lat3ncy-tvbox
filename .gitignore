@@ -41,7 +41,7 @@ __pycache__/
 # ── 不入库的生成物 ──
 subscription/reports/
 # /subscription/README.md 已入库，见 subscription/README.md
-.github/
+# .github/ 已取消忽略以启用 GitHub Actions CI
 
 # ── 部署产物 / 打包 ──
 deploy.tar.gz

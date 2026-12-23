@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import os
 import re
 import subprocess
 import time
@@ -53,7 +54,7 @@ def probe(url, accelerator, timeout, rounds):
             "curl", "--noproxy", "*", "-L", "-sS",
             "--connect-timeout", str(min(timeout, 8)),
             "--max-time", str(timeout), "--range", "0-65535",
-            "-o", "/dev/null", "-w", "%{http_code}\t%{size_download}\t%{content_type}",
+            "-o", os.devnull, "-w", "%{http_code}\t%{size_download}\t%{content_type}",
             target,
         ]
         result = subprocess.run(command, capture_output=True, text=True)
@@ -90,14 +91,28 @@ def main():
     args = parser.parse_args()
 
     config = json.loads(args.config.read_text(encoding="utf-8"))
+    base_dir = args.config.parent
     sites = config.get("sites", [])
     site_urls = []
     all_urls = set()
+    missing_rel = []
+    # Also collect top-level spider / lives / parses URLs
+    top_urls = []
+    for top_field in ("spider", "lives", "parses"):
+        val = config.get(top_field)
+        if val:
+            top_urls.extend(collect_urls(val))
+    all_urls.update({u.split(";md5;")[0] for u in top_urls if "127.0.0.1" not in u and "localhost" not in u})
     for index, site in enumerate(sites):
         urls = []
-        for field in ("api", "ext"):
-            urls.extend(collect_urls(site.get(field)))
-        urls = sorted({url for url in urls if "127.0.0.1" not in url and "localhost" not in url})
+        for field in ("api", "ext", "jar"):
+            fval = site.get(field)
+            if isinstance(fval, str) and fval.startswith("./"):
+                rel_path = fval.split(";md5;")[0]
+                if not (base_dir / rel_path).exists():
+                    missing_rel.append({"key": site.get("key", ""), "field": field, "path": rel_path})
+            urls.extend(collect_urls(fval))
+        urls = sorted({url.split(";md5;")[0] for url in urls if "127.0.0.1" not in url and "localhost" not in url})
         site_urls.append((index, site, urls))
         all_urls.update(urls)
 
@@ -139,6 +154,7 @@ def main():
         "proxy_disabled": True,
         "rounds": args.rounds,
         "summary": summary,
+        "missing_relative_assets": missing_rel,
         "sites": site_results,
         "url_results": [results[url] for url in sorted(results)],
     }

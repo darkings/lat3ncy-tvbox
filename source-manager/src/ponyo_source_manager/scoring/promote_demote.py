@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 
 MAX_DAILY_CHANGES = 3
 MIN_OBSERVATION_DAYS = 7
@@ -44,10 +45,10 @@ def get_allow_count(con: sqlite3.Connection) -> int:
 
 
 def get_daily_change_count(con: sqlite3.Connection, today: str) -> int:
-    """今天已经执行的晋级/淘汰次数。"""
+    """今天已经执行的晋级/淘汰/替换次数（swap 按 1 次变更计）。"""
     row = con.execute(
         "SELECT COUNT(*) FROM promotion_log "
-        "WHERE action IN ('promote','demote') AND acted_at >= ?",
+        "WHERE action IN ('promote','demote','swap') AND acted_at >= ?",
         (today,)).fetchone()
     return row[0] if row else 0
 
@@ -56,9 +57,9 @@ def get_latest_scores(con: sqlite3.Connection, fp: str,
                       days: int = 7) -> list[dict]:
     rows = con.execute(
         "SELECT total_score, timeslot, scored_at, hard_pass FROM score_snapshot "
-        "WHERE fingerprint=? AND scored_at >= datetime('now', ?) "
+        "WHERE fingerprint=? AND scored_at >= ? "
         "ORDER BY scored_at DESC",
-        (fp, f"-{days} days")).fetchall()
+        (fp, utc_cutoff_iso(days=days))).fetchall()
     return [{"score": r[0], "timeslot": r[1], "scored_at": r[2], "hard_pass": r[3]} for r in rows]
 
 
@@ -69,20 +70,23 @@ def get_observation_days(con: sqlite3.Connection, fp: str) -> int:
         (fp,)).fetchone()
     if not row or not row[0]:
         return 0
-    first = datetime.fromisoformat(row[0].replace("Z", "+00:00"))
+    first = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
+    if first.tzinfo is None:
+        first = first.replace(tzinfo=timezone.utc)
     now = datetime.now(timezone.utc)
     return max(0, (now - first).days)
 
 
 def get_distinct_timeslots_passed(con: sqlite3.Connection, fp: str,
                                   days: int = 7) -> int:
-    """近 N 天通过的不同连通性探测时段数。"""
+    """近 N 天通过的不同连通性探测时段数（与 scorer 同口径：批次 MIN(ok)=1）。"""
     rows = con.execute(
         "SELECT DISTINCT timeslot FROM conn_probe "
-        "WHERE fingerprint=? AND ok=1 "
-        "AND probed_at >= datetime('now', ?)",
-        (fp, f"-{days} days")).fetchall()
-    return len(rows)
+        "WHERE fingerprint=? AND probed_at >= ? "
+        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        "GROUP BY timeslot, probed_at HAVING MIN(ok)=1",
+        (fp, utc_cutoff_iso(days=days))).fetchall()
+    return len({r[0] for r in rows if r[0]})
 
 
 def get_allow_min_score(con: sqlite3.Connection) -> tuple[float, str]:
@@ -100,10 +104,13 @@ def get_allow_min_score(con: sqlite3.Connection) -> tuple[float, str]:
 
 
 def get_consecutive_timeslot_failures(con: sqlite3.Connection, fp: str) -> int:
-    """最近连续失败的时段数。"""
+    """最近连续失败的批次数（与 scorer 同口径：按 probed_at 聚合 MIN(ok)）。"""
     rows = con.execute(
-        "SELECT ok FROM conn_probe "
-        "WHERE fingerprint=? ORDER BY probed_at DESC LIMIT 10",
+        "SELECT batch_ok FROM ("
+        "SELECT probed_at, MIN(ok) AS batch_ok FROM conn_probe "
+        "WHERE fingerprint=? "
+        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        "GROUP BY probed_at ORDER BY probed_at DESC LIMIT 10)",
         (fp,)).fetchall()
     count = 0
     for r in rows:
@@ -119,8 +126,8 @@ def get_recent_play_success_rate(con: sqlite3.Connection, fp: str,
     rows = con.execute(
         "SELECT success FROM drpy_test_result "
         "WHERE fingerprint=? AND test_type='playback' "
-        "AND tested_at >= datetime('now', ?)",
-        (fp, f"-{days} days")).fetchall()
+        "AND tested_at >= ?",
+        (fp, utc_cutoff_iso(days=days))).fetchall()
     if not rows:
         return 1.0  # 无数据不淘汰
     return sum(r[0] for r in rows) / len(rows)
@@ -188,9 +195,10 @@ def evaluate_demotion(con: sqlite3.Connection, fp: str) -> dict:
     if state != "allow":
         return {"action": "hold", "reason": f"state is {state}, not allow"}
 
-    # 高危安全发现 → 立即淘汰
+    # 高危安全发现 → 立即拉黑至 deny（不受日配额节流）
     if has_high_security_finding(con, fp):
-        return {"action": "demote", "reason": "新增高危安全发现"}
+        return {"action": "demote", "target_state": "deny", "security": True,
+                "reason": "新增高危安全发现"}
 
     # 连续时段失败
     consec = get_consecutive_timeslot_failures(con, fp)
@@ -230,7 +238,7 @@ def run_promote_demote(db_path: str, *, report_path: str | None = None,
     """执行一轮晋级/淘汰评估。"""
     now = now or _now()
     today = now[:10]  # YYYY-MM-DD
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
 
     daily_changes = get_daily_change_count(con, today)
     remaining = MAX_DAILY_CHANGES - daily_changes
@@ -239,24 +247,44 @@ def run_promote_demote(db_path: str, *, report_path: str | None = None,
         "SELECT DISTINCT fingerprint FROM norm_source").fetchall()]
 
     actions = []
+    just_demoted: set[str] = set()
 
-    # 先评估淘汰（优先处理不健康的正式源）
+    # 先评估淘汰（高危安全淘汰直接入 deny 且不受日配额节流）
     for fp in fps:
-        if remaining <= 0:
-            break
         state = get_current_state(con, fp)
         if state != "allow":
             continue
         result = evaluate_demotion(con, fp)
         if result["action"] == "demote":
-            _set_state(con, fp, "candidate", result["reason"], now)
-            _log_action(con, fp, "demote", "allow", "candidate",
-                       result["reason"], now)
+            is_sec = bool(result.get("security"))
+            if not is_sec and remaining <= 0:
+                continue
+            target_state = result.get("target_state", "candidate")
+            _set_state(con, fp, target_state, result["reason"], now)
+            _log_action(con, fp, "demote", "allow", target_state,
+                        result["reason"], now)
             actions.append({"fp": fp, **result})
-            remaining -= 1
+            just_demoted.add(fp)
+            if not is_sec:
+                remaining -= 1
+
+    # 按最新评分降序排列候选源，确保高分源优先获得每日晋级配额；
+    # 排除本轮刚被降级的源，防止同轮「降级 -> 立刻重新晋级」振荡。
+    latest_scores = {
+        r[0]: float(r[1] or 0.0)
+        for r in con.execute(
+            "SELECT fingerprint, total_score FROM score_snapshot "
+            "WHERE id IN (SELECT MAX(id) FROM score_snapshot GROUP BY fingerprint)"
+        ).fetchall()
+    }
+    candidates = sorted(
+        (fp for fp in fps if fp not in just_demoted),
+        key=lambda fp: latest_scores.get(fp, 0.0),
+        reverse=True,
+    )
 
     # 再评估晋级
-    for fp in fps:
+    for fp in candidates:
         if remaining <= 0:
             break
         state = get_current_state(con, fp)
@@ -266,18 +294,16 @@ def run_promote_demote(db_path: str, *, report_path: str | None = None,
         if result["action"] == "promote":
             _set_state(con, fp, "allow", result["reason"], now)
             _log_action(con, fp, "promote", "candidate", "allow",
-                       result["reason"], now)
+                        result["reason"], now)
             actions.append({"fp": fp, **result})
             remaining -= 1
         elif result["action"] == "swap":
             target_fp = result["target_fp"]
             _set_state(con, target_fp, "candidate", f"被 {fp[:8]} 挤出", now)
-            _log_action(con, target_fp, "demote", "allow", "candidate",
-                       f"被 {fp[:8]} 挤出", now)
-            
             _set_state(con, fp, "allow", result["reason"], now)
-            _log_action(con, fp, "promote", "candidate", "allow",
-                       result["reason"], now)
+            # swap 记为单条日志，避免双倍消耗 daily_changes 配额
+            _log_action(con, fp, "swap", "candidate", "allow",
+                        f"替换 {target_fp[:8]}: {result['reason']}", now)
             actions.append({"fp": fp, **result})
             remaining -= 1
 

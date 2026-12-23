@@ -76,12 +76,17 @@ disable_proxies()
 def _is_local(ip_str: str) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
+        # 解包 IPv4-mapped IPv6（如 ::ffff:127.0.0.1），统一按非公网地址拦截
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
         return (
-            ip.is_private
+            not ip.is_global
+            or ip.is_private
             or ip.is_loopback
             or ip.is_link_local
             or ip.is_multicast
             or ip.is_unspecified
+            or ip.is_reserved
             or str(ip) == "169.254.169.254"
         )
     except ValueError:
@@ -117,32 +122,58 @@ def _getaddrinfo(host: str, timeout: float) -> bool:
         return False
 
 
+def check_public_url(url: str, timeout: float = 10.0) -> str:
+    """校验 URL 仅使用 http/https 且解析到公网 IP；返回规范化后的 URI。"""
+    normalized = iri_to_uri(url)
+    parts = urlsplit(normalized)
+    if parts.scheme.lower() not in ("http", "https"):
+        raise ValueError(f"SSRF blocked: unsupported scheme {parts.scheme!r}")
+    host = parts.hostname
+    if not host:
+        raise ValueError("SSRF blocked: missing hostname")
+    if _is_local(host):
+        raise ValueError(f"SSRF blocked: non-global host {host}")
+    if not _getaddrinfo(host, timeout):
+        raise ValueError(f"dns: cannot resolve {host}")
+    return normalized
+
+
+class _HTTPOnlyOpenerMixin:
+    pass
+
+
 class SSRFRedirectHandler(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        host = urlsplit(newurl).hostname
-        if host:
-            _getaddrinfo(host, 10.0)
+        check_public_url(newurl, 10.0)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_ssrf_opener = build_opener(SSRFRedirectHandler())
+# 显式仅注册 HTTP/HTTPS/SSRFRedirectHandler，移除默认的 FileHandler/FTPHandler，
+# 彻底杜绝 file:///etc/passwd 与 ftp:// 协议绕过。
+_ssrf_opener = urllib.request.OpenerDirector()
+for _handler in (
+    urllib.request.ProxyHandler({}),
+    urllib.request.UnknownHandler(),
+    urllib.request.HTTPHandler(),
+    urllib.request.HTTPSHandler(),
+    SSRFRedirectHandler(),
+    urllib.request.HTTPDefaultErrorHandler(),
+    urllib.request.HTTPErrorProcessor(),
+):
+    _ssrf_opener.add_handler(_handler)
 
 
 def _opener_with_range(url: str, timeout: float):
     # Used for probe to save bandwidth
-    host = urlsplit(url).hostname
-    if host:
-        _getaddrinfo(host, timeout)
-    req = Request(url, headers={"Range": "bytes=0-0", "User-Agent": _USER_AGENT})
+    safe_url = check_public_url(url, timeout)
+    req = Request(safe_url, headers={"Range": "bytes=0-0", "User-Agent": _USER_AGENT})
     return _ssrf_opener.open(req, timeout=timeout)
 
 
 def _opener_full(url: str, timeout: float):
     # Standard GET
-    host = urlsplit(url).hostname
-    if host:
-        _getaddrinfo(host, timeout)
-    req = Request(url, headers={"User-Agent": _USER_AGENT, "Accept-Encoding": "gzip"})
+    safe_url = check_public_url(url, timeout)
+    req = Request(safe_url, headers={"User-Agent": _USER_AGENT, "Accept-Encoding": "gzip"})
     return _ssrf_opener.open(req, timeout=timeout)
 
 

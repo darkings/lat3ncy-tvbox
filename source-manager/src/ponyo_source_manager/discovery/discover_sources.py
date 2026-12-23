@@ -363,8 +363,13 @@ class DiscoveryEngine:
                 "declared_md5=excluded.declared_md5,"
                 "resolution_status=excluded.resolution_status,"
                 "inherited_from_root=excluded.inherited_from_root,"
-                "fetch_status='pending',validation_status='pending',"
-                "last_error=NULL,last_seen_at=excluded.last_seen_at",
+                "fetch_status=CASE WHEN excluded.declared_md5 <> dependency_asset_evidence.declared_md5 "
+                "THEN 'pending' ELSE dependency_asset_evidence.fetch_status END,"
+                "validation_status=CASE WHEN excluded.declared_md5 <> dependency_asset_evidence.declared_md5 "
+                "THEN 'pending' ELSE dependency_asset_evidence.validation_status END,"
+                "last_error=CASE WHEN excluded.declared_md5 <> dependency_asset_evidence.declared_md5 "
+                "THEN NULL ELSE dependency_asset_evidence.last_error END,"
+                "last_seen_at=excluded.last_seen_at",
                 (
                     fingerprint,
                     config_origin,

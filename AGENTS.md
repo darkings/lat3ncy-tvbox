@@ -146,7 +146,7 @@ python .\source-manager\scripts\check_syntax.py
 * `.venv`、`__pycache__`、`.tmp`、`.staging`、`.pytest_cache`
 * `drpys/js`（hipy 规则目录）
 
-当前基线：**134 个 Python 文件全部通过**。
+当前基线：**137 个 Python 文件全部通过**。
 
 ---
 

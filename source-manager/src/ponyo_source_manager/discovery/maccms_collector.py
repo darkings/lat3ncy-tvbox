@@ -340,7 +340,31 @@ class MacCMSCollector:
             self._persist(result["run_id"], endpoint, [], False, "ssrf")
             return result
         keyword_list = [str(value).strip() for value in keywords if str(value).strip()]
-        probes = [self._probe_keyword(endpoint, keyword) for keyword in keyword_list]
+        probes = []
+        consecutive_net_errors = 0
+        for keyword in keyword_list:
+            probe = self._probe_keyword(endpoint, keyword)
+            probes.append(probe)
+            if (
+                probe.search_ok
+                and probe.keyword_hit
+                and probe.detail_ok
+                and probe.playable_url_count > 0
+            ):
+                # 已有有效可播候选即早停，大幅降低单站探测耗时
+                break
+            if not probe.search_ok and probe.failure_stage in {
+                "search_timeout",
+                "search_error",
+                "network_error",
+                "ssrf",
+            }:
+                consecutive_net_errors += 1
+                if consecutive_net_errors >= 2:
+                    # 连续 2 次网络/超时失败视为死站，fast-fail 跳过剩余关键词
+                    break
+            else:
+                consecutive_net_errors = 0
         # 任一关键词命中且暴露播放候选即通过。原实现要求全部关键词命中，
         # 导致固定 3 词下对部分源（如听书/短剧/音乐）整体误判为搜索失败。
         # 真实媒体验证仍由下游 maccms_media 完成，此处只做候选资格判定。

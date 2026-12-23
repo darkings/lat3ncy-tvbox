@@ -23,6 +23,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from ponyo_source_manager.core.common import (
     CODE_DIR,
@@ -140,7 +141,10 @@ def check_env() -> None:
 
 
 def current_timeslot() -> str:
-    hour = datetime.now().hour
+    try:
+        hour = datetime.now(ZoneInfo("Asia/Shanghai")).hour
+    except Exception:
+        hour = datetime.now().hour
     if 6 <= hour < 11:
         return "morning"
     if 11 <= hour < 15:
@@ -318,10 +322,11 @@ def run_quick(
     *,
     run_discovery: bool = True,
     recorder: PipelineRecorder | None = None,
+    timeslot: str | None = None,
 ) -> dict:
     """快速检测：连通性探测 + 基础响应时间。"""
     results = {}
-    timeslot = current_timeslot()
+    timeslot = timeslot or current_timeslot()
 
     # 1. 执行源采集/发现
     if run_discovery:
@@ -397,10 +402,15 @@ def run_deep(
     return {"phase": "deep", "results": results}
 
 
-def run_scoring(db_path: str, recorder: PipelineRecorder | None = None) -> dict:
+def run_scoring(
+    db_path: str,
+    recorder: PipelineRecorder | None = None,
+    *,
+    timeslot: str | None = None,
+) -> dict:
     """评分 + 晋降级。"""
     results = {}
-    timeslot = current_timeslot()
+    timeslot = timeslot or current_timeslot()
 
     results["classify_capabilities"] = _run_subprocess(
         [
@@ -446,15 +456,22 @@ def run_scoring(db_path: str, recorder: PipelineRecorder | None = None) -> dict:
         recorder,
     )
 
-    # 写入成功标记供 publish 检查 (A18 要求包含 run_id 和 db_version)
-    marker_data = {
-        "timestamp": _utc_now(),
-        "run_id": datetime.now().strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6],
-        "db_version": get_db_version(db_path),
-    }
-    (DATA_DIR / "scoring_success.marker").write_text(
-        json.dumps(marker_data), encoding="utf-8"
-    )
+    # 仅在 scorer 与 promote_demote 均成功退出时才写入成功标记 (A18)
+    marker_path = DATA_DIR / "scoring_success.marker"
+    scorer_ok = results["scorer"]["returncode"] == 0
+    promo_ok = results["promote_demote"]["returncode"] == 0
+    if scorer_ok and promo_ok:
+        marker_data = {
+            "timestamp": _utc_now(),
+            "run_id": datetime.now().strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6],
+            "db_version": get_db_version(db_path),
+        }
+        marker_path.write_text(json.dumps(marker_data), encoding="utf-8")
+    else:
+        print(
+            f"[Error] scoring failed (scorer={results['scorer']['returncode']}, "
+            f"promote_demote={results['promote_demote']['returncode']}); marker not written."
+        )
 
     return {"phase": "scoring", "results": results}
 
@@ -512,7 +529,19 @@ def run_publish(db_path: str, recorder: PipelineRecorder | None = None) -> dict:
     results = {}
 
     run_id = datetime.now().strftime("%Y%m%d%H%M%S")
-    staging_dir = PONYO_ROOT / "subscription" / ".staging" / run_id
+    staging_root = PONYO_ROOT / "subscription" / ".staging"
+    staging_dir = staging_root / run_id
+    # 清理超过 24h 的历史残留 staging 目录，防止磁盘泄漏
+    if staging_root.is_dir():
+        import shutil
+
+        cutoff_ts = time.time() - 86400
+        for child in staging_root.iterdir():
+            try:
+                if child.is_dir() and child.stat().st_mtime < cutoff_ts:
+                    shutil.rmtree(child, ignore_errors=True)
+            except OSError:
+                pass
 
     results["children_aggregate"] = _run_subprocess(
         [
@@ -554,17 +583,30 @@ def run_publish(db_path: str, recorder: PipelineRecorder | None = None) -> dict:
         "generate_subscription",
         recorder,
     )
-    results["release"] = _run_subprocess(
-        [
-            sys.executable,
-            "-m",
-            "ponyo_source_manager.publishing.release",
-            "--staging",
-            str(staging_dir),
-        ],
-        "release",
-        recorder,
-    )
+    if results["generate_subscription"]["returncode"] == 0:
+        results["release"] = _run_subprocess(
+            [
+                sys.executable,
+                "-m",
+                "ponyo_source_manager.publishing.release",
+                "--staging",
+                str(staging_dir),
+            ],
+            "release",
+            recorder,
+        )
+    else:
+        import shutil
+
+        print("[Error] generate_subscription failed; skipping release and removing staging dir.")
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir, ignore_errors=True)
+        results["release"] = {
+            "returncode": 1,
+            "output": "",
+            "duration_ms": 0,
+            "error": "skipped because generate_subscription failed",
+        }
 
     if results["release"]["returncode"] == 0:
         # A18: 发布成功后必须消费该标记
@@ -587,9 +629,11 @@ def run_full(db_path: str) -> dict:
 
     phases = {
         "discovery": _run_discovery_pipeline(db_path, recorder=recorder),
-        "quick": run_quick(db_path, run_discovery=False, recorder=recorder),
+        "quick": run_quick(
+            db_path, run_discovery=False, recorder=recorder, timeslot=timeslot
+        ),
         "deep": run_deep(db_path, run_discovery=False, recorder=recorder),
-        "scoring": run_scoring(db_path, recorder=recorder),
+        "scoring": run_scoring(db_path, recorder=recorder, timeslot=timeslot),
         "publish": run_publish(db_path, recorder=recorder),
     }
     recorder.write_report()
@@ -597,20 +641,32 @@ def run_full(db_path: str) -> dict:
 
 
 def generate_crontab(db_path: str, python: str = None) -> str:
-    """生成 crontab 条目。"""
+    """生成 crontab 条目（拆分 quick / deep / scoring / publish 阶段，避免单轮超长锁死 morning 时段）。"""
     python_exe = python or sys.executable
-    drpy_adapter = PONYO_ROOT / "drpy2" / "drpys-http-adapter.js"
+    drpy_adapter = os.environ.get(
+        "DRPY2_ADAPTER", str(PONYO_ROOT / "drpy2" / "drpys-http-adapter.js")
+    )
+    api_pwd = os.environ.get("DRPY_API_PWD", "ponyo-local-drpy")
     runtime = (
         f"PONYO_ROOT={PONYO_ROOT} CHILDREN_API_URL=https://api.ponyo.fun "
         f"DRPY2_ADAPTER={drpy_adapter} DRPY2_BASE_URL=http://127.0.0.1:5757 "
-        f"DRPY2_CONFIG_URL=http://127.0.0.1:5757/config/1?pwd=ponyo-local-drpy "
+        f"DRPY2_CONFIG_URL=http://127.0.0.1:5757/config/1?pwd={api_pwd} "
         f"{python_exe} -m ponyo_source_manager.scheduler"
     )
     base = f"cd {PONYO_ROOT} && {runtime}"
     lines = [
         "# BEGIN PONYO MANAGED",
-        f"# Ponyo 源管理定时任务: 每天四个时段 (morning, noon, evening, night) 执行完整流水线",
-        f"0 8,13,20,23 * * * {base} --phase full --db {db_path} >> {LOG_DIR}/scheduler.log 2>&1",
+        "# 1. 快速检测（四时段：08:00 / 13:00 / 20:00 / 23:00 CST）",
+        f"0 8,13,20,23 * * * {base} --phase quick --db {db_path} >> {LOG_DIR}/scheduler-quick.log 2>&1",
+        "# 2. 深度检测（每日 02:30 CST）",
+        f"30 2 * * * {base} --phase deep --db {db_path} >> {LOG_DIR}/scheduler-deep.log 2>&1",
+        "# 3. 评分与晋降级（每日 04:00 CST）",
+        f"0 4 * * * {base} --phase scoring --db {db_path} >> {LOG_DIR}/scheduler-scoring.log 2>&1",
+        "# 4. 聚合直播测速（每日 04:30 / 19:00 CST）",
+        f"30 4 * * * cd {PONYO_ROOT} && {python_exe} -u scripts/aggregate_live.py --workers 16 --max-keep 3 >> {LOG_DIR}/aggregate-live.log 2>&1",
+        f"0 19 * * * cd {PONYO_ROOT} && {python_exe} -u scripts/aggregate_live.py --workers 16 --max-keep 3 >> {LOG_DIR}/aggregate-live.log 2>&1",
+        "# 5. 每日订阅发布（10:30 CST）",
+        f"30 10 * * * cd {PONYO_ROOT} && {python_exe} scripts/daily_publish.py --push >> /var/log/ponyo-sub-publish.log 2>&1",
         "# END PONYO MANAGED",
     ]
     return "\n".join(lines) + "\n"
@@ -644,7 +700,7 @@ def main() -> None:
         "scoring": run_scoring,
         "publish": run_publish,
     }
-    result = dispatch[args.phase](args.db, recorder)
+    result = dispatch[args.phase](args.db, recorder=recorder)
     recorder.write_report()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
