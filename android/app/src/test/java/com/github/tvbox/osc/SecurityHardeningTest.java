@@ -57,6 +57,8 @@ public class SecurityHardeningTest {
         assertTrue(RemoteServer.isPairingRequiredPath("/action"));
         assertTrue(RemoteServer.isPairingRequiredPath("/upload"));
         assertTrue(RemoteServer.isPairingRequiredPath("/file/test"));
+        assertTrue(RemoteServer.isPairingRequiredPath("/api/backup/export"));
+        assertTrue(RemoteServer.isPairingRequiredPath("/api/backup/import"));
         assertFalse(RemoteServer.isPairingRequiredPath("/index.html"));
 
         assertTrue(RemoteServer.verifyPairingToken("123456", "123456", null));

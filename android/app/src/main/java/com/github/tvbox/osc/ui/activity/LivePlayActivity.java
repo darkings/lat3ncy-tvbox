@@ -1308,11 +1308,7 @@ public class LivePlayActivity extends BaseActivity {
     private void numericKeyDown(int digit) {
         selectedChannelNumber = selectedChannelNumber * 10 + digit;
         String previewName = findChannelNameByNumber(selectedChannelNumber);
-        if (previewName.isEmpty()) {
-            tvSelectedChannel.setText(Integer.toString(selectedChannelNumber));
-        } else {
-            tvSelectedChannel.setText(selectedChannelNumber + " · " + previewName);
-        }
+        tvSelectedChannel.setText(com.github.tvbox.osc.player.LiveChannelNavigator.formatNumericPreview(selectedChannelNumber, previewName));
         ll_right_top_loading.setVisibility(View.GONE);
         ll_right_top_huikan.setVisibility(View.GONE);
         tvSelectedChannel.setVisibility(View.VISIBLE);
@@ -1355,6 +1351,8 @@ public class LivePlayActivity extends BaseActivity {
                 long nowMs = System.currentTimeMillis();
                 switch (keyCode) {
                     case KeyEvent.KEYCODE_DPAD_UP:
+                    case KeyEvent.KEYCODE_CHANNEL_UP:
+                    case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
                         if (event.getRepeatCount() > 0 && nowMs - lastDpadSwitchAt < 250L) return true;
                         lastDpadSwitchAt = nowMs;
                         if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
@@ -1363,6 +1361,8 @@ public class LivePlayActivity extends BaseActivity {
                             playPrevious();
                         return true;
                     case KeyEvent.KEYCODE_DPAD_DOWN:
+                    case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                    case KeyEvent.KEYCODE_MEDIA_NEXT:
                         if (event.getRepeatCount() > 0 && nowMs - lastDpadSwitchAt < 250L) return true;
                         lastDpadSwitchAt = nowMs;
                         if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
@@ -1451,10 +1451,43 @@ public class LivePlayActivity extends BaseActivity {
         return super.onKeyUp(keyCode, event);
     }
 
+    private com.github.tvbox.osc.player.TvAudioFocusHelper audioFocusHelper;
+
+    private com.github.tvbox.osc.player.TvAudioFocusHelper ensureAudioFocusHelper() {
+        if (audioFocusHelper == null) {
+            audioFocusHelper = new com.github.tvbox.osc.player.TvAudioFocusHelper(
+                    this,
+                    new com.github.tvbox.osc.player.TvAudioFocusHelper.Listener() {
+                        @Override
+                        public void onPauseForAudioFocus() {
+                            if (mVideoView != null && mVideoView.isPlaying()) {
+                                mVideoView.pause();
+                            }
+                        }
+
+                        @Override
+                        public void onResumeForAudioFocus() {
+                            if (mVideoView != null) {
+                                mVideoView.resume();
+                            }
+                        }
+
+                        @Override
+                        public void onDuckVolume(boolean duck) {
+                            if (mVideoView != null) {
+                                mVideoView.setMute(duck);
+                            }
+                        }
+                    });
+        }
+        return audioFocusHelper;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         exitingLivePlay = false;
+        ensureAudioFocusHelper().requestFocus();
         if (mVideoView != null) {
             mVideoView.resume();
         }
@@ -1464,6 +1497,7 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         if (mVideoView != null && !exitingLivePlay) {
             mVideoView.pause();
         }
@@ -1471,6 +1505,7 @@ public class LivePlayActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         super.onDestroy();
         Hawk.put(HawkConfig.PLAYER_IS_LIVE, false);
         hideSwitchChannelSnapshot();

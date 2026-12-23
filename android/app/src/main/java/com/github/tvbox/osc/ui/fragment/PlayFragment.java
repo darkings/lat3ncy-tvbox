@@ -153,6 +153,7 @@ public class PlayFragment extends BaseLazyFragment {
     private DanmuLoadController danmuLoadController;
     private final java.util.concurrent.ExecutorService preloadExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
     private volatile String preloadedUrlHint = "";
+    private com.github.tvbox.osc.player.TvAudioFocusHelper audioFocusHelper;
 
     private final long videoDuration = -1;
 
@@ -1281,6 +1282,7 @@ public class PlayFragment extends BaseLazyFragment {
     @Override
     public void onPause() {
         super.onPause();
+        if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         if (mVideoView != null && !exitingPreview) {
             mVideoView.pause();
         }
@@ -1290,9 +1292,42 @@ public class PlayFragment extends BaseLazyFragment {
     public void onResume() {
         super.onResume();
         exitingPreview = false;
+        if (!previewMode) {
+            ensureAudioFocusHelper().requestFocus();
+        }
         if (mVideoView != null) {
             mVideoView.resume();
         }
+    }
+
+    private com.github.tvbox.osc.player.TvAudioFocusHelper ensureAudioFocusHelper() {
+        if (audioFocusHelper == null) {
+            audioFocusHelper = new com.github.tvbox.osc.player.TvAudioFocusHelper(
+                    getContext(),
+                    new com.github.tvbox.osc.player.TvAudioFocusHelper.Listener() {
+                        @Override
+                        public void onPauseForAudioFocus() {
+                            if (mVideoView != null && mVideoView.isPlaying()) {
+                                mVideoView.pause();
+                            }
+                        }
+
+                        @Override
+                        public void onResumeForAudioFocus() {
+                            if (mVideoView != null && !previewMode) {
+                                mVideoView.resume();
+                            }
+                        }
+
+                        @Override
+                        public void onDuckVolume(boolean duck) {
+                            if (mVideoView != null) {
+                                mVideoView.setMute(duck);
+                            }
+                        }
+                    });
+        }
+        return audioFocusHelper;
     }
 
     @Override
@@ -1311,6 +1346,7 @@ public class PlayFragment extends BaseLazyFragment {
 
     @Override
     public void onDestroyView() {
+        if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         preloadExecutor.shutdownNow();
         super.onDestroyView();
         ApiConfig.get().setCurrentPlaySourceKey("");

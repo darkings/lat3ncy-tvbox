@@ -2008,9 +2008,34 @@ public class VodController extends BaseController {
                     tvSlideStart(-1);
                     return true;
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
                 if (isInPlayback) {
                     tvSlideStart(1);
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                if (isInPlayback) {
+                    tvSlideStart(-1);
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
+                if (isInPlayback && mControlWrapper != null && !mControlWrapper.isPlaying()) {
+                    mControlWrapper.start();
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE || keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
+                if (isInPlayback && mControlWrapper != null && mControlWrapper.isPlaying()) {
+                    mControlWrapper.pause();
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                if (isInPlayback && listener != null) {
+                    listener.playNext(false);
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                if (isInPlayback && listener != null) {
+                    listener.playPre();
                     return true;
                 }
             } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
@@ -2027,7 +2052,7 @@ public class VodController extends BaseController {
                 }
             }
         } else if (action == KeyEvent.ACTION_UP) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
                 if (isLongPressSeekHandled) {
                     // 长按已触发回片头，直接收尾，不再走快退 stop
                     isLongPressSeekHandled = false;
@@ -2039,7 +2064,7 @@ public class VodController extends BaseController {
                     tvSlideStop();
                     return true;
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
                 if (isInPlayback) {
                     tvSlideStop();
                     return true;

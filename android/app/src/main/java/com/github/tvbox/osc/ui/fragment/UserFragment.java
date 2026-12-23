@@ -70,9 +70,31 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
     private LinearLayout tvHistory;
     private LinearLayout tvCollect;
     private LinearLayout tvPush;
-    public static HomeHotVodAdapter homeHotVodAdapter;
+    private HomeHotVodAdapter homeHotVodAdapter;
     private List<Movie.Video> homeSourceRec;
-    public static TvRecyclerView tvHotList;
+    private TvRecyclerView tvHotList;
+
+    public void notifyHotVodChanged() {
+        if (homeHotVodAdapter != null) {
+            homeHotVodAdapter.notifyDataSetChanged();
+        }
+    }
+
+    public boolean canScrollHotListUp() {
+        return tvHotList != null && tvHotList.canScrollVertically(-1);
+    }
+
+    public void scrollHotListToTop() {
+        if (tvHotList != null) {
+            tvHotList.scrollToPosition(0);
+        }
+    }
+
+    public void updateHotVodData(List<Movie.Video> list) {
+        if (homeHotVodAdapter != null && list != null) {
+            homeHotVodAdapter.setNewData(list);
+        }
+    }
     private SourceViewModel sourceViewModel;
 
     public static UserFragment newInstance() {

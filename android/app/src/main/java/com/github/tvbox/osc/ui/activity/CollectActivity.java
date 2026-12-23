@@ -32,7 +32,7 @@ import java.util.concurrent.Executors;
 
 /** Collection screen with explicit TV edit mode and recoverable focus. */
 public class CollectActivity extends BaseActivity {
-    public static CollectAdapter collectAdapter;
+    private CollectAdapter collectAdapter;
 
     private TextView tvEdit;
     private TextView tvDeleteSelected;

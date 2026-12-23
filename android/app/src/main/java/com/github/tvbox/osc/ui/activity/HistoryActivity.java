@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 
 /** History screen with explicit TV edit mode and recoverable focus. */
 public class HistoryActivity extends BaseActivity {
-    public static HistoryAdapter historyAdapter;
+    private HistoryAdapter historyAdapter;
 
     private TextView tvEdit;
     private TextView tvDeleteSelected;

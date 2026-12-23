@@ -113,6 +113,8 @@ public class RemoteServer extends NanoHTTPD {
                 || "/newFolder".equals(path)
                 || "/delFolder".equals(path)
                 || "/delFile".equals(path)
+                || "/api/backup/export".equals(path)
+                || "/api/backup/import".equals(path)
                 || path.startsWith("/file/")
                 || path.startsWith("/push/");
     }
@@ -260,6 +262,43 @@ public class RemoteServer extends NanoHTTPD {
                     }
                     PushReceiver.send(mContext, url);
                     return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, "ok");    
+                } else if (fileName.equals("/api/backup/export")) {
+                    try {
+                        org.json.JSONObject out = new org.json.JSONObject();
+                        out.put("version", 1);
+                        org.json.JSONArray collects = new org.json.JSONArray();
+                        java.util.List<com.github.tvbox.osc.cache.VodCollect> cList = com.github.tvbox.osc.cache.RoomDataManger.getAllVodCollect();
+                        if (cList != null) {
+                            for (com.github.tvbox.osc.cache.VodCollect c : cList) {
+                                if (c == null) continue;
+                                org.json.JSONObject item = new org.json.JSONObject();
+                                item.put("sourceKey", c.sourceKey == null ? "" : c.sourceKey);
+                                item.put("vodId", c.vodId == null ? "" : c.vodId);
+                                item.put("name", c.name == null ? "" : c.name);
+                                item.put("pic", c.pic == null ? "" : c.pic);
+                                collects.put(item);
+                            }
+                        }
+                        org.json.JSONArray histories = new org.json.JSONArray();
+                        java.util.List<VodInfo> hList = com.github.tvbox.osc.cache.RoomDataManger.getAllVodRecord(100);
+                        if (hList != null) {
+                            for (VodInfo h : hList) {
+                                if (h == null) continue;
+                                org.json.JSONObject item = new org.json.JSONObject();
+                                item.put("sourceKey", h.sourceKey == null ? "" : h.sourceKey);
+                                item.put("id", h.id == null ? "" : h.id);
+                                item.put("name", h.name == null ? "" : h.name);
+                                item.put("pic", h.pic == null ? "" : h.pic);
+                                item.put("playNote", h.playNote == null ? "" : h.playNote);
+                                histories.put(item);
+                            }
+                        }
+                        out.put("collects", collects);
+                        out.put("histories", histories);
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", out.toString());
+                    } catch (Throwable th) {
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json; charset=utf-8", "{\"error\":\"export failed\"}");
+                    }
                 } else if (fileName.equals("/action")) {
                     return handleAction(session.getParms());
                 } else if (fileName.equals("/hls")) {
@@ -317,6 +356,36 @@ public class RemoteServer extends NanoHTTPD {
                 }
                 try {
                     Map<String, String> params = session.getParms();
+                    if (fileName.equals("/api/backup/import")) {
+                        String body = files.get("postData");
+                        if (body == null || body.length() > 2 * 1024 * 1024) {
+                            return NanoHTTPD.newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json; charset=utf-8", "{\"error\":\"invalid or oversized body\"}");
+                        }
+                        org.json.JSONObject doc = new org.json.JSONObject(body);
+                        org.json.JSONArray collects = doc.optJSONArray("collects");
+                        int imported = 0;
+                        if (collects != null) {
+                            for (int i = 0; i < collects.length(); i++) {
+                                org.json.JSONObject item = collects.optJSONObject(i);
+                                if (item == null) continue;
+                                String sourceKey = item.optString("sourceKey", "").trim();
+                                String vodId = item.optString("vodId", "").trim();
+                                String name = item.optString("name", "").trim();
+                                if (sourceKey.isEmpty() || vodId.isEmpty() || name.isEmpty()) continue;
+                                VodInfo info = new VodInfo();
+                                info.sourceKey = sourceKey;
+                                info.id = vodId;
+                                info.name = name;
+                                info.pic = item.optString("pic", "");
+                                com.github.tvbox.osc.cache.RoomDataManger.insertVodCollect(sourceKey, info);
+                                imported++;
+                            }
+                            if (imported > 0) {
+                                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
+                            }
+                        }
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", "{\"imported_collects\":" + imported + "}");
+                    }
                     if (fileName.equals("/upload")) {
                         String path = params.get("path");
                         String root = Environment.getExternalStorageDirectory().getAbsolutePath();

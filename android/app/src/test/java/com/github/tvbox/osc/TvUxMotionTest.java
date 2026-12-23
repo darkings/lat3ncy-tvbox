@@ -2,8 +2,14 @@ package com.github.tvbox.osc;
 
 import static org.junit.Assert.assertEquals;
 
+import com.github.tvbox.osc.bean.Movie;
+import com.github.tvbox.osc.player.LiveChannelNavigator;
 import com.github.tvbox.osc.player.controller.VodController;
 import com.github.tvbox.osc.util.MotionHelper;
+import com.github.tvbox.osc.util.SearchResultDeduper;
+
+import java.util.Arrays;
+import java.util.List;
 
 import org.junit.Test;
 
@@ -43,5 +49,30 @@ public class TvUxMotionTest {
         assertEquals("[ 720P · AV1 · 1280×720 ]", VodController.formatQualityBadge(1280, 720, "av1", 0f));
         assertEquals(true, VodController.shouldConsumeBackToCancelOutro(true));
         assertEquals(false, VodController.shouldConsumeBackToCancelOutro(false));
+    }
+
+    @Test
+    public void liveNavigatorAndSearchDeduperWorkCleanly() {
+        assertEquals("1 · CCTV-1", LiveChannelNavigator.formatNumericPreview(1, "CCTV-1"));
+        assertEquals("12", LiveChannelNavigator.formatNumericPreview(12, ""));
+
+        Movie.Video a = new Movie.Video();
+        a.sourceKey = "s1";
+        a.id = "100";
+        a.name = "庆余年";
+        Movie.Video b = new Movie.Video();
+        b.sourceKey = "s1";
+        b.id = "100";
+        b.name = "庆余年";
+        b.pic = "https://img.example.net/p.jpg";
+        b.note = "更新至10集";
+        Movie.Video c = new Movie.Video();
+        c.sourceKey = "s2";
+        c.id = "100";
+        c.name = "庆余年";
+
+        List<Movie.Video> deduped = SearchResultDeduper.dedupeVideos(Arrays.asList(a, b, c));
+        assertEquals(2, deduped.size());
+        assertEquals("https://img.example.net/p.jpg", deduped.get(0).pic);
     }
 }

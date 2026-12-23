@@ -836,8 +836,9 @@ public class HomeActivity extends BaseActivity {
         // 如果处于 VOD 删除模式，则退出该模式并刷新界面
         if (HawkConfig.hotVodDelete) {
             HawkConfig.hotVodDelete = false;
-            if (UserFragment.homeHotVodAdapter != null) {
-                UserFragment.homeHotVodAdapter.notifyDataSetChanged();
+            UserFragment uf = findUserFragment();
+            if (uf != null) {
+                uf.notifyHotVodChanged();
             }
             return;
         }
@@ -865,9 +866,9 @@ public class HomeActivity extends BaseActivity {
             } else {
                 doExit();
             }
-        } else if (baseLazyFragment instanceof UserFragment && UserFragment.tvHotList != null && UserFragment.tvHotList.canScrollVertically(-1)) {
+        } else if (baseLazyFragment instanceof UserFragment && ((UserFragment) baseLazyFragment).canScrollHotListUp()) {
             // 如果 UserFragment 列表可以向上滚动，则滚动到顶部
-            UserFragment.tvHotList.scrollToPosition(0);
+            ((UserFragment) baseLazyFragment).scrollHotListToTop();
             this.mGridView.setSelection(0);
         } else {
             doExit();
@@ -1412,12 +1413,23 @@ public class HomeActivity extends BaseActivity {
         }
     }
 
+    private UserFragment findUserFragment() {
+        if (this.fragments == null) return null;
+        for (BaseLazyFragment f : this.fragments) {
+            if (f instanceof UserFragment) {
+                return (UserFragment) f;
+            }
+        }
+        return null;
+    }
+
     private void updateHomeRec(AbsSortXml absXml) {
         if (!refreshHomeRec) return;
         refreshHomeRec = false;
         if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) != 1) return;
-        if (absXml == null || absXml.videoList == null || UserFragment.homeHotVodAdapter == null) return;
-        UserFragment.homeHotVodAdapter.setNewData(absXml.videoList);
+        UserFragment uf = findUserFragment();
+        if (absXml == null || absXml.videoList == null || uf == null) return;
+        uf.updateHotVodData(absXml.videoList);
     }
 
     private void refreshHome(final boolean restart)
