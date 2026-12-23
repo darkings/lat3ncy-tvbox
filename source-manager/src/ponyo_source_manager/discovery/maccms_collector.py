@@ -104,13 +104,18 @@ def _keyword_matches(
 
 _HD_LINE_HINTS = ("4k", "2160", "蓝光", "超清", "1080", "fhd", "m3u8", "直连")
 _LOW_LINE_HINTS = ("share", "yun", "pan", "html")
+_NON_FEATURE_EPISODE_RE = re.compile(
+    r"预告|預告|花絮|片花|先导|先導|彩蛋|宣传|宣傳|特辑|特輯|幕后|幕後|抢先|搶先|\bpv\b|\bcm\b|\bmv\b",
+    re.I,
+)
 
 
 def extract_play_urls(detail: dict[str, Any]) -> list[str]:
     raw = str(detail.get("vod_play_url", ""))
     play_from = str(detail.get("vod_play_from", ""))
     line_names = play_from.split("$$$") if play_from else []
-    ranked: list[tuple[int, int, int, str]] = []
+    feature_ranked: list[tuple[int, int, int, str]] = []
+    fallback_ranked: list[tuple[int, int, int, str]] = []
     seen: set[str] = set()
     seq = 0
     for idx, route in enumerate(raw.split("$$$")):
@@ -121,14 +126,25 @@ def extract_play_urls(detail: dict[str, Any]) -> list[str]:
         elif any(h in line_name for h in _LOW_LINE_HINTS):
             line_score = 2
         for episode in route.split("#"):
-            candidate = episode.rsplit("$", 1)[-1].strip()
+            if "$" in episode:
+                label, candidate = episode.rsplit("$", 1)
+                label = label.strip()
+                candidate = candidate.strip()
+            else:
+                label = ""
+                candidate = episode.strip()
             parts = urlsplit(candidate)
             if parts.scheme in ("http", "https") and parts.hostname and candidate not in seen:
                 seen.add(candidate)
                 path_low = parts.path.lower()
                 is_direct_media = 0 if path_low.endswith((".m3u8", ".m3u", ".mp4")) else 1
-                ranked.append((is_direct_media, line_score, seq, candidate))
+                entry = (is_direct_media, line_score, seq, candidate)
+                if label and _NON_FEATURE_EPISODE_RE.search(label):
+                    fallback_ranked.append(entry)
+                else:
+                    feature_ranked.append(entry)
                 seq += 1
+    ranked = feature_ranked if feature_ranked else fallback_ranked
     ranked.sort(key=lambda item: (item[0], item[1], item[2]))
     return [item[3] for item in ranked]
 

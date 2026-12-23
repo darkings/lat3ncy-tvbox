@@ -103,9 +103,22 @@ def probe_app_ys(
 ) -> dict[str, Any]:
     """Probe an AppYsV2 / AppYs / AppGet JSON endpoint."""
     t0 = time.monotonic()
-    base = _clean_ext_url(api_base)
+    raw = str(api_base or "").strip()
+    if raw.startswith("{"):
+        try:
+            cfg = _parse_rule_dict(raw)
+            extracted = ""
+            for key in ("site", "host", "url"):
+                val = cfg.get(key)
+                if isinstance(val, str) and val.strip():
+                    extracted = val.strip()
+                    break
+            raw = extracted
+        except Exception:
+            raw = ""
+    base = _clean_ext_url(raw)
     if not base.startswith(("http://", "https://")):
-        return {"success": 0, "stage": "invalid_ext", "error": "ext is not HTTP(S)"}
+        return {"success": 0, "stage": "encrypted_ext", "error": "encrypted or non-http ext"}
     try:
         safe_base = net.check_public_url(base, timeout=timeout)
     except Exception as exc:
@@ -196,7 +209,19 @@ def probe_xbpq(
     else:
         return {"success": 0, "stage": "invalid_ext", "error": "unsupported xbpq ext"}
 
-    home_url = str(cfg.get("主页url") or cfg.get("homeUrl") or "").strip()
+    home_url = str(
+        cfg.get("主页url")
+        or cfg.get("homeUrl")
+        or cfg.get("首页推荐链接")
+        or cfg.get("主页")
+        or ""
+    ).strip()
+    if not home_url:
+        cate_url = str(cfg.get("分类url") or cfg.get("class_url") or "").strip()
+        if cate_url.startswith(("http://", "https://")):
+            parts = urlsplit(cate_url)
+            if parts.scheme and parts.netloc:
+                home_url = f"{parts.scheme}://{parts.netloc}/"
     search_tpl = str(cfg.get("搜索url") or cfg.get("searchUrl") or "").strip()
     target_url = ""
     if search_tpl:
@@ -249,6 +274,7 @@ def load_http_spider_candidates(db_path: str | Path, limit: int = 30) -> list[di
             "AND COALESCE(ls.state, 'candidate') <> 'deny' "
             "AND COALESCE(r.ext, '') <> '' "
             "AND COALESCE(r.ext, '') NOT LIKE './%' "
+            "AND NOT (r.api = 'csp_AppGet' AND r.ext NOT LIKE 'http%' AND r.ext NOT LIKE '{%') "
             "GROUP BY n.fingerprint "
             "ORDER BY (last_at IS NOT NULL), COALESCE(last_at, ''), r.id "
             "LIMIT ?",
