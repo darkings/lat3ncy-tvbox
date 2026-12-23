@@ -18,10 +18,16 @@
 
 import asyncio
 import re
+import sqlite3
+import time
+from pathlib import Path
 from typing import Optional
 from urllib.parse import urljoin
 
 import httpx
+
+from ponyo_source_manager.core.common import DATA_DIR
+from ponyo_source_manager.core.source_filters import canonical_api_key, is_adult_source
 
 # ---------------------------------------------------------------------------
 # 上游采集源白名单
@@ -381,10 +387,83 @@ def _dub_state(ep_label, vod_name=""):
     return "unknown"
 
 
-def _collect_ranked(title, results, min_score=2.0, lang_bucket=None):
-    """Aggregate candidates across DIRECT_SOURCES sorted globally by (-score, source_idx)."""
+_DYNAMIC_CACHE: dict[str, object] = {"at": 0.0, "sources": None}
+_DYNAMIC_CACHE_TTL_S = 600.0
+
+
+def load_dynamic_direct_sources(
+    db_path: str | Path | None = None,
+    *,
+    max_extra: int = 4,
+    force_refresh: bool = False,
+) -> list[dict]:
+    """Merge top-scored FHD/UHD non-adult MacCMS endpoints from sources.db after DIRECT_SOURCES."""
+    now = time.monotonic()
+    if (
+        not force_refresh
+        and db_path is None
+        and _DYNAMIC_CACHE["sources"] is not None
+        and (now - float(_DYNAMIC_CACHE["at"])) < _DYNAMIC_CACHE_TTL_S
+    ):
+        return list(_DYNAMIC_CACHE["sources"])  # type: ignore[arg-type]
+
+    target_db = Path(db_path) if db_path else (DATA_DIR / "sources.db")
+    merged = list(DIRECT_SOURCES)
+    seen = {canonical_api_key(s["api"]) for s in merged}
+
+    if target_db.is_file() and max_extra > 0:
+        try:
+            con = sqlite3.connect(str(target_db))
+            try:
+                rows = con.execute(
+                    "SELECT r.name, r.api, COALESCE(MAX(s.total_score), 0) AS best_score "
+                    "FROM media_probe mp "
+                    "JOIN norm_source n ON n.fingerprint = mp.fingerprint "
+                    "JOIN raw_source r ON r.id = n.raw_id "
+                    "LEFT JOIN list_state ls ON ls.fingerprint = mp.fingerprint "
+                    "LEFT JOIN score_snapshot s ON s.fingerprint = mp.fingerprint "
+                    "WHERE mp.success = 1 "
+                    "AND mp.quality_tier IN ('fhd', 'uhd') "
+                    "AND COALESCE(ls.state, 'candidate') <> 'deny' "
+                    "AND (r.api LIKE '%/api.php/provide/vod%' OR r.api LIKE '%/provide/vod%') "
+                    "GROUP BY n.fingerprint "
+                    "ORDER BY (MAX(mp.quality_tier = 'uhd')) DESC, best_score DESC "
+                    "LIMIT ?",
+                    (max_extra * 6,),
+                ).fetchall()
+            finally:
+                con.close()
+
+            added = 0
+            for name, api, _score in rows:
+                api_s = str(api or "").strip()
+                name_s = str(name or "").strip()
+                if not api_s.startswith(("http://", "https://")):
+                    continue
+                if is_adult_source(name_s, api_s):
+                    continue
+                ckey = canonical_api_key(api_s)
+                if not ckey or ckey in seen:
+                    continue
+                seen.add(ckey)
+                merged.append({"name": name_s or ckey.split("/")[0], "api": api_s})
+                added += 1
+                if added >= max_extra:
+                    break
+        except sqlite3.Error:
+            pass
+
+    if db_path is None:
+        _DYNAMIC_CACHE["at"] = now
+        _DYNAMIC_CACHE["sources"] = list(merged)
+    return merged
+
+
+def _collect_ranked(title, results, min_score=2.0, lang_bucket=None, sources=None):
+    """Aggregate candidates across sources sorted globally by (-score, source_idx)."""
+    pool = sources if sources is not None else DIRECT_SOURCES
     scored = []
-    for src_idx, (src, items) in enumerate(zip(DIRECT_SOURCES, results)):
+    for src_idx, (src, items) in enumerate(zip(pool, results)):
         for vod in items or ():
             score = _candidate_score(vod, title, lang_bucket)
             if score < min_score:
@@ -459,13 +538,14 @@ async def direct_resolve(title, ep_name=None, ep_index=None, lang=None):
         ep_index = norm_ep_number(ep_name)
 
     # trust_env=False: 忽略系统代理环境变量（服务器环境 ALL_PROXY 为畸形 IPv6，会导致 httpx InvalidURL）
+    sources = load_dynamic_direct_sources()
     async with httpx.AsyncClient(follow_redirects=True, trust_env=False) as client:
         # ---------- R1：归一化 title 搜索 ----------
         results = await asyncio.gather(
-            *(search_source(client, s["api"], norm_t) for s in DIRECT_SOURCES)
+            *(search_source(client, s["api"], norm_t) for s in sources)
         )
         ranked = _collect_ranked(
-            norm_t, results, min_score=2.0, lang_bucket=lang_bucket
+            norm_t, results, min_score=2.0, lang_bucket=lang_bucket, sources=sources
         )
         hit = await _try_ranked(
             client, ranked, ep_index, lang_bucket=lang_bucket, title=norm_t
@@ -479,10 +559,10 @@ async def direct_resolve(title, ep_name=None, ep_index=None, lang=None):
             series_key = re.sub(r'第\d+[季部]', '', norm_name_for_cmp(norm_t))
             if series_key and series_key != norm_name_for_cmp(norm_t):
                 results2 = await asyncio.gather(
-                    *(search_source(client, s["api"], series_key) for s in DIRECT_SOURCES)
+                    *(search_source(client, s["api"], series_key) for s in sources)
                 )
                 ranked2 = _collect_ranked(
-                    series_key, results2, min_score=1.0, lang_bucket=lang_bucket
+                    series_key, results2, min_score=1.0, lang_bucket=lang_bucket, sources=sources
                 )
                 if ranked2:
                     # 同系列多季时取"最新季"：按候选名里的季数取最大

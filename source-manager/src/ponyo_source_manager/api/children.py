@@ -411,6 +411,26 @@ def resolve_approved_jar(
     return target if target.is_file() else None
 
 
+@app.get("/assets/jar/spider.jar")
+async def self_hosted_spider_jar():
+    """Serve the verified self-hosted spider.jar without altering SHA256 approval rules."""
+    base = APPROVED_JAR_DIR.resolve()
+    target = (base / "spider.jar").resolve()
+    if not target.is_relative_to(base) or not target.is_file():
+        raise HTTPException(status_code=404, detail="spider.jar not staged")
+    return FileResponse(
+        target,
+        media_type="application/java-archive",
+        filename="spider.jar",
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "CDN-Cache-Control": "public, max-age=3600",
+            "Cloudflare-CDN-Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @app.get("/assets/jar/{sha256}.jar")
 async def approved_jar(sha256: str):
     target = resolve_approved_jar(sha256)
