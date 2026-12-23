@@ -17,7 +17,9 @@ import com.github.tvbox.osc.event.RefreshEvent;
 import com.github.tvbox.osc.event.ServerEvent;
 import com.github.tvbox.osc.receiver.PushReceiver;
 import com.github.tvbox.osc.util.FileUtils;
+import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.LOG;
+import com.orhanobut.hawk.Hawk;
 import com.github.tvbox.osc.util.OkGoHelper;
 import com.github.tvbox.osc.util.Proxy;
 import com.google.gson.JsonArray;
@@ -40,6 +42,7 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,6 +68,7 @@ public class RemoteServer extends NanoHTTPD {
     private Context mContext;
     public static int serverPort = 9978;
     private boolean isStarted = false;
+    private final String pairingPin = generatePairingPin();
     private DataReceiver mDataReceiver;
     public static String m3u8Content;
     private ArrayList<RequestProcess> getRequestList = new ArrayList<>();
@@ -91,6 +95,37 @@ public class RemoteServer extends NanoHTTPD {
     private void addPostRequestProcess() {
         postRequestList.add(new InputRequestProcess(this));
         postRequestList.add(new CacheRequestProcess());
+    }
+
+    public String getPairingPin() {
+        return pairingPin;
+    }
+
+    private static String generatePairingPin() {
+        int code = new SecureRandom().nextInt(1_000_000);
+        return String.format("%06d", code);
+    }
+
+    public static boolean isPairingRequiredPath(String path) {
+        if (path == null) return false;
+        return "/action".equals(path)
+                || "/upload".equals(path)
+                || "/newFolder".equals(path)
+                || "/delFolder".equals(path)
+                || "/delFile".equals(path)
+                || path.startsWith("/file/")
+                || path.startsWith("/push/");
+    }
+
+    public static boolean verifyPairingToken(String expectedPin, String queryToken, String headerToken) {
+        if (expectedPin == null || expectedPin.isEmpty()) return false;
+        String supplied = (headerToken != null && !headerToken.isEmpty()) ? headerToken : queryToken;
+        if (supplied == null || supplied.length() != expectedPin.length()) return false;
+        int diff = 0;
+        for (int i = 0; i < expectedPin.length(); i++) {
+            diff |= expectedPin.charAt(i) ^ supplied.charAt(i);
+        }
+        return diff == 0;
     }
 
     @Override
@@ -156,6 +191,18 @@ public class RemoteServer extends NanoHTTPD {
             if (isLoopbackOnlyPath(fileName) && !isLoopbackAddress(remoteIp)) {
                 LOG.i("echo-remote-server-loopback-only path:" + fileName + " ip:" + remoteIp);
                 return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Loopback only");
+            }
+            // 可选局域网配对码保护（默认关闭兼容旧推送流程；开启后非回环敏感接口需携带 6 位 PIN）
+            if (!isLoopbackAddress(remoteIp)
+                    && isPairingRequiredPath(fileName)
+                    && Hawk.get(HawkConfig.REMOTE_PAIRING_ENABLED, false)) {
+                Map<String, String> parms = session.getParms();
+                Map<String, String> hdrs = session.getHeaders();
+                String queryToken = parms != null ? parms.get("token") : null;
+                String headerToken = hdrs != null ? hdrs.get("x-ponyo-token") : null;
+                if (!verifyPairingToken(pairingPin, queryToken, headerToken)) {
+                    return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.UNAUTHORIZED, NanoHTTPD.MIME_PLAINTEXT, "Pairing token required");
+                }
             }
             if (session.getMethod() == Method.GET) {
                 if (isProxyRequest(fileName, session.getParms())) {
@@ -602,7 +649,8 @@ public class RemoteServer extends NanoHTTPD {
         return written;
     }
 
-    private boolean isLoopbackOnlyPath(String path) {
+    public static boolean isLoopbackOnlyPath(String path) {
+        if (path == null) return false;
         return "/hls".equals(path)
                 || "/proxy".equals(path)
                 || "/dns-query".equals(path)
@@ -611,7 +659,7 @@ public class RemoteServer extends NanoHTTPD {
                 || path.startsWith("/dash/");
     }
 
-    private boolean isLoopbackAddress(String ip) {
+    public static boolean isLoopbackAddress(String ip) {
         if (ip == null || ip.isEmpty()) return false;
         return "127.0.0.1".equals(ip)
                 || "::1".equals(ip)
@@ -622,7 +670,7 @@ public class RemoteServer extends NanoHTTPD {
     /**
      * G09: 判断是否为回环或局域网（RFC1918）地址。
      */
-    private boolean isLocalOrLanAddress(String ip) {
+    public static boolean isLocalOrLanAddress(String ip) {
         if (ip == null || ip.isEmpty()) return false;
         if ("127.0.0.1".equals(ip) || "::1".equals(ip) || "localhost".equalsIgnoreCase(ip)) {
             return true;

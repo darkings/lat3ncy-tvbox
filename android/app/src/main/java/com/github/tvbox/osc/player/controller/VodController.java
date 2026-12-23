@@ -390,7 +390,7 @@ public class VodController extends BaseController {
             int[] mVideoSizes = mControlWrapper.getVideoSize();
             boolean hasVideoSize = mVideoSizes[0] > 0 && mVideoSizes[1] > 0;
             if (hasVideoSize) {
-                mVideoSize.setText("[ " + mVideoSizes[0] + " X " + mVideoSizes[1] + " ]");
+                mVideoSize.setText(formatQualityBadge(mVideoSizes[0], mVideoSizes[1]));
             }
             updateTechnicalInfoVisibility(speedBps, hasVideoSize);
             setBufferSpeedVisible(videoPlayState == VideoView.STATE_PREPARING || videoPlayState == VideoView.STATE_BUFFERING);
@@ -402,6 +402,21 @@ public class VodController extends BaseController {
             mHandler.postDelayed(this, 1000);
         }
     };
+
+    public static String formatQualityBadge(int width, int height) {
+        int longEdge = Math.max(width, height);
+        int shortEdge = Math.min(width, height);
+        if (longEdge >= 3840 && shortEdge >= 1600) {
+            return "[ 4K · " + width + "×" + height + " ]";
+        }
+        if (longEdge >= 1920 && shortEdge >= 720) {
+            return "[ 1080P · " + width + "×" + height + " ]";
+        }
+        if (longEdge >= 1280 && shortEdge >= 540) {
+            return "[ 720P · " + width + "×" + height + " ]";
+        }
+        return "[ " + width + "×" + height + " ]";
+    }
     
     private void updateTechnicalInfoVisibility(String speedBps, boolean hasVideoSize) {
         // 屏显仅正式播放页显示：详情页预览（previewMode）中关闭开关也一律不显示技术信息

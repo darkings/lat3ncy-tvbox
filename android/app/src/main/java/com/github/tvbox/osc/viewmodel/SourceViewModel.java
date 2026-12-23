@@ -1700,7 +1700,7 @@ public class SourceViewModel extends ViewModel {
         }
     }
 
-    private static XStream createSafeXStream(Class<?> rootType) {
+    public static XStream createSafeXStream(Class<?> rootType) {
         XStream xstream = new XStream(new DomDriver());
         xstream.addPermission(com.thoughtworks.xstream.security.NoTypePermission.NONE);
         xstream.addPermission(com.thoughtworks.xstream.security.PrimitiveTypePermission.PRIMITIVES);

@@ -47,6 +47,7 @@ public class HawkConfig {
     public static final String HOME_REC_STYLE = "home_rec_style";
     public static final String NOW_DATE = "now_date"; //当前日期
     public static final String REMOTE_TVBOX = "remote_tvbox_host";
+    public static final String REMOTE_PAIRING_ENABLED = "remote_pairing_enabled";
     public static final String IJK_CACHE_PLAY = "ijk_cache_play";
     public static final String HLS_CACHE = "hls_cache"; // 点播 HLS 缓存加速代理开关
     public static final String LIVE_HLS_PROXY = "live_hls_proxy"; // 直播HLS整片代理开关: 默认false(关闭防卡碟), 弱网大分片源可手动开

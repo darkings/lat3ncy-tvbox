@@ -42,8 +42,8 @@ public class DrpySServer extends NanoHTTPD {
         this.rulesDir = rulesDir;
     }
 
-    private boolean isSafeModuleName(String module) {
-        if (TextUtils.isEmpty(module)) return false;
+    public static boolean isSafeModuleName(String module) {
+        if (module == null || module.isEmpty()) return false;
         if (module.contains("/") || module.contains("\\") || module.contains("..")
                 || module.indexOf('\0') >= 0 || module.startsWith(".")) {
             return false;

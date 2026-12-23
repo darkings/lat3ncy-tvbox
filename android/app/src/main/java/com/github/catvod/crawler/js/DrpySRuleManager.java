@@ -126,7 +126,7 @@ public class DrpySRuleManager {
         }
     }
 
-    private static boolean isSafeName(String name) {
+    public static boolean isSafeName(String name) {
         return name != null && !name.isEmpty()
                 && !name.contains("/") && !name.contains("\\")
                 && !name.contains("..") && name.indexOf('\0') < 0
