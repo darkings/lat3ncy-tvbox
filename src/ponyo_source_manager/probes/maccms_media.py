@@ -361,8 +361,8 @@ class MacCMSMediaBridge:
         final_playback: dict[str, Any] | None = None
         final_quality: dict[str, Any] | None = None
         final_url = candidate.sample_urls[0]
-        for play_url in candidate.sample_urls:
-            final_url = play_url
+        best_rank: tuple[int, int, int] | None = None
+        for play_url in candidate.sample_urls[:3]:
             url_evidence = {
                 "play_url_sha256": hashlib.sha256(play_url.encode("utf-8")).hexdigest(),
                 "play_url_host": urlsplit(play_url).hostname,
@@ -370,30 +370,47 @@ class MacCMSMediaBridge:
             if not self.safety_check(play_url):
                 url_evidence.update({"success": False, "failure_stage": "ssrf"})
                 result["attempts"].append(url_evidence)
-                result["failure_stage"] = "ssrf"
+                if not result["success"]:
+                    result["failure_stage"] = "ssrf"
                 continue
             playback_result = self.playback_check(play_url, mode="deep", ext_str=candidate.ext)
             playback_stage = self._playback_failure_stage(play_url, playback_result)
             url_evidence["playback"] = playback_result
             if playback_stage:
-                if final_quality is None:
+                if final_quality is None and best_rank is None:
                     final_url = play_url
                     final_playback = playback_result
                 url_evidence.update({"success": False, "failure_stage": playback_stage})
                 result["attempts"].append(url_evidence)
-                result["failure_stage"] = playback_stage
+                if not result["success"]:
+                    result["failure_stage"] = playback_stage
                 continue
             quality = self._quality_result(candidate, play_url, headers)
-            final_url = play_url
-            final_playback = playback_result
-            final_quality = quality
             url_evidence["quality"] = quality
             if quality.get("success"):
+                ad_free = 1 if not playback_result.get("ad_suspected") else 0
+                tier_score = media_quality.TIER_RANK.get(
+                    str(quality.get("quality_tier") or "sd"), 0
+                )
+                latency = int(playback_result.get("first_frame_ms") or playback_result.get("latency_ms") or 0)
+                rank = (ad_free, tier_score, -latency)
                 url_evidence["success"] = True
                 result["attempts"].append(url_evidence)
+                if best_rank is None or rank > best_rank:
+                    best_rank = rank
+                    final_url = play_url
+                    final_playback = playback_result
+                    final_quality = quality
                 result["success"] = True
                 result["failure_stage"] = None
-                break
+                # 已命中无广告的 1080p/4K 流即可提前结束，否则继续尝试后续线路择优
+                if ad_free and tier_score >= media_quality.TIER_RANK["fhd"]:
+                    break
+                continue
+            if best_rank is None:
+                final_url = play_url
+                final_playback = playback_result
+                final_quality = quality
             stage = (
                 "duration_gate_failed"
                 if quality.get("ffprobe_success")
@@ -401,7 +418,8 @@ class MacCMSMediaBridge:
             )
             url_evidence.update({"success": False, "failure_stage": stage})
             result["attempts"].append(url_evidence)
-            result["failure_stage"] = stage
+            if not result["success"]:
+                result["failure_stage"] = stage
 
         if final_quality is None:
             duration = media_quality.evaluate_duration(None, candidate.content_type)

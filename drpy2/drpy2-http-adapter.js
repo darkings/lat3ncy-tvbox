@@ -3,7 +3,42 @@
 const fs = require('node:fs');
 
 const DEFAULT_TIMEOUT_MS = 20000;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const GITHUB_PROXY_HOSTS = new Set([
+  'ghproxy.net',
+  'gh-proxy.org',
+  'gh-proxy.com',
+  'ghfast.top',
+  'mirror.ghproxy.com',
+  'github.moeyy.xyz',
+  'gh.927223.xyz',
+]);
+
+function stripGithubProxy(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'raw.kkgithub.com') {
+      return `https://raw.githubusercontent.com${parsed.pathname}${parsed.search}`;
+    }
+    if (GITHUB_PROXY_HOSTS.has(host)) {
+      const inner = parsed.pathname.replace(/^\/+/u, '');
+      if (/^https?:\/\//iu.test(inner)) {
+        return stripGithubProxy(inner + parsed.search);
+      }
+      if (/^https?:\//iu.test(inner)) {
+        return stripGithubProxy(inner.replace(/^(https?:)\/+/iu, '$1//') + parsed.search);
+      }
+      if (inner.startsWith('raw.githubusercontent.com/')) {
+        return `https://${inner}${parsed.search}`;
+      }
+    }
+  } catch (_) {
+    return rawUrl;
+  }
+  return rawUrl;
+}
 
 function requiredString(value, name) {
   if (typeof value !== 'string' || !value.trim()) {
@@ -13,7 +48,7 @@ function requiredString(value, name) {
 }
 
 function normalizeRule(value) {
-  const raw = requiredString(value, 'rule');
+  const raw = stripGithubProxy(requiredString(value, 'rule'));
   const url = new URL(raw);
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new Error('drpy2 rule must use HTTP(S)');
@@ -107,7 +142,14 @@ async function requestJson(endpoint, params) {
     clearTimeout(timer);
   }
   if (!response.ok) throw new Error(`drpy2 runtime HTTP ${response.status}`);
+  const contentLength = Number.parseInt(response.headers.get('content-length') || '', 10);
+  if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+    throw new Error(`drpy2 runtime response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+  }
   const body = await response.text();
+  if (Buffer.byteLength(body, 'utf8') > MAX_RESPONSE_BYTES) {
+    throw new Error(`drpy2 runtime response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+  }
   let data;
   try {
     data = JSON.parse(body);

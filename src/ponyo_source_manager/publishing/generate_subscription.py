@@ -685,6 +685,24 @@ def _attach_approved_jar(
     return rewritten
 
 
+def _sanitize_published_site(site: dict[str, Any]) -> dict[str, Any] | None:
+    """Prevent raw loopback runtime endpoints (127.0.0.1:5757/5758) from leaking into subscriptions."""
+    api = str(site.get("api") or "").strip()
+    if "127.0.0.1:5758" in api or "localhost:5758" in api:
+        return None
+    if "127.0.0.1:5757/api/" in api or "localhost:5757/api/" in api:
+        mod_part = api.split("/api/", 1)[1].split("?", 1)[0].strip("/")
+        if not mod_part:
+            return None
+        rewritten = dict(site)
+        rewritten["api"] = f"https://api.ponyo.fun/drpys/rule/{mod_part}.js"
+        rewritten["type"] = 3
+        return rewritten
+    if "127.0.0.1:5757" in api or "localhost:5757" in api:
+        return None
+    return site
+
+
 def generate_all_subscriptions(
     db_path: str, *, output_dir: str | Path | None = None, now: str | None = None
 ) -> dict[str, Any]:
@@ -720,9 +738,11 @@ def generate_all_subscriptions(
         try:
             site_obj = json.loads(r["raw_json"])
             _inject_category_whitelist(site_obj)
-            vod_sites.append(
+            site_obj = _sanitize_published_site(
                 _attach_approved_jar(site_obj, r["fingerprint"], approved_jar_urls)
             )
+            if site_obj is not None:
+                vod_sites.append(site_obj)
         except Exception:
             pass
     # 暂不收录：央视大全（drpyS WASM 签名规则，详情/播放依赖 WebAssembly，App 端 QuickJS 不支持）
@@ -886,13 +906,15 @@ def generate_all_subscriptions(
     full_sites = []
     for r in rows_full:
         try:
-            full_sites.append(
+            site_obj = _sanitize_published_site(
                 _attach_approved_jar(
                     json.loads(r["raw_json"]),
                     r["fingerprint"],
                     approved_jar_urls,
                 )
             )
+            if site_obj is not None:
+                full_sites.append(site_obj)
         except Exception:
             pass
     full_sites, full_dropped = _filter_adult_sites(full_sites, _adult_tokens)

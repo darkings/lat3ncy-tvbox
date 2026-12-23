@@ -102,16 +102,35 @@ def _keyword_matches(
     ]
 
 
+_HD_LINE_HINTS = ("4k", "2160", "蓝光", "超清", "1080", "fhd", "m3u8", "直连")
+_LOW_LINE_HINTS = ("share", "yun", "pan", "html")
+
+
 def extract_play_urls(detail: dict[str, Any]) -> list[str]:
     raw = str(detail.get("vod_play_url", ""))
-    urls: list[str] = []
-    for route in raw.split("$$$"):
+    play_from = str(detail.get("vod_play_from", ""))
+    line_names = play_from.split("$$$") if play_from else []
+    ranked: list[tuple[int, int, int, str]] = []
+    seen: set[str] = set()
+    seq = 0
+    for idx, route in enumerate(raw.split("$$$")):
+        line_name = (line_names[idx] if idx < len(line_names) else "").lower()
+        line_score = 1
+        if any(h in line_name for h in _HD_LINE_HINTS):
+            line_score = 0
+        elif any(h in line_name for h in _LOW_LINE_HINTS):
+            line_score = 2
         for episode in route.split("#"):
             candidate = episode.rsplit("$", 1)[-1].strip()
             parts = urlsplit(candidate)
-            if parts.scheme in ("http", "https") and parts.hostname:
-                urls.append(candidate)
-    return list(dict.fromkeys(urls))
+            if parts.scheme in ("http", "https") and parts.hostname and candidate not in seen:
+                seen.add(candidate)
+                path_low = parts.path.lower()
+                is_direct_media = 0 if path_low.endswith((".m3u8", ".m3u", ".mp4")) else 1
+                ranked.append((is_direct_media, line_score, seq, candidate))
+                seq += 1
+    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in ranked]
 
 
 def load_endpoints_from_db(db_path: str | Path) -> list[str]:

@@ -20,6 +20,7 @@ from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from ponyo_source_manager.core.common import assert_no_proxy
+from ponyo_source_manager.core.source_filters import strip_github_proxy
 
 DEFAULT_MAX_BYTES = 512 * 1024
 DEFAULT_TIMEOUT = 20
@@ -176,7 +177,7 @@ def _eligible_sources(audit: dict, asset_health: dict) -> tuple[list[dict], list
             continue
         if source.get("content_role") not in {"vod", "children"}:
             continue
-        rule_url = source.get("effective_ext")
+        rule_url = strip_github_proxy(str(source.get("effective_ext") or ""))
         dependencies = source.get("resolved_dependencies") or []
         failed_dependencies = []
         for dependency in dependencies:
@@ -210,7 +211,8 @@ def build_bundle(audit_path: str, asset_health_path: str, output_dir: str, repor
     eligible, rejected = _eligible_sources(audit, asset_health)
     by_url: dict[str, list[dict]] = {}
     for source in eligible:
-        by_url.setdefault(source["effective_ext"], []).append(source)
+        canonical_url = strip_github_proxy(str(source["effective_ext"]))
+        by_url.setdefault(canonical_url, []).append(source)
 
     def download(url: str) -> dict:
         return fetcher(url, timeout=timeout, max_bytes=max_bytes)
