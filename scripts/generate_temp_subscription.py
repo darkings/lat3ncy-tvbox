@@ -15,9 +15,11 @@ import re
 import sqlite3
 import time
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 from ponyo_source_manager.publishing.category_taxonomy import (
     apply_site_category_overrides,
     ensure_official_platform_categories,
@@ -526,6 +528,136 @@ def _inject_category_whitelist(obj: dict[str, Any]) -> None:
             return
 
 
+# 已确认失效的 MacCMS 域名（飘零/速博/无忧/官采）
+DEAD_MACCMS_HOSTS = {
+    "p2100.net",
+    "subocaiji.com",
+    "suboziyuan.net",
+    "wyvod.com",
+    "cj.jusj.top",
+}
+
+# 已确认失效的解析域名
+DEAD_PARSE_HOSTS = {
+    "player.mrgaocloud.com",
+    "8090.la",
+    "mfjx.iwsyy.xyz",
+    "ylu.cc",
+    "jx.m3u8.tv",
+    "zy.qiaoji8.com",
+    "api.wpsseo.cn",
+    "api.tyun77.cn",
+}
+
+# 禁止发布到直播列表的轮播房 / 失效集合
+BLOCKED_LIVE_PATTERNS = (
+    "ottiptv.cc",
+    "虎牙一起看",
+    "斗鱼一起看",
+    "B站直播",
+    "YY轮播",
+)
+
+
+def _clean_maccms_api_url(api: str) -> str:
+    """移除 MacCMS HTTP(S) 接口 URL 中预带的多余 ac= 查询参数，避免客户端拼接出 ?ac=list&ac=detail。"""
+    raw = str(api or "").strip()
+    if not raw.startswith(("http://", "https://")):
+        return raw
+    parts = urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    if host in ("127.0.0.1", "localhost"):
+        return raw
+    if not parts.query:
+        return raw
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() != "ac"]
+    new_query = urlencode(kept, doseq=True)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, new_query, parts.fragment))
+
+
+def _is_dead_maccms_api(api: str) -> bool:
+    host = _host_of(str(api or ""))
+    if not host:
+        return False
+    low = host.lower()
+    return any(low == d or low.endswith("." + d) for d in DEAD_MACCMS_HOSTS)
+
+
+def _load_spider_jar_classes(sm_root: Path) -> set[str]:
+    """解析 approved spider.jar 内 classes.dex 的 com.github.catvod.spider.* 类名。"""
+    jar_path = sm_root / "data" / "approved-assets" / "jar" / "spider.jar"
+    if not jar_path.is_file():
+        return set()
+    try:
+        with zipfile.ZipFile(jar_path) as zf:
+            if "classes.dex" not in zf.namelist():
+                return set()
+            dex = zf.read("classes.dex")
+        matches = re.findall(rb"Lcom/github/catvod/spider/([A-Za-z0-9_]+);", dex)
+        return {m.decode("ascii", "ignore") for m in matches if m}
+    except Exception:
+        return set()
+
+
+def _filter_invalid_csp_and_drpys(
+    sites: list[dict[str, Any]],
+    spider_classes: set[str],
+    drpys_dir: Path | None,
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """过滤缺少 spider.jar 类的无自定义 jar csp_* 源，以及缺少本地 JS 文件的 127.0.0.1:5757 type=4 源。"""
+    kept: list[dict[str, Any]] = []
+    dropped_csp: list[str] = []
+    dropped_drpys: list[str] = []
+    check_drpys = bool(drpys_dir and drpys_dir.is_dir() and any(drpys_dir.glob("*.js")))
+    for s in sites:
+        api = str(s.get("api", "") or "").strip()
+        key = str(s.get("key", "") or s.get("name", ""))
+        if api.startswith("csp_") and not str(s.get("jar", "") or "").strip() and spider_classes:
+            cls_name = api[4:]
+            if cls_name not in spider_classes:
+                dropped_csp.append(f"{key}({api})")
+                continue
+        if s.get("type") == 4 and "127.0.0.1:5757/api/" in api and check_drpys:
+            path = urlsplit(api).path
+            mod = unquote(path.split("/api/", 1)[1]).strip()
+            if mod and not (drpys_dir / f"{mod}.js").is_file():
+                dropped_drpys.append(f"{key}({mod})")
+                continue
+        kept.append(s)
+    return kept, dropped_csp, dropped_drpys
+
+
+def _filter_lives(lives: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """剔除轮播房与已知失效直播订阅。"""
+    out: list[dict[str, Any]] = []
+    for entry in lives:
+        name = str(entry.get("name", "") or "")
+        url = str(entry.get("url", "") or "")
+        if any(pat in name or pat in url for pat in BLOCKED_LIVE_PATTERNS):
+            continue
+        out.append(entry)
+    return out
+
+
+def _clean_parses(parses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """剔除已知失效解析域名并按规范化 URL 去重。"""
+    seen_urls: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for p in parses:
+        url = str(p.get("url", "") or "").strip()
+        if not url:
+            continue
+        host = _host_of(url)
+        if host and any(host == d or host.endswith("." + d) for d in DEAD_PARSE_HOSTS):
+            continue
+        norm_url = url.lower().rstrip("/")
+        if norm_url in seen_urls:
+            continue
+        seen_urls.add(norm_url)
+        out.append(p)
+    return out
+
+
 def _load_sites(con, limit: int) -> list[dict[str, Any]]:
     """三状态混合按评分降序取源（指纹去重，primary_raw_id 对应 raw_json）。"""
     rows = con.execute(
@@ -558,6 +690,10 @@ def _load_sites(con, limit: int) -> list[dict[str, Any]]:
             continue
         if key in BLOCKED_KEYS:
             continue
+        raw_api = str(obj.get("api", "") or "")
+        if _is_dead_maccms_api(raw_api):
+            continue
+        obj["api"] = _clean_maccms_api_url(raw_api)
         # 该平台无可用解析器时，官源（VIP 解析源）不收录（按平台逐判，不全局一刀切）
         flag = VIP_OFFICIAL_FLAGS.get(key)
         if flag and not _platform_has_parser(flag):
@@ -637,8 +773,25 @@ def main() -> None:
     vod_sites = [s for s in _load_sites(con, args.limit * 5) if _jar_usable(s)][
         : args.limit * 2
     ]
+    # 清洗 platform_video 源的 API（剥离 ?ac=list 并跳过死站）
+    platform_sites = []
+    for _ps in _load_platform_video(con):
+        _ps_api = str(_ps.get("api", "") or "")
+        if _is_dead_maccms_api(_ps_api):
+            continue
+        _ps["api"] = _clean_maccms_api_url(_ps_api)
+        platform_sites.append(_ps)
     # 发布层规则：4 平台视频源(官源优先/采集兜底) 置顶 → 按 key 去重 → 同站点去重 → 命名规范化 → 类别配额 → 取前 limit
-    vod_sites = _load_platform_video(con) + PINNED_SITES + vod_sites
+    vod_sites = platform_sites + PINNED_SITES + vod_sites
+    sm_root = Path(os.environ.get("PONYO_ROOT", str(Path(__file__).resolve().parent.parent)))
+    spider_classes = _load_spider_jar_classes(sm_root)
+    drpys_dir = sm_root / "drpys" / "js"
+    tool_sites, _drop_tool_csp, _drop_tool_drpys = _filter_invalid_csp_and_drpys(tool_sites, spider_classes, drpys_dir)
+    vod_sites, _drop_vod_csp, _drop_vod_drpys = _filter_invalid_csp_and_drpys(vod_sites, spider_classes, drpys_dir)
+    if _drop_tool_csp or _drop_vod_csp:
+        print(f"[spider-check] 剔除 spider.jar 缺失类的 csp 源: {_drop_tool_csp + _drop_vod_csp}")
+    if _drop_tool_drpys or _drop_vod_drpys:
+        print(f"[drpys-check] 剔除 drpys/js 缺失规则的 type=4 源: {_drop_tool_drpys + _drop_vod_drpys}")
     _seen_keys: set[str] = set()
     _deduped: list[dict[str, Any]] = []
     for _s in vod_sites:
@@ -734,9 +887,17 @@ def main() -> None:
     # 3. 组装：顶层结构沿用模板（spider/lives/parses/hosts/flags/doh/rules/ads/wallpaper）
     result = dict(template)
     result["sites"] = tool_sites + vod_sites
+    result["parses"] = _clean_parses(list(template.get("parses", [])))
+    result["lives"] = _filter_lives(list(template.get("lives", [])))
 
-    # 注入直播源：聚合 M3U 优先，其次 live-report.json 的 official_url
-    agg_m3u = Path("/opt/ponyo-source-manager/src/subscription/aggregated-live.m3u")
+    # 注入直播源：聚合 M3U 优先（新目录优先，兼容旧目录），其次 live-report.json 的 official_url
+    agg_candidates = [
+        Path(args.output).parent / "aggregated-live.m3u",
+        sm_root / "subscription" / "aggregated-live.m3u",
+        Path("/opt/ponyo-source-manager/subscription/aggregated-live.m3u"),
+        Path("/opt/ponyo-source-manager/src/subscription/aggregated-live.m3u"),
+    ]
+    agg_m3u = next((c for c in agg_candidates if c.is_file() and c.stat().st_size > 100), agg_candidates[1])
     agg_cdn_url = "https://api.ponyo.fun/aggregated-live.m3u"
     live_report_path = Path(args.db).resolve().parent.parent / "reports" / "live-report.json"
     if not live_report_path.exists():
@@ -752,7 +913,7 @@ def main() -> None:
             "playerType": 1,
             "epg": "http://epg.51zmt.top:8000/api/diyp/",
         }
-        existing_lives = template.get("lives", [])
+        existing_lives = _filter_lives(list(template.get("lives", [])))
         result["lives"] = [live_entry] + [l for l in existing_lives if l.get("url") != agg_cdn_url]
         injected_live = True
         print(f"Live: injected aggregated m3u ({agg_m3u.stat().st_size}B)")
@@ -771,7 +932,7 @@ def main() -> None:
                     "playerType": 1,
                     "epg": "http://epg.51zmt.top:8000/api/diyp/",
                 }
-                existing_lives = template.get("lives", [])
+                existing_lives = _filter_lives(list(template.get("lives", [])))
                 result["lives"] = [live_entry] + [l for l in existing_lives if l.get("url") != official_url]
         except Exception as e:
             print(f"Warning: failed to inject live source: {e}")
