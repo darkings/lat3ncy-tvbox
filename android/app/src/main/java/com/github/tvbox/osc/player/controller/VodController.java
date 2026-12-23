@@ -642,10 +642,39 @@ public class VodController extends BaseController {
         return null;
     }
 
+    private View findFirstVisibleFocusable(View root) {
+        if (root == null || root.getVisibility() != VISIBLE) return null;
+        if (root.isFocusable() && root.isEnabled() && root.getId() != View.NO_ID) {
+            return root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View found = findFirstVisibleFocusable(vg.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private View firstSecondaryMenuFocus() {
+        if (mSecondaryMenu == null || mSecondaryMenu.getVisibility() != VISIBLE) return null;
+        return findFirstVisibleFocusable(mSecondaryMenu);
+    }
+
+    private boolean hasVisibleParseRow() {
+        return mParseRoot != null && mParseRoot.getVisibility() == VISIBLE
+                && mGridParseView != null && mGridParseView.getAdapter() != null
+                && mGridParseView.getAdapter().getItemCount() > 0;
+    }
+
     /** 按当前可见按钮重建左右焦点链，避免方向键落到 GONE/INVISIBLE 控件上。 */
     private void rebuildPrimaryRowFocusChain() {
         View prev = null;
         View first = null;
+        View secondaryFirst = firstSecondaryMenuFocus();
+        int primaryDownId = secondaryFirst != null ? secondaryFirst.getId()
+                : (hasVisibleParseRow() ? R.id.mGridParseView : R.id.seekBar);
         for (View v : primaryRowViews()) {
             if (!isRowFocusable(v)) continue;
             if (first == null) first = v;
@@ -653,13 +682,15 @@ public class VodController extends BaseController {
                 prev.setNextFocusRightId(v.getId());
                 v.setNextFocusLeftId(prev.getId());
             }
-            v.setNextFocusDownId(R.id.seekBar);
+            v.setNextFocusDownId(primaryDownId);
             prev = v;
         }
         if (first != null) first.setNextFocusLeftId(first.getId());
         if (prev != null) prev.setNextFocusRightId(prev.getId());
         if (mSeekBar != null && first != null) {
-            mSeekBar.setNextFocusUpId(first.getId());
+            int seekUpId = hasVisibleParseRow() ? R.id.mGridParseView
+                    : (secondaryFirst != null ? secondaryFirst.getId() : first.getId());
+            mSeekBar.setNextFocusUpId(seekUpId);
         }
     }
 
@@ -914,9 +945,11 @@ public class VodController extends BaseController {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 if (hasFocus) {
-                    boolean hasParse = mParseRoot.getVisibility() == VISIBLE && mGridParseView.getAdapter() != null && mGridParseView.getAdapter().getItemCount() > 0;
+                    View secondaryFirst = firstSecondaryMenuFocus();
                     View up = firstPrimaryRowFocus();
-                    mSeekBar.setNextFocusUpId(hasParse ? R.id.mGridParseView : (up != null ? up.getId() : R.id.play_more));
+                    int upId = hasVisibleParseRow() ? R.id.mGridParseView
+                            : (secondaryFirst != null ? secondaryFirst.getId() : (up != null ? up.getId() : R.id.play_more));
+                    mSeekBar.setNextFocusUpId(upId);
                     keepSeekBarActive();
                     v.setSelected(true);
                     v.refreshDrawableState();
@@ -1998,6 +2031,10 @@ public class VodController extends BaseController {
         }
         boolean isInPlayback = isInPlaybackState();
         if (action == KeyEvent.ACTION_DOWN) {
+            if ((keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+                    && mErrorPanel != null && mErrorPanel.getVisibility() == VISIBLE) {
+                return super.dispatchKeyEvent(event);
+            }
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                 if (isInPlayback) {
                     // 提示显示期间：长按左键回到片头，短按正常快退避免误丢观看进度
@@ -2061,7 +2098,11 @@ public class VodController extends BaseController {
                     return true;
                 }
                 if (isInPlayback) {
-                    // 提示显示期间按下已被拦截为"回片头"且未启动快退，抬起无需 stop
+                    // 短按已启动快退(simSlideStart==true)时必须执行 tvSlideStop()，不能被提示分支吞掉
+                    if (simSlideStart) {
+                        tvSlideStop();
+                        return true;
+                    }
                     if (isSeekStartTipShowing()) return true;
                     tvSlideStop();
                     return true;
@@ -2086,7 +2127,14 @@ public class VodController extends BaseController {
         if (focused == null) return false;
         View next;
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-            next = mSeekBar;
+            View secondaryFirst = firstSecondaryMenuFocus();
+            if (secondaryFirst != null) {
+                next = secondaryFirst;
+            } else if (hasVisibleParseRow()) {
+                next = mGridParseView;
+            } else {
+                next = mSeekBar;
+            }
         } else {
             next = nextPrimaryRowFocus(focused, keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
         }

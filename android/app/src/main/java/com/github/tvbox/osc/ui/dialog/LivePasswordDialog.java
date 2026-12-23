@@ -30,13 +30,41 @@ public class LivePasswordDialog extends BaseDialog {
         setOwnerActivity((Activity) context);
         setContentView(R.layout.dialog_live_password);
         inputPassword = findViewById(R.id.input);
+        Runnable submitAction = new Runnable() {
+            @Override
+            public void run() {
+                String password = inputPassword.getText().toString().trim();
+                if (password.isEmpty()) {
+                    com.github.tvbox.osc.util.ToastUtil.info(getContext(), "请输入密码");
+                    return;
+                }
+                if (listener != null) {
+                    listener.onChange(password);
+                }
+                dismiss();
+            }
+        };
+        inputPassword.setOnEditorActionListener(new android.widget.TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(android.widget.TextView v, int actionId, android.view.KeyEvent event) {
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                    submitAction.run();
+                    return true;
+                }
+                return false;
+            }
+        });
         findViewById(R.id.inputSubmit).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String password = inputPassword.getText().toString().trim();
-                if (!password.isEmpty()) {
-                    listener.onChange(password);
-                    dismiss();
+                submitAction.run();
+            }
+        });
+        setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {
+            @Override
+            public void onCancel(android.content.DialogInterface dialog) {
+                if (listener != null) {
+                    listener.onCancel();
                 }
             }
         });
@@ -44,9 +72,7 @@ public class LivePasswordDialog extends BaseDialog {
 
     @Override
     public void onBackPressed() {
-        super.onBackPressed();
-        listener.onCancel();
-        dismiss();
+        cancel();
     }
 
     public void setOnListener(OnListener listener) {

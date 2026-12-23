@@ -18,8 +18,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:lineSpacingExtra="@dimen/ts_50"
-            android:lineSpacingMultiplier="0"
+            android:lineSpacingExtra="0dp"
+            android:lineSpacingMultiplier="1.2"
             android:textAlignment="gravity"
             android:textColor="@color/dialog_text_primary"
             android:textSize="@dimen/ts_24"
@@ -43,7 +43,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:padding="@dimen/vs_10"
-                android:text="纭畾"
+                android:text="确定"
                 android:textColor="@color/g6_dialog_primary_text"
                 android:textSize="@dimen/ts_22" />
 
@@ -57,7 +57,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:padding="@dimen/vs_10"
-                android:text="鍙栨秷"
+                android:text="取消"
                 android:textColor="@color/dialog_text_primary"
                 android:textSize="@dimen/ts_22" />
         </LinearLayout>

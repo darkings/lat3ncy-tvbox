@@ -94,6 +94,10 @@ public class LocalFileActivity extends BaseActivity {
             }
         });
         adapter.setNewData(files);
+        if (!files.isEmpty()) {
+            fileList.scrollToPosition(0);
+            fileList.setSelection(0);
+        }
         tvEmpty.setVisibility(files.isEmpty() ? View.VISIBLE : View.GONE);
         fileList.postDelayed(new Runnable() {
             @Override
@@ -116,9 +120,11 @@ public class LocalFileActivity extends BaseActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_UP && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (currentDir != null && !isStorageRoot(currentDir) && currentDir.getParentFile() != null) {
-                loadDir(currentDir.getParentFile());
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    loadDir(currentDir.getParentFile());
+                }
                 return true;
             }
         }

@@ -650,7 +650,8 @@ public class DetailActivity extends BaseActivity {
                 FastClickCheckUtil.check(view);
                 selectSeriesGroup(view, position);
                 if (vodInfo != null && !getCurrentSeriesList().isEmpty()) {
-                    int targetPos =  position * GroupCount+1;
+                    int maxPos = getCurrentSeriesList().size() - 1;
+                    int targetPos = Math.max(0, Math.min(position * GroupCount, maxPos));
 
                     customSeriesScrollPos(targetPos);
                 }
@@ -1748,7 +1749,6 @@ public class DetailActivity extends BaseActivity {
         }
         View focused = getCurrentFocus();
         if (focused == null) return false;
-        if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
 
         View next = null;
         switch (focused.getId()) {
@@ -1764,18 +1764,15 @@ public class DetailActivity extends BaseActivity {
             case R.id.tvQuickSearch:
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvPlay;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) next = tvDesc;
-                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = tvPlay;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
             case R.id.tvDesc:
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvQuickSearch;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) next = tvCollect;
-                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = tvPlay;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
             case R.id.tvCollect:
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvDesc;
-                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = tvPlay;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
             case R.id.mEmptyQuickSearch:
@@ -1787,11 +1784,13 @@ public class DetailActivity extends BaseActivity {
             default:
                 return false;
         }
-        if (next != null && next.getVisibility() == View.VISIBLE && next.isFocusable()) {
+        if (next == null) return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
+        if (next.getVisibility() == View.VISIBLE && next.isFocusable()) {
             next.setFocusableInTouchMode(true);
             next.requestFocus();
         }
-        return next != null;
+        return true;
     }
 
     /**
@@ -1815,6 +1814,12 @@ public class DetailActivity extends BaseActivity {
         int position = mGridView.getSelectedPosition();
         if (position < 0 || position >= mGridViewLayoutMgr.getSpanCount()) {
             return false;
+        }
+        if (tvSeriesSort != null && tvSeriesSort.getVisibility() == View.VISIBLE && tvSeriesSort.isFocusable()) {
+            return tvSeriesSort.requestFocus();
+        }
+        if (mSeriesGroupView != null && mSeriesGroupView.getVisibility() == View.VISIBLE) {
+            return mSeriesGroupView.requestFocus();
         }
         TvRecyclerView target = mGridViewQuality != null
                 && mGridViewQuality.getVisibility() == View.VISIBLE

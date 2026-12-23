@@ -201,6 +201,16 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
                 public void onReload(View v) {
                 }
             });
+            android.view.ViewGroup loadLayout = mLoadService.getLoadLayout();
+            if (loadLayout != null) {
+                loadLayout.setClipChildren(false);
+                loadLayout.setClipToPadding(false);
+                if (loadLayout.getParent() instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup parent = (android.view.ViewGroup) loadLayout.getParent();
+                    parent.setClipChildren(false);
+                    parent.setClipToPadding(false);
+                }
+            }
         }
     }
 

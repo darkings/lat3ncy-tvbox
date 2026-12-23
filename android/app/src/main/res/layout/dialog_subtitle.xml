@@ -204,8 +204,10 @@
 
                 <TextView
                     android:id="@+id/subtitleTimeText"
-                    android:layout_width="@dimen/vs_120"
+                    android:layout_width="@dimen/vs_150"
                     android:layout_height="@dimen/vs_60"
+                    android:singleLine="true"
+                    android:maxLines="1"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginLeft="@dimen/vs_40"

@@ -89,6 +89,7 @@ public class CastDeviceDialog extends BaseDialog {
 
     @Override
     public void dismiss() {
+        handler.removeCallbacksAndMessages(null);
         DLNACastManager.get().setDeviceListener(null);
         DLNACastManager.get().release(getContext());
         super.dismiss();

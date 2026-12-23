@@ -85,10 +85,7 @@ public class SettingActivity extends BaseActivity {
         mGridView.setOnItemListener(new TvRecyclerView.OnItemListener() {
             @Override
             public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
-                if (itemView != null) {
-                    TextView tvName = itemView.findViewById(R.id.tvName);
-                    tvName.setTextColor(getResources().getColor(R.color.md3_on_surface_variant));
-                }
+                // Keep @color/setting_menu_text ColorStateList intact so selected/focused states transition properly
             }
 
             @Override
@@ -97,8 +94,6 @@ public class SettingActivity extends BaseActivity {
                     sortChange = true;
                     sortFocused = position;
                     Hawk.put("setting_last_group", position);
-                    TextView tvName = itemView.findViewById(R.id.tvName);
-                    tvName.setTextColor(getResources().getColor(R.color.md3_focus_text));
                 }
             }
 

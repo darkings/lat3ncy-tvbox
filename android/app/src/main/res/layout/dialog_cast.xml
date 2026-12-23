@@ -50,20 +50,24 @@
             app:tv_selectedItemIsCentered="true"
             app:tv_verticalSpacingWithMargins="@dimen/vs_10" />
 
-        <ProgressBar
-            android:id="@+id/progressBar"
-            style="@style/PonyoLoading.Cast"
-            android:layout_gravity="center" />
-
-        <TextView
-            android:id="@+id/tvScanning"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginTop="@dimen/vs_60"
-            android:text="正在搜索设备..."
-            android:textColor="@color/dialog_text_hint"
-            android:textSize="@dimen/ts_20" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+            <ProgressBar
+                android:id="@+id/progressBar"
+                style="@style/PonyoLoading.Cast" />
+            <TextView
+                android:id="@+id/tvScanning"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/md3_space_3"
+                android:text="正在搜索设备..."
+                android:textColor="@color/dialog_text_hint"
+                android:textSize="@dimen/ts_20" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvEmpty"

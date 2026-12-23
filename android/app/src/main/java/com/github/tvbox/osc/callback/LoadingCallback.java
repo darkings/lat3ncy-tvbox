@@ -149,6 +149,18 @@ public class LoadingCallback extends Callback {
             return null;
         }
         Context owner = unwrapOwner(context);
+        // 优先匹配当前可见/Resumed 的 Fragment，避免分类页重试误刷整个 HomeActivity
+        for (Map.Entry<Object, Runnable> entry : RETRY_LISTENERS.entrySet()) {
+            Object key = entry.getKey();
+            if (key instanceof Fragment) {
+                Fragment fragment = (Fragment) key;
+                boolean sameHost = fragment.getContext() == context || fragment.getContext() == owner
+                        || fragment.getActivity() == owner || fragment.getActivity() == context;
+                if (sameHost && fragment.isResumed() && fragment.isVisible()) {
+                    return entry.getValue();
+                }
+            }
+        }
         Runnable exact = RETRY_LISTENERS.get(owner);
         if (exact != null) {
             return exact;

@@ -4,6 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/md3_surface"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical">
 
     <LinearLayout
@@ -116,9 +118,9 @@
             android:clipChildren="false"
             android:clipToPadding="false"
             android:paddingLeft="@dimen/md3_space_8"
-            android:paddingTop="@dimen/md3_space_2"
+            android:paddingTop="@dimen/vs_16"
             android:paddingRight="@dimen/md3_space_8"
-            android:paddingBottom="@dimen/md3_space_2"
+            android:paddingBottom="@dimen/vs_16"
             android:descendantFocusability="afterDescendants"
             app:tv_horizontalSpacingWithMargins="@dimen/md3_space_4"
             app:tv_selectedItemIsCentered="true"

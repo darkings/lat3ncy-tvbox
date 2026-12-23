@@ -578,12 +578,13 @@
             android:gravity="center_vertical">
             <TextView
                 android:id="@+id/curr_time"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="48dp"
+                android:minWidth="@dimen/vs_80"
+                android:singleLine="true"
+                android:maxLines="1"
                 android:paddingStart="@dimen/vs_0"
-                android:paddingEnd="@dimen/vs_0"
+                android:paddingEnd="@dimen/vs_8"
                 android:text="@string/_00_00"
                 android:textColor="@color/md3_video_control_text"
                 android:textSize="@dimen/ts_20"
@@ -596,7 +597,7 @@
                 android:id="@+id/seekBar"
                 android:layout_width="0dp"
                 android:layout_height="@dimen/vs_30"
-                android:layout_weight="16"
+                android:layout_weight="1"
                 android:layout_gravity="center_vertical"
                 android:max="1000"
                 android:progressDrawable="@drawable/shape_player_control_vod_seek"
@@ -613,11 +614,12 @@
 
             <TextView
                 android:id="@+id/total_time"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="48dp"
-                android:paddingStart="@dimen/vs_0"
+                android:minWidth="@dimen/vs_80"
+                android:singleLine="true"
+                android:maxLines="1"
+                android:paddingStart="@dimen/vs_8"
                 android:paddingEnd="@dimen/vs_0"
                 android:text="@string/_00_00"
                 android:textColor="@color/md3_video_control_text"
@@ -774,6 +776,19 @@
             android:textSize="@dimen/ts_18"
             android:visibility="gone"
             tools:visibility="visible" />
+
+        <TextView
+            android:id="@+id/tv_play_load_net_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/md3_space_2"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:tag="play_load_net_speed"
+            android:text=""
+            android:textColor="@color/md3_video_control_text"
+            android:textSize="@dimen/ts_20"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView
@@ -786,20 +801,6 @@
         android:focusableInTouchMode="false"
         android:text=""
         android:textColor="@color/md3_video_control_secondary"
-        android:textSize="@dimen/ts_20"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/tv_play_load_net_speed"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:layout_marginTop="@dimen/vs_40"
-        android:focusable="false"
-        android:focusableInTouchMode="false"
-        android:tag="play_load_net_speed"
-        android:text=""
-        android:textColor="@color/md3_video_control_text"
         android:textSize="@dimen/ts_20"
         android:visibility="gone" />
 

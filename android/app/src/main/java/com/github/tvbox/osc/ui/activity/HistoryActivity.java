@@ -296,7 +296,10 @@ public class HistoryActivity extends BaseActivity {
     }
 
     private void confirmDeleteSelected() {
-        if (historyAdapter.getSelectedCount() == 0) return;
+        if (historyAdapter.getSelectedCount() == 0) {
+            com.github.tvbox.osc.util.ToastUtil.info(mContext, "请先选择要删除的条目");
+            return;
+        }
         rememberFocusedCard();
         final String restoreKey = lastFocusedKey;
         final int restorePosition = lastFocusedPosition;

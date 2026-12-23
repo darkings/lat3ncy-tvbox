@@ -246,6 +246,20 @@ public abstract class BaseLazyFragment extends Fragment implements CustomAdapt {
      */
     protected abstract void init();
 
+    private void disableLoadLayoutClipping() {
+        if (mLoadService == null) return;
+        android.view.ViewGroup loadLayout = mLoadService.getLoadLayout();
+        if (loadLayout != null) {
+            loadLayout.setClipChildren(false);
+            loadLayout.setClipToPadding(false);
+            if (loadLayout.getParent() instanceof android.view.ViewGroup) {
+                android.view.ViewGroup parent = (android.view.ViewGroup) loadLayout.getParent();
+                parent.setClipChildren(false);
+                parent.setClipToPadding(false);
+            }
+        }
+    }
+
     protected void setLoadSir(View view) {
         if (mLoadService == null) {
             mLoadService = LoadSir.getDefault().register(view, new Callback.OnReloadListener() {
@@ -253,6 +267,7 @@ public abstract class BaseLazyFragment extends Fragment implements CustomAdapt {
                 public void onReload(View v) {
                 }
             });
+            disableLoadLayoutClipping();
         }
     }
 
@@ -262,6 +277,7 @@ public abstract class BaseLazyFragment extends Fragment implements CustomAdapt {
             public void onReload(View v) {
             }
         });
+        disableLoadLayoutClipping();
     }
 
     protected void showLoading() {

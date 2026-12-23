@@ -245,7 +245,6 @@
                         android:focusable="true"
                         android:focusableInTouchMode="true"
                         android:gravity="center"
-                        android:nextFocusUp="@id/tvPlay"
                         android:text="快速搜索"
                         android:textColor="@color/md3_on_secondary_container"
                         android:textSize="@dimen/ts_18" />
@@ -259,7 +258,6 @@
                         android:focusable="true"
                         android:focusableInTouchMode="true"
                         android:gravity="center"
-                        android:nextFocusUp="@id/tvPlay"
                         android:text="简介"
                         android:textColor="@color/md3_on_secondary_container"
                         android:textSize="@dimen/ts_18" />
@@ -272,7 +270,6 @@
                         android:focusable="true"
                         android:focusableInTouchMode="true"
                         android:gravity="center"
-                        android:nextFocusUp="@id/tvPlay"
                         android:text="收藏"
                         android:textColor="@color/md3_on_secondary_container"
                         android:textSize="@dimen/ts_18" />

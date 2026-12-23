@@ -186,10 +186,12 @@ public class GridFragment extends BaseLazyFragment {
             mGridView = findViewById(R.id.mGridView);
         }else{ // 复制当前view
             TvRecyclerView v3 = new TvRecyclerView(this.mContext);
-            v3.setSpacingWithMargins(10,10);
+            int spacing = me.jessyan.autosize.utils.AutoSizeUtils.mm2px(mContext, 16);
+            v3.setSpacingWithMargins(spacing, spacing);
             v3.setLayoutParams(mGridView.getLayoutParams());
             v3.setPadding(mGridView.getPaddingLeft(), mGridView.getPaddingTop(), mGridView.getPaddingRight(), mGridView.getPaddingBottom());
             v3.setClipToPadding(mGridView.getClipToPadding());
+            v3.setClipChildren(false);
             ((ViewGroup) mGridView.getParent()).addView(v3);
             mGridView.setVisibility(View.GONE);
             mGridView = v3;

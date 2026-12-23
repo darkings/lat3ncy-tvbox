@@ -6,8 +6,7 @@
     android:foreground="@drawable/md3_poster_card_state"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:focusable="true"
-    android:stateListAnimator="@animator/poster_focus_scale">
+    android:focusable="true">
 
     <FrameLayout
         android:id="@+id/mItemFrame"

@@ -7,8 +7,7 @@
     android:foreground="@drawable/md3_poster_card_state"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:focusable="true"
-    android:stateListAnimator="@animator/poster_focus_scale">
+    android:focusable="true">
     <ImageView
         android:id="@+id/ivThumb"
         android:layout_width="match_parent"

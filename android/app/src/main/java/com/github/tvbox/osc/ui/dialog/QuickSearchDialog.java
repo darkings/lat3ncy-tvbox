@@ -57,12 +57,6 @@ public class QuickSearchDialog extends BaseDialog {
 
     private void init(Context context) {
         EventBus.getDefault().register(this);
-        setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(DialogInterface dialog) {
-                EventBus.getDefault().unregister(this);
-            }
-        });
         mGridView = findViewById(R.id.mGridView);
         searchAdapter = new QuickSearchAdapter();
         mGridView.setHasFixedSize(true);
@@ -87,6 +81,16 @@ public class QuickSearchDialog extends BaseDialog {
             }
         });
         searchAdapter.setNewData(new ArrayList<>());
+        mGridView.post(new Runnable() {
+            @Override
+            public void run() {
+                if (mGridView != null && searchAdapter != null && !searchAdapter.getData().isEmpty()) {
+                    mGridView.requestFocus();
+                } else if (mGridViewWord != null) {
+                    mGridViewWord.requestFocus();
+                }
+            }
+        });
         searchWordAdapter = new SearchWordAdapter();
         mGridViewWord = findViewById(R.id.mGridViewWord);
         mGridViewWord.setAdapter(searchWordAdapter);
@@ -100,5 +104,16 @@ public class QuickSearchDialog extends BaseDialog {
             }
         });
         searchWordAdapter.setNewData(new ArrayList<>());
+    }
+
+    @Override
+    public void dismiss() {
+        try {
+            if (EventBus.getDefault().isRegistered(this)) {
+                EventBus.getDefault().unregister(this);
+            }
+        } catch (Throwable ignored) {
+        }
+        super.dismiss();
     }
 }

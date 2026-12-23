@@ -303,7 +303,10 @@ public class CollectActivity extends BaseActivity {
     }
 
     private void confirmDeleteSelected() {
-        if (collectAdapter.getSelectedCount() == 0) return;
+        if (collectAdapter.getSelectedCount() == 0) {
+            com.github.tvbox.osc.util.ToastUtil.info(mContext, "请先选择要删除的条目");
+            return;
+        }
         rememberFocusedCard();
         final String restoreKey = lastFocusedKey;
         final int restorePosition = lastFocusedPosition;

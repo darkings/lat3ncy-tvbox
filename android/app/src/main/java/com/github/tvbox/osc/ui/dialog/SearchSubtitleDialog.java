@@ -93,7 +93,7 @@ public class SearchSubtitleDialog extends BaseDialog {
         searchAdapter.setOnLoadMoreListener(new BaseQuickAdapter.RequestLoadMoreListener() {
             @Override
             public void onLoadMoreRequested() {
-                if (searchAdapter.getData().get(0).getIsZip()) {
+                if (!searchAdapter.getData().isEmpty() && searchAdapter.getData().get(0).getIsZip()) {
                     subtitleViewModel.searchResult(searchWord, page);
                 }
             }
@@ -134,9 +134,14 @@ public class SearchSubtitleDialog extends BaseDialog {
         }
     }
 
+    private Observer<SubtitleData> mSearchObserver;
+
     private void initViewModel() {
         subtitleViewModel = new ViewModelProvider((ViewModelStoreOwner) mContext).get(SubtitleViewModel.class);
-        subtitleViewModel.searchResult.observe((LifecycleOwner) mContext, new Observer<SubtitleData>() {
+        if (mSearchObserver != null) {
+            subtitleViewModel.searchResult.removeObserver(mSearchObserver);
+        }
+        mSearchObserver = new Observer<SubtitleData>() {
             @Override
             public void onChanged(SubtitleData subtitleData) {
                 List<Subtitle> data = subtitleData.getSubtitleList();
@@ -183,9 +188,18 @@ public class SearchSubtitleDialog extends BaseDialog {
                     }
                     searchAdapter.setEnableLoadMore(false);
                 }
-
             }
-        });
+        };
+        subtitleViewModel.searchResult.observe((LifecycleOwner) mContext, mSearchObserver);
+    }
+
+    @Override
+    public void dismiss() {
+        if (subtitleViewModel != null && mSearchObserver != null) {
+            subtitleViewModel.searchResult.removeObserver(mSearchObserver);
+            mSearchObserver = null;
+        }
+        super.dismiss();
     }
 
     private void loadSubtitle(Subtitle subtitle) {
@@ -208,6 +222,12 @@ public class SearchSubtitleDialog extends BaseDialog {
             mGridView.setVisibility(View.VISIBLE);
             searchAdapter.setNewData(zipSubtitles);
             searchAdapter.setEnableLoadMore(page < maxPage);
+            mGridView.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (mGridView != null) mGridView.requestFocus();
+                }
+            });
             return;
         }
         dismiss();

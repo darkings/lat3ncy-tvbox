@@ -813,12 +813,14 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 dialog.show();
             }
         });
-        SettingActivity.callback = new SettingActivity.DevModeCallback() {
+        mDevModeCallback = new SettingActivity.DevModeCallback() {
             @Override
             public void onChange() {
-                findViewById(R.id.llDebug).setVisibility(View.VISIBLE);
+                View llDebug = findViewById(R.id.llDebug);
+                if (llDebug != null) llDebug.setVisibility(View.VISIBLE);
             }
         };
+        SettingActivity.callback = mDevModeCallback;
 
         findViewById(R.id.showPreview).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1385,6 +1387,8 @@ public class ModelSettingFragment extends BaseLazyFragment {
     public static List<String> remoteTvHostList;
     public static boolean foundRemoteTv;
 
+    private SettingActivity.DevModeCallback mDevModeCallback;
+
     @Override
     public void onDestroyView() {
         uiHandler.removeCallbacksAndMessages(null);
@@ -1395,7 +1399,10 @@ public class ModelSettingFragment extends BaseLazyFragment {
         focusMemoryListener = null;
         settingScrollView = null;
         super.onDestroyView();
-        SettingActivity.callback = null;
+        if (SettingActivity.callback == mDevModeCallback) {
+            SettingActivity.callback = null;
+        }
+        mDevModeCallback = null;
     }
 
     @Override
