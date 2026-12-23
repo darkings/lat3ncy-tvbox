@@ -183,6 +183,15 @@
 #dkplayer
 -keep class com.dueeeke.videoplayer.** { *; }
 -dontwarn com.dueeeke.videoplayer.**
+-keep class xyz.doikki.videoplayer.** { *; }
+-dontwarn xyz.doikki.videoplayer.**
+
+# Ponyo runtime / reflection / local server / security helpers
+-keep class com.github.tvbox.osc.util.MotionHelper { *; }
+-keep class com.github.tvbox.osc.player.ExoPlayer** { *; }
+-keep class com.github.tvbox.osc.server.** { *; }
+-keep class com.github.tvbox.osc.util.DrpySServer { *; }
+-keep class com.github.tvbox.osc.util.DrpySRuleManager { *; }
 
 # IjkPlayer
 -keep class tv.danmaku.ijk.** { *; }

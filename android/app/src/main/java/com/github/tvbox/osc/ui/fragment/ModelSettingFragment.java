@@ -112,6 +112,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
     private boolean selectLocalLive;
     private SwitchCompat tvDanmuOpenText;
     private TextView tvDanmuApiText;
+    private TextView tvClearCacheSize;
     private ScrollView settingScrollView;
     private int lastFocusedViewId = View.NO_ID;
     private int lastScrollY;
@@ -982,6 +983,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
 
         findViewById(R.id.llIjkCachePlay).setOnClickListener((view -> onClickIjkCachePlay(view)));
         findViewById(R.id.llLiveHlsProxy).setOnClickListener((view -> onClickLiveHlsProxy(view))); // 直播HLS代理开关点击
+        tvClearCacheSize = findViewById(R.id.tvClearCacheSize);
         findViewById(R.id.llClearCache).setOnClickListener((view -> onClickClearCache(view)));
     }
 
@@ -1354,6 +1356,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 ApiConfig.get().clearSpiderCache();
                 if(cacheDir.exists())FileUtils.cleanDirectory(cacheDir);
                 FileUtils.clearSpiderCacheFiles();
+                com.bumptech.glide.Glide.get(com.github.tvbox.osc.base.App.getInstance()).clearDiskCache();
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
@@ -1391,6 +1394,50 @@ public class ModelSettingFragment extends BaseLazyFragment {
         super.onResume();
         refreshParseSettingVisibility();
         refreshParseSettingSummary();
+        refreshCacheSizeSummary();
+    }
+
+    private void refreshCacheSizeSummary() {
+        if (tvClearCacheSize == null || getContext() == null) return;
+        final android.content.Context ctx = getContext().getApplicationContext();
+        final String cachePath = FileUtils.getCachePath();
+        new Thread(() -> {
+            long bytes = 0L;
+            try {
+                bytes += dirSizeBytes(new File(cachePath));
+                File glideDir = com.bumptech.glide.Glide.getPhotoCacheDir(ctx);
+                if (glideDir != null) {
+                    bytes += dirSizeBytes(glideDir);
+                }
+            } catch (Throwable ignored) {
+            }
+            final String label = "清空 (" + formatBytes(bytes) + ")";
+            if (mActivity != null) {
+                mActivity.runOnUiThread(() -> {
+                    if (isAdded() && tvClearCacheSize != null) {
+                        tvClearCacheSize.setText(label);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static long dirSizeBytes(File dir) {
+        if (dir == null || !dir.exists()) return 0L;
+        if (dir.isFile()) return dir.length();
+        File[] children = dir.listFiles();
+        if (children == null) return 0L;
+        long total = 0L;
+        for (File child : children) {
+            total += dirSizeBytes(child);
+        }
+        return total;
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 1024L) return bytes + " B";
+        if (bytes < 1024L * 1024L) return String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0);
+        return String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
     /** 解析器行：仅当前为"播放"组（group=2）且订阅含官方源（vipParseFlags 非空、存在解析器）时显示。

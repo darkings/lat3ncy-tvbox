@@ -85,6 +85,17 @@
             </LinearLayout>
         </FrameLayout>
 
+        <ProgressBar
+            android:id="@+id/pbWatchProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="@color/md3_primary"
+            android:visibility="gone" />
+
         <FrameLayout
             android:id="@+id/delFrameLayout"
             android:layout_width="match_parent"

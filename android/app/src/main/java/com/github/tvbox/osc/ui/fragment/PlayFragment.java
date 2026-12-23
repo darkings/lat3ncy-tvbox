@@ -151,6 +151,8 @@ public class PlayFragment extends BaseLazyFragment {
     private boolean previewMode = false;
     private DanmakuView mDanmuView;
     private DanmuLoadController danmuLoadController;
+    private final java.util.concurrent.ExecutorService preloadExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile String preloadedUrlHint = "";
 
     private final long videoDuration = -1;
 
@@ -317,6 +319,32 @@ public class PlayFragment extends BaseLazyFragment {
             @Override
             public void playPre() {
                 PlayFragment.this.playPrevious();
+            }
+
+            @Override
+            public void preloadNext() {
+                if (previewMode || mVodInfo == null || mVodInfo.seriesMap == null) return;
+                List<VodInfo.VodSeries> list = VodPlayData.getSeriesList(mVodInfo, mVodInfo.playFlag);
+                int nextIdx = mVodInfo.playIndex + 1;
+                if (list == null || nextIdx < 0 || nextIdx >= list.size()) return;
+                VodInfo.VodSeries next = list.get(nextIdx);
+                if (next == null || TextUtils.isEmpty(next.url)) return;
+                final String targetUrl = next.url.trim();
+                if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) return;
+                if (TextUtils.equals(targetUrl, preloadedUrlHint)) return;
+                preloadedUrlHint = targetUrl;
+                preloadExecutor.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            String host = new java.net.URL(targetUrl).getHost();
+                            if (!TextUtils.isEmpty(host)) {
+                                java.net.InetAddress.getByName(host);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
             }
 
             @Override
@@ -1283,6 +1311,7 @@ public class PlayFragment extends BaseLazyFragment {
 
     @Override
     public void onDestroyView() {
+        preloadExecutor.shutdownNow();
         super.onDestroyView();
         ApiConfig.get().setCurrentPlaySourceKey("");
         cancelPlayTimeout();
@@ -1399,6 +1428,9 @@ public class PlayFragment extends BaseLazyFragment {
                 allowSwitchPlayer = false;
                 if (!switchSkipped) {
                     autoSwitchedPlayerType = playerType;
+                    if (isAdded() && !previewMode) {
+                        requireActivity().runOnUiThread(() -> ToastUtil.info(mContext, "解码异常，已自动切换备用内核"));
+                    }
                     stopParse();
                     initParseLoadFound();
                     if(mVideoView!=null) mVideoView.release();
@@ -1655,7 +1687,7 @@ public class PlayFragment extends BaseLazyFragment {
             inheritProgressIfNeeded();
             try{
                 int playerType = mVodPlayerCfg.getInt("pl");
-                if(playerType==1){
+                if(playerType==1 || playerType==2){
                     mController.mSubtitleView.setVisibility(View.VISIBLE);
                 }else {
                     mController.mSubtitleView.setVisibility(View.GONE);

@@ -153,19 +153,24 @@ public class ImgUtil {
         RequestOptions options = new RequestOptions()
                 .format(DecodeFormat.PREFER_RGB_565)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                .dontAnimate()
                 .transform(new FitCenter(), new RoundedCorners(roundingRadius));
+        if (MotionHelper.isReduceMotion()) {
+            options = options.dontAnimate();
+        }
         if (newWidth > 0 && newHeight > 0) {
             options = options.override(newWidth, newHeight);
         }
-        safeGlide(view)
+        com.bumptech.glide.RequestBuilder<Bitmap> builder = safeGlide(view)
                 .asBitmap()
                 .load(getUrl(url))
                 .placeholder(placeholder)
                 .error(fallback)
                 .listener(getListener(view, scaleType, fallback, url))
-                .apply(options)
-                .into(view);
+                .apply(options);
+        if (!MotionHelper.isReduceMotion()) {
+            builder = builder.transition(com.bumptech.glide.load.resource.bitmap.BitmapTransitionOptions.withCrossFade(120));
+        }
+        builder.into(view);
     }
 
     public static void load(String url, ImageView view, int roundingRadius, int newWidth, int newHeight, String label) {
@@ -181,19 +186,24 @@ public class ImgUtil {
         RequestOptions options = new RequestOptions()
                 .format(DecodeFormat.PREFER_RGB_565)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                .dontAnimate()
                 .transform(new CenterCrop(), new RoundedCorners(roundingRadius));
+        if (MotionHelper.isReduceMotion()) {
+            options = options.dontAnimate();
+        }
         if (newWidth > 0 && newHeight > 0) {
             options = options.override(newWidth, newHeight);
         }
-        safeGlide(view)
+        com.bumptech.glide.RequestBuilder<Bitmap> builder = safeGlide(view)
                 .asBitmap()
                 .load(getUrl(url))
                 .placeholder(placeholder)
                 .error(fallback)
                 .listener(getListener(view, ImageView.ScaleType.CENTER_CROP, fallback, url))
-                .apply(options)
-                .into(view);
+                .apply(options);
+        if (!MotionHelper.isReduceMotion()) {
+            builder = builder.transition(com.bumptech.glide.load.resource.bitmap.BitmapTransitionOptions.withCrossFade(120));
+        }
+        builder.into(view);
     }
 
     public static void loadUrl(String url, ImageView view) {

@@ -41,5 +41,7 @@ public class TvUxMotionTest {
         assertEquals("[ 4K · HEVC · 60fps · 3840×2160 ]", VodController.formatQualityBadge(3840, 2160, "hevc", 59.97f));
         assertEquals("[ 1080P · H.264 · 23.9fps · 1920×1080 ]", VodController.formatQualityBadge(1920, 1080, "H.264", 23.9f));
         assertEquals("[ 720P · AV1 · 1280×720 ]", VodController.formatQualityBadge(1280, 720, "av1", 0f));
+        assertEquals(true, VodController.shouldConsumeBackToCancelOutro(true));
+        assertEquals(false, VodController.shouldConsumeBackToCancelOutro(false));
     }
 }

@@ -89,6 +89,7 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
     }
 
     private Boolean lastRecStyle;
+    private final java.util.concurrent.ExecutorService historyExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override
     protected void onFragmentResume() {
@@ -111,19 +112,33 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
             tvHotList.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
         }
         if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2) {
-            List<VodInfo> allVodRecord = RoomDataManger.getAllVodRecord(20);
-            List<Movie.Video> vodList = new ArrayList<>();
-            for (VodInfo vodInfo : allVodRecord) {
-                Movie.Video vod = new Movie.Video();
-                vod.id = vodInfo.id;
-                vod.sourceKey = vodInfo.sourceKey;
-                vod.name = vodInfo.name;
-                vod.pic = vodInfo.pic;
-                if (vodInfo.playNote != null && !vodInfo.playNote.isEmpty())
-                    vod.note = "上次看到" + vodInfo.playNote;
-                vodList.add(vod);
-            }
-            homeHotVodAdapter.setNewData(vodList);
+            historyExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<VodInfo> allVodRecord = RoomDataManger.getAllVodRecord(20);
+                    final List<Movie.Video> vodList = new ArrayList<>();
+                    if (allVodRecord != null) {
+                        for (VodInfo vodInfo : allVodRecord) {
+                            Movie.Video vod = new Movie.Video();
+                            vod.id = vodInfo.id;
+                            vod.sourceKey = vodInfo.sourceKey;
+                            vod.name = vodInfo.name;
+                            vod.pic = vodInfo.pic;
+                            if (vodInfo.playNote != null && !vodInfo.playNote.isEmpty())
+                                vod.note = "上次看到" + vodInfo.playNote;
+                            vodList.add(vod);
+                        }
+                    }
+                    if (mActivity == null) return;
+                    mActivity.runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isAdded() || homeHotVodAdapter == null) return;
+                            homeHotVodAdapter.setNewData(vodList);
+                        }
+                    });
+                }
+            });
         }
     }
 
@@ -396,6 +411,7 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
 
     @Override
     public void onDestroy() {
+        historyExecutor.shutdownNow();
         super.onDestroy();
         EventBus.getDefault().unregister(this);
         if (tvHotList != null) {

@@ -46,6 +46,16 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         helper.itemView.setSelected(false);
         helper.itemView.setContentDescription(meta.contentDescription);
 
+        android.widget.ProgressBar pb = helper.getView(R.id.pbWatchProgress);
+        if (pb != null) {
+            if (item != null && item.note != null && item.note.startsWith("上次看到")) {
+                pb.setProgress(100);
+                pb.setVisibility(View.VISIBLE);
+            } else {
+                pb.setVisibility(View.GONE);
+            }
+        }
+
         bindImage(helper.getView(R.id.ivThumb), item == null ? "" : item.pic,
                 AutoSizeUtils.mm2px(mContext, POSTER_WIDTH),
                 AutoSizeUtils.mm2px(mContext, POSTER_HEIGHT), meta.title);

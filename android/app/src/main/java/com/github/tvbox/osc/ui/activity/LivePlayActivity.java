@@ -1289,10 +1289,30 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
+    private String findChannelNameByNumber(int channelNumber) {
+        if (channelNumber <= 0 || liveChannelGroupList == null) return "";
+        int offset = 0;
+        for (LiveChannelGroup group : liveChannelGroupList) {
+            if (group == null || group.getLiveChannels() == null) continue;
+            for (LiveChannelItem item : group.getLiveChannels()) {
+                offset++;
+                if (offset == channelNumber) {
+                    return item == null || item.getChannelName() == null ? "" : item.getChannelName();
+                }
+            }
+        }
+        return "";
+    }
+
     @SuppressLint("SetTextI18n")
     private void numericKeyDown(int digit) {
         selectedChannelNumber = selectedChannelNumber * 10 + digit;
-        tvSelectedChannel.setText(Integer.toString(selectedChannelNumber));
+        String previewName = findChannelNameByNumber(selectedChannelNumber);
+        if (previewName.isEmpty()) {
+            tvSelectedChannel.setText(Integer.toString(selectedChannelNumber));
+        } else {
+            tvSelectedChannel.setText(selectedChannelNumber + " · " + previewName);
+        }
         ll_right_top_loading.setVisibility(View.GONE);
         ll_right_top_huikan.setVisibility(View.GONE);
         tvSelectedChannel.setVisibility(View.VISIBLE);
@@ -1709,9 +1729,16 @@ public class LivePlayActivity extends BaseActivity {
     };
 
     private void showChannelInfo() {
-        tvChannelInfo.setText(String.format(Locale.getDefault(), "%d %s %s(%d/%d)", currentLiveChannelItem.getChannelNum(),
+        String infoText = String.format(Locale.getDefault(), "%d %s %s(%d/%d)", currentLiveChannelItem.getChannelNum(),
                 currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getSourceName(),
-                currentLiveChannelItem.getSourceIndex() + 1, currentLiveChannelItem.getSourceNum()));
+                currentLiveChannelItem.getSourceIndex() + 1, currentLiveChannelItem.getSourceNum());
+        if (mVideoView != null) {
+            int[] sz = mVideoView.getVideoSize();
+            if (sz != null && sz.length >= 2 && sz[0] > 0 && sz[1] > 0) {
+                infoText += "  " + com.github.tvbox.osc.player.controller.VodController.formatQualityBadge(sz[0], sz[1]);
+            }
+        }
+        tvChannelInfo.setText(infoText);
 
         FrameLayout.LayoutParams lParams = new FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         if (tvRightSettingLayout.getVisibility() == View.VISIBLE) {

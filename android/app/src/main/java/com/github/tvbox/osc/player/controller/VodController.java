@@ -1528,6 +1528,8 @@ public class VodController extends BaseController {
 
     public void resetSpeed() {
         skipEnd = true;
+        skipOutroCountdownActive = false;
+        preloadedCurrentEpisode = false;
         mHandler.removeMessages(1004);
         mHandler.sendEmptyMessageDelayed(1004, 100);
     }
@@ -1559,6 +1561,9 @@ public class VodController extends BaseController {
         void playNext(boolean rmProgress);
 
         void playPre();
+
+        default void preloadNext() {
+        }
 
         void prepared();
 
@@ -1598,6 +1603,8 @@ public class VodController extends BaseController {
     private VodControlListener listener;
 
     private boolean skipEnd = true;
+    private boolean skipOutroCountdownActive = false;
+    private boolean preloadedCurrentEpisode = false;
 
     private void keepSeekBarActive() {
         if (myHandle != null && myRunnable != null) {
@@ -1687,15 +1694,35 @@ public class VodController extends BaseController {
             return;
         }
         super.setProgress(duration, position);
-        if (skipEnd && position != 0 && duration != 0) {
+        if (skipEnd && !previewMode && position != 0 && duration != 0) {
             int et = 0;
             try {
                 et = mPlayerConfig.getInt("et");
             } catch (JSONException e) {
                 e.printStackTrace();
             }
-            if (et > 0 && position + (et * 1000) >= duration) {
+            if (!preloadedCurrentEpisode && episodeHasNext && duration > 35_000) {
+                int preloadTriggerMs = et > 0 ? (et + 15) * 1000 : 30_000;
+                if (position + preloadTriggerMs >= duration) {
+                    preloadedCurrentEpisode = true;
+                    if (listener != null) {
+                        listener.preloadNext();
+                    }
+                }
+            }
+            if (et > 0 && episodeHasNext) {
+                if (!skipOutroCountdownActive && position + ((et + 5) * 1000) >= duration && position + (et * 1000) < duration) {
+                    skipOutroCountdownActive = true;
+                    ToastUtil.info(getContext(), "5 秒后跳过片尾进入下一集，按返回键取消");
+                }
+                if (position + (et * 1000) >= duration) {
+                    skipEnd = false;
+                    skipOutroCountdownActive = false;
+                    listener.playNext(true);
+                }
+            } else if (et > 0 && position + (et * 1000) >= duration) {
                 skipEnd = false;
+                skipOutroCountdownActive = false;
                 listener.playNext(true);
             }
         }
@@ -2207,8 +2234,18 @@ public class VodController extends BaseController {
         }
     }
     
+    public static boolean shouldConsumeBackToCancelOutro(boolean countdownActive) {
+        return countdownActive;
+    }
+
     @Override
     public boolean onBackPressed() {
+        if (shouldConsumeBackToCancelOutro(skipOutroCountdownActive)) {
+            skipOutroCountdownActive = false;
+            skipEnd = false;
+            ToastUtil.info(getContext(), "已取消跳过片尾");
+            return true;
+        }
         if (secondaryMenuExpanded) {
             setSecondaryMenuExpanded(false);
             mMoreBtn.requestFocus();
