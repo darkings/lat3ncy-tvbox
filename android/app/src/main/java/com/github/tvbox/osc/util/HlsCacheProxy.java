@@ -217,16 +217,25 @@ public class HlsCacheProxy {
             String lower = url.toLowerCase();
             boolean maybeM3u8 = lower.contains(".m3u8");
             if (!maybeM3u8) {
-                Object[] streamed = serveLiveSegment(url);
+                Object[] streamed = serveLiveSegment(url, params);
                 if (streamed != null) return streamed;
                 return new Object[]{502, "text/plain", new ByteArrayInputStream(new byte[0])};
             }
-            // 只有真正进过直播 pin 的播放列表才走本地窗口，点播不得误用。
+            // 只有真正进过直播 pin 且轮询仍活跃的播放列表才走本地窗口，否则清空旧 pin 重新拉取
             if (livePins.containsKey(url)) {
-                String cachedPlaylist = serveLivePlaylistFromHistory(url, params);
-                if (cachedPlaylist != null) {
-                    LOG.i("echo-hls-playlist-local " + url.substring(url.lastIndexOf('/') + 1));
-                    return new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(cachedPlaylist.getBytes("UTF-8"))};
+                java.util.concurrent.Future<?> f = activePollFuture;
+                if (!polling.contains(url) || f == null || f.isDone()) {
+                    livePins.remove(url);
+                    livePinSeq.remove(url);
+                    liveHistory.remove(url);
+                    liveRawPlaylists.remove(url);
+                    polling.remove(url);
+                } else {
+                    String cachedPlaylist = serveLivePlaylistFromHistory(url, params);
+                    if (cachedPlaylist != null) {
+                        LOG.i("echo-hls-playlist-local " + url.substring(url.lastIndexOf('/') + 1));
+                        return new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(cachedPlaylist.getBytes("UTF-8"))};
+                    }
                 }
             }
             Response resp = OkHttp.client(SERVE_TIMEOUT_MS).newCall(rb.build()).execute();
@@ -415,23 +424,29 @@ public class HlsCacheProxy {
     private static void mergeLiveHistory(String playlistUrl, String content, List<String> fresh) {
         List<LiveSeg> incoming = toLiveSegs(content, fresh);
         List<LiveSeg> hist = liveHistory.get(playlistUrl);
-        if (hist == null || hist.isEmpty()) {
-            liveHistory.put(playlistUrl, new ArrayList<>(incoming));
+        if (hist == null) {
+            List<LiveSeg> created = Collections.synchronizedList(new ArrayList<>(incoming));
+            liveHistory.put(playlistUrl, created);
             return;
         }
-        Set<String> seen = new HashSet<>();
-        for (LiveSeg seg : hist) seen.add(seg.url);
-        for (LiveSeg seg : incoming) {
-            if (seen.add(seg.url)) hist.add(seg);
+        synchronized (hist) {
+            if (hist.isEmpty()) {
+                hist.addAll(incoming);
+                return;
+            }
+            Set<String> seen = new HashSet<>();
+            for (LiveSeg seg : hist) seen.add(seg.url);
+            for (LiveSeg seg : incoming) {
+                if (seen.add(seg.url)) hist.add(seg);
+            }
+            String pin = livePins.get(playlistUrl);
+            int pinIndex = pin == null ? 0 : urlsOf(hist).indexOf(pin);
+            if (pinIndex < 0) pinIndex = 0;
+            int drop = Math.max(0, pinIndex - 2);
+            if (drop > 0) {
+                hist.subList(0, drop).clear();
+            }
         }
-        String pin = livePins.get(playlistUrl);
-        int pinIndex = pin == null ? 0 : urlsOf(hist).indexOf(pin);
-        if (pinIndex < 0) pinIndex = 0;
-        int drop = Math.max(0, pinIndex - 2);
-        if (drop > 0) {
-            hist.subList(0, drop).clear();
-        }
-        liveHistory.put(playlistUrl, hist);
     }
 
     /** 用本地历史窗口重写播放列表，只暴露已缓存/钉住的分片。 */
@@ -509,8 +524,13 @@ public class HlsCacheProxy {
 
     /** 已有本地历史时，刷新播放列表不再打源站，避免和分片下载抢连接。 */
     private static String serveLivePlaylistFromHistory(String playlistUrl, Map<String, String> params) {
-        List<LiveSeg> history = liveHistory.get(playlistUrl);
-        if (history == null || history.isEmpty()) return null;
+        List<LiveSeg> rawHistory = liveHistory.get(playlistUrl);
+        if (rawHistory == null) return null;
+        List<LiveSeg> history;
+        synchronized (rawHistory) {
+            if (rawHistory.isEmpty()) return null;
+            history = new ArrayList<>(rawHistory);
+        }
         String pin = livePins.get(playlistUrl);
         if (TextUtils.isEmpty(pin)) return null;
         List<String> histUrls = urlsOf(history);
@@ -539,7 +559,17 @@ public class HlsCacheProxy {
      * 直播分片：已缓存直接回；正在下则边下边吐；都没有才新开一条流。
      * 不能再等整片 11MB 下完，否则播放器必然一卡一开。
      */
-    private static Object[] serveLiveSegment(String url) {
+    private static void applyHeaders(Request.Builder rb, Map<String, String> params) {
+        String ua = params == null ? null : params.get("ua");
+        rb.header("User-Agent", TextUtils.isEmpty(ua) ? UA : ua);
+        if (params == null) return;
+        for (String[] pair : new String[][]{{"referer", "Referer"}, {"origin", "Origin"}, {"cookie", "Cookie"}}) {
+            String val = params.get(pair[0]);
+            if (!TextUtils.isEmpty(val)) rb.header(pair[1], val);
+        }
+    }
+
+    private static Object[] serveLiveSegment(String url, Map<String, String> params) {
         byte[] cached = readCache(url);
         if (cached != null) {
             LOG.i("echo-hls-hit " + url.substring(url.lastIndexOf('/') + 1));
@@ -552,7 +582,8 @@ public class HlsCacheProxy {
             if (stream != null) return new Object[]{200, "video/mp2t", stream};
         }
         try {
-            Request.Builder rb = new Request.Builder().url(url).header("User-Agent", UA);
+            Request.Builder rb = new Request.Builder().url(url);
+            applyHeaders(rb, params);
             Response resp = OkHttp.client(SEGMENT_TIMEOUT_MS).newCall(rb.build()).execute();
             if (!resp.isSuccessful() || resp.body() == null) {
                 if (resp != null) resp.close();
@@ -629,8 +660,7 @@ public class HlsCacheProxy {
                         }
                         try {
                             Request.Builder rb = new Request.Builder().url(playlistUrl);
-                            String ua = params.get("ua");
-                            rb.header("User-Agent", TextUtils.isEmpty(ua) ? UA : ua);
+                            applyHeaders(rb, params);
                             try (Response resp = OkHttp.client(8000L).newCall(rb.build()).execute()) {
                                 if (!resp.isSuccessful() || resp.body() == null) continue;
                                 String body = resp.body().string();
@@ -648,8 +678,15 @@ public class HlsCacheProxy {
                                 }
                                 liveRawPlaylists.put(playlistUrl, body);
                                 mergeLiveHistory(playlistUrl, body, segs);
-                                List<LiveSeg> history = liveHistory.get(playlistUrl);
-                                List<String> histUrls = history == null ? segs : urlsOf(history);
+                                List<LiveSeg> rawHistory = liveHistory.get(playlistUrl);
+                                List<String> histUrls;
+                                if (rawHistory == null) {
+                                    histUrls = segs;
+                                } else {
+                                    synchronized (rawHistory) {
+                                        histUrls = urlsOf(rawHistory);
+                                    }
+                                }
                                 playlists.put(playlistUrl, histUrls);
                                 for (int s = 0; s < histUrls.size(); s++) {
                                     segIndex.put(histUrls.get(s), new SegRef(playlistUrl, s));
@@ -877,6 +914,8 @@ public class HlsCacheProxy {
     public static void clear() {
         java.util.concurrent.Future<?> prev = activePollFuture;
         if (prev != null && !prev.isDone()) prev.cancel(true);
+        activePollFuture = null;
+        polling.clear();
         playlists.clear();
         segIndex.clear();
         cacheIndex.clear();
@@ -889,6 +928,18 @@ public class HlsCacheProxy {
         BLACKLIST.clear();
         downloading.clear();
         cacheBytes = 0L;
+        try {
+            File dir = new File(FileUtils.getCachePath() + "/hls/");
+            if (dir.exists()) {
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        try { f.delete(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 }
 

@@ -17,10 +17,27 @@ public class LivePlayerManager {
     JSONObject currentPlayerConfig;
     private String currentApi="";
 
+    private static int readLivePlayType() {
+        Object raw = Hawk.get(HawkConfig.LIVE_PLAY_TYPE, 2);
+        if (raw instanceof Number) {
+            return ((Number) raw).intValue();
+        }
+        if (raw instanceof String) {
+            try {
+                int parsed = Integer.parseInt(((String) raw).trim());
+                Hawk.put(HawkConfig.LIVE_PLAY_TYPE, parsed);
+                return parsed;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        Hawk.put(HawkConfig.LIVE_PLAY_TYPE, 2);
+        return 2;
+    }
+
     public void init(VideoView videoView) {
         try {
             currentApi=Hawk.get(HawkConfig.LIVE_API_URL,"");
-            defaultPlayerConfig.put("pl", Hawk.get(HawkConfig.LIVE_PLAY_TYPE, Hawk.get(HawkConfig.PLAY_TYPE, 0)));
+            defaultPlayerConfig.put("pl", readLivePlayType());
             defaultPlayerConfig.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
             defaultPlayerConfig.put("pr", Hawk.get(HawkConfig.PLAY_RENDER, 0));
             defaultPlayerConfig.put("sc", Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0));

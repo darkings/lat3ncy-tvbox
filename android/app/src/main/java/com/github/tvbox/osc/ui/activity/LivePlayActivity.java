@@ -155,6 +155,8 @@ public class LivePlayActivity extends BaseActivity {
     private int resolutionInfoRetryCount = 0;
     private boolean resolutionInfoPending = false;
     private boolean exitingLivePlay = false;
+    private boolean mUserPaused = false;
+    private int mSnapshotGeneration = 0;
     private static final long EPG_LOAD_DELAY = 1200L;
     private static final int RESOLUTION_INFO_MAX_RETRY = 10;
     private static final long RESOLUTION_INFO_RETRY_DELAY = 300L;
@@ -290,6 +292,9 @@ public class LivePlayActivity extends BaseActivity {
             }
         });
         mVideoView = findViewById(R.id.mVideoView);
+        if (mVideoView != null) {
+            mVideoView.setEnableAudioFocus(false);
+        }
         switchChannelSnapshotOverlay = findViewById(R.id.switchChannelSnapshotOverlay);
         switchChannelSnapshotImage = findViewById(R.id.switchChannelSnapshotImage);
         // 换台快照层缓冲：300ms 延迟 + reduced-motion 自动静态降级
@@ -394,26 +399,31 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void onClick(View arg0) {
-                mVideoView.start();
+                mUserPaused = false;
+                if (mVideoView != null) mVideoView.start();
                 iv_play.setVisibility(View.INVISIBLE);
-                countDownTimer.start();
- iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));
+                if (countDownTimer != null) countDownTimer.start();
+                if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
             }
         });
 
         iv_playpause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View arg0) {
-                if(mVideoView.isPlaying()){
+                if (mVideoView != null && mVideoView.isPlaying()) {
+                    mUserPaused = true;
                     mVideoView.pause();
-                    countDownTimer.cancel();
+                    if (countDownTimer != null) countDownTimer.cancel();
                     iv_play.setVisibility(View.VISIBLE);
-                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_play));
-                }else{
-                    mVideoView.start();
+                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
+                } else {
+                    mUserPaused = false;
+                    if (mVideoView != null) mVideoView.start();
                     iv_play.setVisibility(View.INVISIBLE);
-                    countDownTimer.start();
- iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));
+                    if (countDownTimer != null) countDownTimer.start();
+                    if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
                 }
             }
         });
@@ -435,8 +445,13 @@ public class LivePlayActivity extends BaseActivity {
                 if (!fromuser) {
                     return;
                 }
-                if(countDownTimer!=null){
+                if (mVideoView != null) {
                     mVideoView.seekTo(progress);
+                }
+                if (countDownTimer3 != null) {
+                    countDownTimer3.cancel();
+                    countDownTimer3.start();
+                } else if (countDownTimer != null) {
                     countDownTimer.cancel();
                     countDownTimer.start();
                 }
@@ -449,16 +464,19 @@ public class LivePlayActivity extends BaseActivity {
             public boolean onKey(View arg0, int keycode, KeyEvent event) {
                 if(event.getAction()==KeyEvent.ACTION_DOWN){
                     if(keycode==KeyEvent.KEYCODE_DPAD_CENTER||keycode==KeyEvent.KEYCODE_ENTER){
-                        if(mVideoView.isPlaying()){
+                        if (mVideoView != null && mVideoView.isPlaying()) {
+                            mUserPaused = true;
                             mVideoView.pause();
-                            countDownTimer.cancel();
+                            if (countDownTimer != null) countDownTimer.cancel();
                             iv_play.setVisibility(View.VISIBLE);
-                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_play));
-                        }else{
-                            mVideoView.start();
+                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
+                        } else {
+                            mUserPaused = false;
+                            if (mVideoView != null) mVideoView.start();
                             iv_play.setVisibility(View.INVISIBLE);
-                            countDownTimer.start();
- iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));
+                            if (countDownTimer != null) countDownTimer.start();
+                            if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
                         }
                     }
                 }
@@ -1238,8 +1256,16 @@ public class LivePlayActivity extends BaseActivity {
         } else if( backcontroller.getVisibility() == View.VISIBLE){ //
             backcontroller.setVisibility(View.GONE);
         }else if(isBack){
-            isBack= false;
-            playPreSource();
+            isBack = false;
+            isSHIYI = false;
+            if (currentLiveChannelItem != null && mVideoView != null) {
+                mVideoView.release();
+                mVideoView.setUrl(wrapLivePlayUrl(currentLiveChannelItem.getUrl()), liveChannelHeader());
+                mVideoView.start();
+                showProgressBars(false);
+            } else {
+                playChannel(currentChannelGroupIndex, currentLiveChannelIndex, false);
+            }
         }else {
             mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
             mHandler.removeCallbacks(mUpdateNetSpeedRun);
@@ -1479,7 +1505,8 @@ public class LivePlayActivity extends BaseActivity {
                         @Override
                         public void onDuckVolume(boolean duck) {
                             if (mVideoView != null) {
-                                mVideoView.setMute(duck);
+                                float vol = duck ? 0.2f : 1.0f;
+                                mVideoView.setVolume(vol, vol);
                             }
                         }
                     });
@@ -1492,7 +1519,8 @@ public class LivePlayActivity extends BaseActivity {
         super.onResume();
         exitingLivePlay = false;
         ensureAudioFocusHelper().requestFocus();
-        if (mVideoView != null) {
+        if (mVideoView != null && !mUserPaused) {
+            mVideoView.setMute(false);
             mVideoView.resume();
         }
     }
@@ -1501,8 +1529,14 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
+        mHandler.removeCallbacks(mFirstFrameTimeoutRun);
+        mHandler.removeCallbacks(mBufferingTimeoutRun);
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
-        if (mVideoView != null && !exitingLivePlay) {
+        if (mVideoView != null) {
+            if (exitingLivePlay) {
+                mVideoView.setMute(true);
+            }
             mVideoView.pause();
         }
     }
@@ -1511,7 +1545,9 @@ public class LivePlayActivity extends BaseActivity {
     protected void onDestroy() {
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         super.onDestroy();
+        OkGo.getInstance().cancelTag("live_list");
         Hawk.put(HawkConfig.PLAYER_IS_LIVE, false);
+        com.github.tvbox.osc.util.HlsCacheProxy.clear();
         hideSwitchChannelSnapshot();
         // 清空换台徽标/快照层缓冲调度的 Handler 队列
         if (mChannelSwitchIndicator != null) mChannelSwitchIndicator.release();
@@ -1913,36 +1949,22 @@ public class LivePlayActivity extends BaseActivity {
 
     private void showSwitchChannelSnapshot() {
         if (switchChannelSnapshotImage != null && mVideoView != null) {
-            // L07: 截图异步化，避免 GPU 读回阻塞切台主流程
+            final int gen = ++mSnapshotGeneration;
             final android.view.View renderView = mVideoView.getRenderView() != null ? mVideoView.getRenderView().getView() : null;
             if (renderView instanceof android.view.TextureView) {
                 final android.view.TextureView tv = (android.view.TextureView) renderView;
-                // 限制截图尺寸，降低 GPU 读回与位图分配开销
                 final int maxWidth = 480;
                 final int maxHeight = 270;
+                // 在主线程抓帧（TextureView.getBitmap 在释放期间从子线程调用存在竞态）
+                Bitmap bitmap = null;
                 try {
-                    snapshotExecutor.execute(new Runnable() {
-                        @Override
-                        public void run() {
-                            final Bitmap bitmap;
-                            try {
-                                bitmap = tv.getBitmap(maxWidth, maxHeight);
-                            } catch (Throwable th) {
-                                return;
-                            }
-                            if (bitmap == null) return;
-                            mHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (!isFinishing() && !isDestroyed() && switchChannelSnapshotImage != null) {
-                                        switchChannelSnapshotImage.setImageBitmap(bitmap);
-                                        switchChannelSnapshotImage.setVisibility(View.VISIBLE);
-                                    }
-                                }
-                            });
-                        }
-                    });
-                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                    bitmap = tv.isAvailable() ? tv.getBitmap(maxWidth, maxHeight) : null;
+                } catch (Throwable th) {
+                    bitmap = null;
+                }
+                if (bitmap != null && gen == mSnapshotGeneration && !isFinishing() && !isDestroyed()) {
+                    switchChannelSnapshotImage.setImageBitmap(bitmap);
+                    switchChannelSnapshotImage.setVisibility(View.VISIBLE);
                 }
             } else {
                 // SurfaceView 等其他路径直接隐藏快照
@@ -1958,6 +1980,7 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void hideSwitchChannelSnapshot() {
+        mSnapshotGeneration++;
         if (switchChannelSnapshotOverlay != null) {
             switchChannelSnapshotOverlay.setVisibility(View.GONE);
         }
@@ -1982,6 +2005,9 @@ public class LivePlayActivity extends BaseActivity {
         allowLiveSwitchPlayer = true;
         liveHasStarted = false;
         liveSamePlayerReplayCount = 0;
+        mRecentStallCount = 0;
+        mStallWindowStart = 0L;
+        mUserPaused = false;
         if (!changeSource) {
             currentChannelGroupIndex = channelGroupIndex;
             currentLiveChannelIndex = liveChannelIndex;
@@ -2377,7 +2403,7 @@ public class LivePlayActivity extends BaseActivity {
                             mRightEpgList.smoothScrollToPosition(position);
                         }
                     });
-                    shiyi_time_c = (int)getTime(formatDate.format(nowday) +" " + selectedData.start + ":" +"30", formatDate.format(nowday) +" " + selectedData.end + ":" +"30");
+                    shiyi_time_c = (int) computeCatchupDurationSec(getTime(formatDate.format(nowday) +" " + selectedData.start + ":" +"30", formatDate.format(nowday) +" " + selectedData.end + ":" +"30"));
                     ViewGroup.LayoutParams lp =  iv_play.getLayoutParams();
                     lp.width=videoHeight/7;
                     lp.height=videoHeight/7;
@@ -2494,7 +2520,7 @@ public class LivePlayActivity extends BaseActivity {
                             mRightEpgList.smoothScrollToPosition(position);
                         }
                     });
-                    shiyi_time_c = (int)getTime(formatDate.format(nowday) +" " + selectedData.start + ":" +"00", formatDate.format(nowday) +" " + selectedData.end + ":" +"00");
+                    shiyi_time_c = (int) computeCatchupDurationSec(getTime(formatDate.format(nowday) +" " + selectedData.start + ":" +"00", formatDate.format(nowday) +" " + selectedData.end + ":" +"00"));
                     ViewGroup.LayoutParams lp =  iv_play.getLayoutParams();
                     lp.width=videoHeight/7;
                     lp.height=videoHeight/7;
@@ -2674,7 +2700,7 @@ public class LivePlayActivity extends BaseActivity {
                         }
                         liveHasStarted = true;
                         mLastPlayingStartTime = android.os.SystemClock.elapsedRealtime();
-                        liveSamePlayerReplayCount = 0;
+                        // liveSamePlayerReplayCount 仅在 STATE_BUFFERED 稳定播放 30s 后才清零，防止坏源无限重连死循环
                         break;
                     case VideoView.STATE_ERROR:
                     case VideoView.STATE_PLAYBACK_COMPLETED:
@@ -2704,6 +2730,8 @@ public class LivePlayActivity extends BaseActivity {
                         mRecentStallCount++;
                         if (mRecentStallCount > STALL_WINDOW_MAX) {
                             LOG.i("echo-live-stall-window-exceeded count:" + mRecentStallCount);
+                            mRecentStallCount = 0;
+                            mStallWindowStart = now;
                             mHandler.post(mConnectTimeoutChangeSourceRun);
                         }
                         break;
@@ -3226,6 +3254,9 @@ public class LivePlayActivity extends BaseActivity {
         allowLiveSwitchPlayer = true;
         liveHasStarted = false;
         liveSamePlayerReplayCount = 0;
+        mRecentStallCount = 0;
+        mStallWindowStart = 0L;
+        mUserPaused = false;
         channelGroupPasswordConfirmed.clear();
         mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
         mHandler.removeCallbacks(mLoadEpgRun);
@@ -3402,50 +3433,51 @@ public class LivePlayActivity extends BaseActivity {
                     } catch (InterruptedException | ExecutionException e) {
                         e.printStackTrace();
                     } finally {
-                        if (sortJson==null || sortJson.isEmpty()) {
-                            // 频道列表为空时，使用默认播放列表
-                            mHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    setEmptyLiveChannelList();
-                                }
-                            });
-                            return;
-                        }
-                        JsonArray livesArray = TxtSubscribe.parseToJsonArray(sortJson);
-
-                        ApiConfig.get().loadLives(livesArray);
-                        List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
-                        if (list.isEmpty()) {
-                            mHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    setEmptyLiveChannelList();
-                                }
-                            });
-                            return;
-                        }
-                        liveChannelGroupList.clear();
-                        liveChannelGroupList.addAll(list);
-
-                        mHandler.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                LivePlayActivity.this.showSuccess();
-                                initLiveState();
-                            }
-                        });
                         try {
-                            executor.shutdown();
+                            executor.shutdownNow();
                         } catch (Throwable th) {
                             th.printStackTrace();
                         }
                     }
+                    if (sortJson == null || sortJson.isEmpty()) {
+                        mHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!isFinishing() && !isDestroyed()) setEmptyLiveChannelList();
+                            }
+                        });
+                        return;
+                    }
+                    JsonArray livesArray = TxtSubscribe.parseToJsonArray(sortJson);
+                    ApiConfig.get().loadLives(livesArray);
+                    List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
+                    if (list.isEmpty()) {
+                        mHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!isFinishing() && !isDestroyed()) setEmptyLiveChannelList();
+                            }
+                        });
+                        return;
+                    }
+                    liveChannelGroupList.clear();
+                    liveChannelGroupList.addAll(list);
+                    if (currentChannelGroupIndex < 0 || currentChannelGroupIndex >= liveChannelGroupList.size()) {
+                        currentChannelGroupIndex = 0;
+                    }
+                    mHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isDestroyed()) return;
+                            LivePlayActivity.this.showSuccess();
+                            initLiveState();
+                        }
+                    });
                 }
             };
-            Executors.newSingleThreadExecutor().execute(waitResponse);
+            snapshotExecutor.execute(waitResponse);
         }else {
-            OkGo.<String>get(url).execute(new AbsCallback<String>() {
+            OkGo.<String>get(url).tag("live_list").execute(new AbsCallback<String>() {
 
                 @Override
                 public String convertResponse(okhttp3.Response response) throws Throwable {
@@ -3801,7 +3833,12 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private boolean isNeedInputPassword(int groupIndex) {
-        return !liveChannelGroupList.get(groupIndex).getGroupPassword().isEmpty()
+        if (liveChannelGroupList == null || groupIndex < 0 || groupIndex >= liveChannelGroupList.size()) {
+            return false;
+        }
+        LiveChannelGroup group = liveChannelGroupList.get(groupIndex);
+        return group != null
+                && !group.getGroupPassword().isEmpty()
                 && !isPasswordConfirmed(groupIndex);
     }
 
@@ -3814,6 +3851,9 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private ArrayList<LiveChannelItem> getLiveChannels(int groupIndex) {
+        if (liveChannelGroupList == null || groupIndex < 0 || groupIndex >= liveChannelGroupList.size()) {
+            return new ArrayList<>();
+        }
         if (!isNeedInputPassword(groupIndex)) {
             return liveChannelGroupList.get(groupIndex).getLiveChannels();
         } else {
@@ -3911,6 +3951,10 @@ public class LivePlayActivity extends BaseActivity {
         return true;
     }
 
+    public static long computeCatchupDurationSec(long rawDiffSec) {
+        return rawDiffSec <= 0 ? rawDiffSec + 86400L : rawDiffSec;
+    }
+
     //计算两个时间相差的秒数
     public static long getTime(String startTime, String endTime)  {
         SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
@@ -3990,26 +4034,28 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void onClick(View arg0) {
-                mVideoView.start();
+                if (mVideoView != null) mVideoView.start();
                 iv_play.setVisibility(View.INVISIBLE);
-                countDownTimer.start();
- iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));
+                if (countDownTimer != null) countDownTimer.start();
+                if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
             }
         });
 
         iv_playpause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View arg0) {
-                if(mVideoView.isPlaying()){
+                if (mVideoView != null && mVideoView.isPlaying()) {
                     mVideoView.pause();
-                    countDownTimer.cancel();
+                    if (countDownTimer != null) countDownTimer.cancel();
                     iv_play.setVisibility(View.VISIBLE);
-                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_play));
-                }else{
-                    mVideoView.start();
+                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
+                } else {
+                    if (mVideoView != null) mVideoView.start();
                     iv_play.setVisibility(View.INVISIBLE);
-                    countDownTimer.start();
- iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));
+                    if (countDownTimer != null) countDownTimer.start();
+                    if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
                 }
             }
         });
@@ -4028,9 +4074,14 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void onProgressChanged(SeekBar sb, int progress, boolean fromuser) {
-                if(fromuser){
-                    if(countDownTimer!=null){
+                if (fromuser) {
+                    if (mVideoView != null) {
                         mVideoView.seekTo(progress);
+                    }
+                    if (countDownTimer3 != null) {
+                        countDownTimer3.cancel();
+                        countDownTimer3.start();
+                    } else if (countDownTimer != null) {
                         countDownTimer.cancel();
                         countDownTimer.start();
                     }
@@ -4042,16 +4093,17 @@ public class LivePlayActivity extends BaseActivity {
             public boolean onKey(View arg0, int keycode, KeyEvent event) {
                 if(event.getAction()==KeyEvent.ACTION_DOWN){
                     if(keycode==KeyEvent.KEYCODE_DPAD_CENTER||keycode==KeyEvent.KEYCODE_ENTER){
-                        if(mVideoView.isPlaying()){
+                        if (mVideoView != null && mVideoView.isPlaying()) {
                             mVideoView.pause();
-                            countDownTimer.cancel();
+                            if (countDownTimer != null) countDownTimer.cancel();
                             iv_play.setVisibility(View.VISIBLE);
-                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_play));
-                        }else{
-                            mVideoView.start();
+                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
+                        } else {
+                            if (mVideoView != null) mVideoView.start();
                             iv_play.setVisibility(View.INVISIBLE);
-                            countDownTimer.start();
- iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));
+                            if (countDownTimer != null) countDownTimer.start();
+                            if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
                         }
                     }
                 }

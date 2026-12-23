@@ -96,11 +96,13 @@ public class ExoPlayer extends ExoMediaPlayer {
         memory = AudioTrackMemory.getInstance(context.getApplicationContext());
     }
 
+    @Override
     public void setLiveMode(boolean isLive) {
+        super.setLiveMode(isLive);
         if (isLive) {
             setLoadControl(new DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(4_000, 16_000, 1_000, 2_500)
-                    .setTargetBufferBytes(24 * 1024 * 1024)
+                    .setBufferDurationsMs(10_000, 30_000, 2_000, 4_000)
+                    .setTargetBufferBytes(48 * 1024 * 1024)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .setBackBuffer(0, false)
                     .build());
@@ -111,7 +113,7 @@ public class ExoPlayer extends ExoMediaPlayer {
     private RenderersFactory buildRenderersFactory(Context context) {
         DefaultRenderersFactory factory = new DefaultRenderersFactory(context)
                 .setEnableDecoderFallback(true)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
         // L02: 默认恢复异步队列；仅对已知异常设备/解码器禁用
         if (shouldDisableAsyncQueueing()) {
             try {

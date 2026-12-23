@@ -68,14 +68,22 @@ public final class ExoMediaSourceHelper {
     }
 
     public MediaSource getMediaSource(String uri, Map<String, String> headers, boolean isCache) {
-        return getMediaSource(uri, headers, isCache, inferContentType(uri, headers));
+        return getMediaSource(uri, headers, isCache, inferContentType(uri, headers), false);
+    }
+
+    public MediaSource getMediaSource(String uri, Map<String, String> headers, boolean isCache, boolean isLive) {
+        return getMediaSource(uri, headers, isCache, inferContentType(uri, headers), isLive);
     }
 
     public MediaSource getHlsMediaSource(String uri, Map<String, String> headers) {
-        return getMediaSource(uri, headers, false, C.TYPE_HLS);
+        return getMediaSource(uri, headers, false, C.TYPE_HLS, false);
     }
 
-    private MediaSource getMediaSource(String uri, Map<String, String> headers, boolean isCache, int contentType) {
+    public MediaSource getHlsMediaSource(String uri, Map<String, String> headers, boolean isLive) {
+        return getMediaSource(uri, headers, false, C.TYPE_HLS, isLive);
+    }
+
+    private MediaSource getMediaSource(String uri, Map<String, String> headers, boolean isCache, int contentType, boolean isLive) {
         Uri contentUri = Uri.parse(uri);
         if ("rtmp".equals(contentUri.getScheme())) {
             return new ProgressiveMediaSource.Factory(new RtmpDataSourceFactory(null))
@@ -93,22 +101,22 @@ public final class ExoMediaSourceHelper {
             case C.TYPE_DASH:
                 return new DashMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(contentUri));
             case C.TYPE_HLS:
-                // 贴近直播边：目标延迟 8s，落后太多就让 Exo 自己加速/追边
-                MediaItem hlsItem = new MediaItem.Builder()
-                        .setUri(contentUri)
-                        .setLiveConfiguration(
-                                new MediaItem.LiveConfiguration.Builder()
-                                        .setTargetOffsetMs(8_000)
-                                        .setMinOffsetMs(3_000)
-                                        .setMaxOffsetMs(20_000)
-                                        .setMinPlaybackSpeed(1.0f)
-                                        .setMaxPlaybackSpeed(1.08f)
-                                        .build())
-                        .build();
+                MediaItem.Builder hlsItemBuilder = new MediaItem.Builder().setUri(contentUri);
+                // 仅直播流才挂载 LiveConfiguration；点播 HLS 绝不强加追边加速
+                if (isLive) {
+                    hlsItemBuilder.setLiveConfiguration(
+                            new MediaItem.LiveConfiguration.Builder()
+                                    .setTargetOffsetMs(12_000)
+                                    .setMinOffsetMs(6_000)
+                                    .setMaxOffsetMs(30_000)
+                                    .setMinPlaybackSpeed(0.97f)
+                                    .setMaxPlaybackSpeed(1.03f)
+                                    .build());
+                }
                 return new HlsMediaSource.Factory(factory)
                         .setAllowChunklessPreparation(true)
-                        .setLoadErrorHandlingPolicy(new HlsErrorHandlingPolicy())  // 设置自定义错误处理策略，跳过坏的切片
-                        .createMediaSource(hlsItem);
+                        .setLoadErrorHandlingPolicy(new HlsErrorHandlingPolicy())  // 设置自定义错误处理策略
+                        .createMediaSource(hlsItemBuilder.build());
             default:
             case C.TYPE_OTHER:
                 return new ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(contentUri));

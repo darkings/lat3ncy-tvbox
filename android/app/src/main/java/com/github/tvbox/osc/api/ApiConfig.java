@@ -1188,7 +1188,9 @@ public class ApiConfig {
         initLiveSettings();
         Hawk.put(HawkConfig.LIVE_GROUP_LIST, new JsonArray());
         Hawk.put(HawkConfig.EPG_URL, extractLiveTextEpg(content));
-        Hawk.put(HawkConfig.LIVE_PLAY_TYPE, Hawk.get(HawkConfig.PLAY_TYPE, 0));
+        if (!Hawk.contains(HawkConfig.LIVE_PLAY_TYPE)) {
+            Hawk.put(HawkConfig.LIVE_PLAY_TYPE, 2);
+        }
         Hawk.put(HawkConfig.LIVE_WEB_HEADER, null);
         JsonArray livesArray = TxtSubscribe.parseToJsonArray(content);
         loadLives(livesArray);
@@ -1539,12 +1541,15 @@ public class ApiConfig {
             }else {
                 Hawk.put(HawkConfig.EPG_URL,"");
             }
-            //直播播放器类型
-            if(livesOBJ.has("playerType")){
-                String livePlayType =livesOBJ.get("playerType").getAsString();
-                Hawk.put(HawkConfig.LIVE_PLAY_TYPE,livePlayType);
-            }else {
-                Hawk.put(HawkConfig.LIVE_PLAY_TYPE,Hawk.get(HawkConfig.PLAY_TYPE, 0));
+            // 直播播放器类型：不覆盖用户已选择的内核，且始终以 int 存储（默认 Exo=2）
+            if (!Hawk.contains(HawkConfig.LIVE_PLAY_TYPE)) {
+                int cfgLivePlayType = livesOBJ.has("playerType")
+                        ? DefaultConfig.safeJsonInt(livesOBJ, "playerType", 2)
+                        : 2;
+                if (cfgLivePlayType < 0 || cfgLivePlayType > 2) {
+                    cfgLivePlayType = 2;
+                }
+                Hawk.put(HawkConfig.LIVE_PLAY_TYPE, cfgLivePlayType);
             }
             //设置UA
             if(livesOBJ.has("timeout")){

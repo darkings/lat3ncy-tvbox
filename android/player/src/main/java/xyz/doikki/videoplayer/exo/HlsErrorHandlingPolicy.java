@@ -13,25 +13,29 @@ import java.io.IOException;
  */
 public class HlsErrorHandlingPolicy extends DefaultLoadErrorHandlingPolicy {
 
-    private static final int MAX_RETRIES = 3;  // 最多重试3次
-    private static final long RETRY_DELAY_MS = 500;  // 重试延迟500毫秒
+    private static final int MAX_RETRIES = 5;
+    private static final long BASE_RETRY_DELAY_MS = 1000L;
+    private static final long MAX_RETRY_DELAY_MS = 4000L;
 
     public HlsErrorHandlingPolicy() {
         super();
     }
 
+    public static long computeRetryDelayMs(int errorCount) {
+        int shift = Math.max(0, Math.min(errorCount - 1, 3));
+        return Math.min(BASE_RETRY_DELAY_MS * (1L << shift), MAX_RETRY_DELAY_MS);
+    }
+
     @Override
     public long getRetryDelayMsFor(@NonNull LoadErrorHandlingPolicy.LoadErrorInfo loadErrorInfo) {
-        // 如果是HLS切片错误，使用较短的重试延迟
         if (isChunkError(loadErrorInfo)) {
-            return RETRY_DELAY_MS;
+            return computeRetryDelayMs(loadErrorInfo.errorCount);
         }
         return super.getRetryDelayMsFor(loadErrorInfo);
     }
 
     @Override
     public int getMinimumLoadableRetryCount(int dataType) {
-        // 对于HLS切片，限制重试次数，避免无限重试
         if (dataType == C.DATA_TYPE_MEDIA) {
             return MAX_RETRIES;
         }
@@ -42,13 +46,7 @@ public class HlsErrorHandlingPolicy extends DefaultLoadErrorHandlingPolicy {
     public LoadErrorHandlingPolicy.FallbackSelection getFallbackSelectionFor(
             @NonNull FallbackOptions fallbackOptions,
             @NonNull LoadErrorInfo loadErrorInfo) {
-
-        // 对于HLS切片加载错误，不使用fallback，而是直接跳过
-        if (isChunkError(loadErrorInfo)) {
-            // 返回null表示不使用fallback，ExoPlayer会跳过这个切片继续播放
-            return null;
-        }
-
+        // 交由默认策略执行 track/location 降级，返回 null 会直接触发 onPlayerError 中断播放
         return super.getFallbackSelectionFor(fallbackOptions, loadErrorInfo);
     }
 

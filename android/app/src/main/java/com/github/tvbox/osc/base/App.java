@@ -106,6 +106,8 @@ public class App extends MultiDexApplication {
         if (!Hawk.contains(HawkConfig.LIVE_PLAY_TYPE)) {
             Hawk.put(HawkConfig.LIVE_PLAY_TYPE, 2);
         }
+        // 启动时复位直播标记，防止上次直播异常退出污染点播参数
+        Hawk.put(HawkConfig.PLAYER_IS_LIVE, false);
     }
 
     private void startDrpySServer() {

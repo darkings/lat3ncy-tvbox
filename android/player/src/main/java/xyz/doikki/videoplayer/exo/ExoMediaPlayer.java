@@ -45,6 +45,7 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
     private PlaybackParameters mSpeedPlaybackParameters;
 
     private boolean mIsPreparing;
+    protected boolean mIsLiveMode;
 
     private LoadControl mLoadControl;
     private RenderersFactory mRenderersFactory;
@@ -78,8 +79,8 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
         }
         mInternalPlayer = new SimpleExoPlayer.Builder(
                 mAppContext,
-                mRenderersFactory == null ? mRenderersFactory = new DefaultRenderersFactory(mAppContext).setEnableDecoderFallback(true)  // 启用解码器回退，避免硬件加速问题
-                        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER) : mRenderersFactory,
+                mRenderersFactory == null ? mRenderersFactory = new DefaultRenderersFactory(mAppContext).setEnableDecoderFallback(true)  // 启用解码器回退，优先硬解
+                        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) : mRenderersFactory,
                 mTrackSelector == null ? mTrackSelector = new DefaultTrackSelector(mAppContext) : mTrackSelector,
                 new DefaultMediaSourceFactory(mAppContext),
                 mLoadControl,
@@ -108,6 +109,10 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
         mLoadControl = loadControl;
     }
 
+    public void setLiveMode(boolean isLive) {
+        mIsLiveMode = isLive;
+    }
+
     @Override
     public void setDataSource(String path, Map<String, String> headers) {
         Log.i("Tvbox-runtime","echo-setDataSource:"+path);
@@ -116,7 +121,7 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
         mRetriedAsHls = false;
         mBehindLiveRecoverCount = 0;
         mLastBehindLiveRecoverMs = 0L;
-        mMediaSource = mMediaSourceHelper.getMediaSource(path, copyHeaders(currentHeaders));
+        mMediaSource = mMediaSourceHelper.getMediaSource(path, copyHeaders(currentHeaders), false, mIsLiveMode);
     }
 
     @Override
@@ -289,6 +294,9 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
                     mPlayerEventListener.onInfo(MEDIA_INFO_RENDERING_START, 0);
                 }
                 mIsPreparing = false;
+            } else if (playbackState == Player.STATE_ENDED) {
+                mIsPreparing = false;
+                mPlayerEventListener.onCompletion();
             }
             return;
         }

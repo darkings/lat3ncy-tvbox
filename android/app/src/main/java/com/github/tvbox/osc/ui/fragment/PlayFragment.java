@@ -257,7 +257,11 @@ public class PlayFragment extends BaseLazyFragment {
                 return false;
             }
         });
+        com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.PLAYER_IS_LIVE, false);
         mVideoView = findViewById(R.id.mVideoView);
+        if (mVideoView != null) {
+            mVideoView.setEnableAudioFocus(false);
+        }
         mPlayLoadTip = findViewById(R.id.play_load_tip);
         mPlayLoading = findViewById(R.id.play_loading);
         // 播放页不设独立慢网文案位：mPlayLoadTip 本身承担状态说明，spinner 只做延迟与降级
@@ -1285,11 +1289,16 @@ public class PlayFragment extends BaseLazyFragment {
         return false;
     }
 
+    private boolean mUserPaused = false;
+
     @Override
     public void onPause() {
         super.onPause();
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
-        if (mVideoView != null && !exitingPreview) {
+        if (mVideoView != null) {
+            if (exitingPreview) {
+                mVideoView.setMute(true);
+            }
             mVideoView.pause();
         }
     }
@@ -1301,7 +1310,8 @@ public class PlayFragment extends BaseLazyFragment {
         if (!previewMode) {
             ensureAudioFocusHelper().requestFocus();
         }
-        if (mVideoView != null) {
+        if (mVideoView != null && !mUserPaused) {
+            mVideoView.setMute(false);
             mVideoView.resume();
         }
     }
@@ -1320,7 +1330,7 @@ public class PlayFragment extends BaseLazyFragment {
 
                         @Override
                         public void onResumeForAudioFocus() {
-                            if (mVideoView != null && !previewMode) {
+                            if (mVideoView != null && !previewMode && !mUserPaused) {
                                 mVideoView.resume();
                             }
                         }
@@ -1328,7 +1338,8 @@ public class PlayFragment extends BaseLazyFragment {
                         @Override
                         public void onDuckVolume(boolean duck) {
                             if (mVideoView != null) {
-                                mVideoView.setMute(duck);
+                                float vol = duck ? 0.2f : 1.0f;
+                                mVideoView.setVolume(vol, vol);
                             }
                         }
                     });
@@ -1681,7 +1692,9 @@ public class PlayFragment extends BaseLazyFragment {
 
     public void play(boolean reset) {
         if(mVodInfo==null)return;
+        com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.PLAYER_IS_LIVE, false);
         exitingPreview = false;
+        mUserPaused = false;
         VodInfo.VodSeries vs = getCurrentSeries(mVodInfo.playFlag, mVodInfo.playIndex);
         if (vs == null || !VodPlayData.isValidPlayUrl(vs.url)) {
             ToastUtil.error(requireContext(), "当前集不可播放");
@@ -1971,9 +1984,13 @@ public class PlayFragment extends BaseLazyFragment {
     }
 
     public void setPreviewMode(boolean previewMode) {
+        boolean enteringFullscreen = this.previewMode && !previewMode;
         this.previewMode = previewMode;
         if (mController != null) {
             mController.setPreviewMode(previewMode);
+        }
+        if (enteringFullscreen && getContext() != null) {
+            ensureAudioFocusHelper().requestFocus();
         }
     }
 

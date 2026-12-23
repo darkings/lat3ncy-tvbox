@@ -124,6 +124,9 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
      * 循环播放
      */
     protected boolean mIsLooping;
+    private boolean mPauseRequestedWhilePreparing;
+    private SurfaceHolder mPendingSurfaceHolder;
+    private SurfaceHolder.Callback mPendingSurfaceCallback;
 
     /**
      * {@link #mPlayerContainer}背景色，默认黑色
@@ -198,6 +201,7 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
      * @return 是否成功开始播放
      */
     protected boolean startPlay() {
+        mPauseRequestedWhilePreparing = false;
         //如果要显示移动网络提示则不继续播放
         if (showNetWarning()) {
             //中止播放
@@ -395,6 +399,13 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
      */
     @Override
     public void pause() {
+        clearPendingSurfaceCallback();
+        if (mCurrentPlayState == STATE_PREPARING) {
+            mPauseRequestedWhilePreparing = true;
+            setPlayState(STATE_PAUSED);
+            mPlayerContainer.setKeepScreenOn(false);
+            return;
+        }
         if (isInPlaybackState()
                 && mMediaPlayer.isPlaying()) {
             mMediaPlayer.pause();
@@ -406,10 +417,22 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
         }
     }
 
+    private void clearPendingSurfaceCallback() {
+        if (mPendingSurfaceHolder != null && mPendingSurfaceCallback != null) {
+            try {
+                mPendingSurfaceHolder.removeCallback(mPendingSurfaceCallback);
+            } catch (Throwable ignored) {
+            }
+        }
+        mPendingSurfaceHolder = null;
+        mPendingSurfaceCallback = null;
+    }
+
     /**
      * 继续播放
      */
     public void resume() {
+        mPauseRequestedWhilePreparing = false;
         if (isInPlaybackState() && !mMediaPlayer.isPlaying()) {
             if (mRenderView == null) {
                 resumePlay();
@@ -425,14 +448,20 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
                 } else {
                     // 新 Surface 未就绪时只等待 created，不要再 addDisplay()。
                     // 否则会拆掉即将生效的 Surface，并把播放器绑回已销毁的 holder。
-                    holder.addCallback(new SurfaceHolder.Callback() {
+                    clearPendingSurfaceCallback();
+                    mPendingSurfaceHolder = holder;
+                    mPendingSurfaceCallback = new SurfaceHolder.Callback() {
                         @Override
                         public void surfaceCreated(SurfaceHolder createdHolder) {
-                            if (mMediaPlayer != null) {
+                            createdHolder.removeCallback(this);
+                            if (mPendingSurfaceCallback == this) {
+                                mPendingSurfaceHolder = null;
+                                mPendingSurfaceCallback = null;
+                            }
+                            if (mMediaPlayer != null && !mPauseRequestedWhilePreparing) {
                                 mMediaPlayer.setDisplay(createdHolder);
                                 resumePlay();
                             }
-                            createdHolder.removeCallback(this);
                         }
 
                         @Override
@@ -442,7 +471,8 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
                         @Override
                         public void surfaceDestroyed(SurfaceHolder destroyedHolder) {
                         }
-                    });
+                    };
+                    holder.addCallback(mPendingSurfaceCallback);
                 }
             } else {
                 resumePlay();
@@ -472,6 +502,8 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
      * 释放播放器
      */
     public void release() {
+        clearPendingSurfaceCallback();
+        mPauseRequestedWhilePreparing = false;
         if (!isInIdleState()) {
             //释放播放器
             if (mMediaPlayer != null) {
@@ -635,6 +667,15 @@ public class VideoView<P extends AbstractPlayer> extends FrameLayout
     @Override
     public void onPrepared() {
         setPlayState(STATE_PREPARED);
+        if (mPauseRequestedWhilePreparing) {
+            mPauseRequestedWhilePreparing = false;
+            if (mMediaPlayer != null) {
+                mMediaPlayer.pause();
+            }
+            setPlayState(STATE_PAUSED);
+            mPlayerContainer.setKeepScreenOn(false);
+            return;
+        }
         if (!isMute() && mAudioFocusHelper != null) {
             mAudioFocusHelper.requestFocus();
         }

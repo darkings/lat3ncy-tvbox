@@ -95,4 +95,19 @@ public class CorePlaybackLogicTest {
         assertEquals("主订阅", HistoryHelper.getApiLineName(built));
         assertEquals("https://api.ponyo.fun/ponyo.json", HistoryHelper.getApiLineUrl(built));
     }
+
+    @Test
+    public void hlsRetryDelayUsesCappedExponentialBackoff() {
+        assertEquals(1000L, xyz.doikki.videoplayer.exo.HlsErrorHandlingPolicy.computeRetryDelayMs(1));
+        assertEquals(2000L, xyz.doikki.videoplayer.exo.HlsErrorHandlingPolicy.computeRetryDelayMs(2));
+        assertEquals(4000L, xyz.doikki.videoplayer.exo.HlsErrorHandlingPolicy.computeRetryDelayMs(3));
+        assertEquals(4000L, xyz.doikki.videoplayer.exo.HlsErrorHandlingPolicy.computeRetryDelayMs(10));
+    }
+
+    @Test
+    public void catchupDurationHandlesMidnightCrossing() {
+        assertEquals(3600L, com.github.tvbox.osc.ui.activity.LivePlayActivity.computeCatchupDurationSec(3600L));
+        assertEquals(3600L, com.github.tvbox.osc.ui.activity.LivePlayActivity.computeCatchupDurationSec(-82800L));
+        assertEquals(86400L, com.github.tvbox.osc.ui.activity.LivePlayActivity.computeCatchupDurationSec(0L));
+    }
 }
