@@ -100,17 +100,11 @@ TRUSTED_HOSTS = {
     # 百视通 CDN（东方卫视等官方源）
     "bestv.cn",
     "bp-resource-dfl.bestv.cn",
-    # 教育网 IPTV（限制大陆访问，但客户端可通）
-    "huuc.edu.cn",
-    "iptv.huuc.edu.cn",
     # 其他可信公开流
     "xykt-fix.github.io", # 已知公开镜像
     "go.bkpcp.top",       # 已知公开代理
-    "74.91.26.218",       # iptv-org 镜像节点
-    "69.30.245.50",       # iptv-org 镜像节点
     "t.061899.xyz",       # 实测可通的个人代理
     # 大陆个人/自建转发（少儿/体育/新闻/CHC 频道线路，境外服务器不可达，客户端可播）
-    "zby.130519.xyz",
     "itv.iptv1688.top",
     "tvbox6.icu",
     "wouu.net",
@@ -122,6 +116,27 @@ TRUSTED_HOSTS = {
     "111.22.153.159",
     "8.138.7.223",
 }
+
+# 明确屏蔽的直播域名/IP：校园内网、Android 11 Conscrypt 握手失败节点、海外慢节点与死节点
+BLOCKED_LIVE_HOSTS = (
+    "edu.cn",
+    "zby.130519.xyz",
+    "74.91.26.218",
+    "69.30.245.50",
+    "antik.sk",
+    "ottiptv.cc",
+)
+
+
+def _is_blocked_live_host(url: str) -> bool:
+    """判断直播流 URL 是否命中屏蔽域名/IP 黑名单。"""
+    try:
+        host = (urlparse(str(url or "")).hostname or "").lower().strip(".")
+    except Exception:
+        return False
+    if not host:
+        return False
+    return any(host == b or host.endswith("." + b) for b in BLOCKED_LIVE_HOSTS)
 
 # 内置补充源：live_candidates.json 之外的公开直播列表
 EXTRA_SOURCES = [
@@ -288,7 +303,7 @@ def collect_routes(sources: list[dict]) -> dict[str, list[tuple[str, str, str]]]
             continue
         n = 0
         for name, url, extinf in parse_entries(content):
-            if IPV6_HOST_RE.search(url) or PRIVATE_HOST_RE.search(url):
+            if IPV6_HOST_RE.search(url) or PRIVATE_HOST_RE.search(url) or _is_blocked_live_host(url):
                 continue
             norm = _normalize_channel_name(name)
             if norm:
@@ -358,7 +373,9 @@ def content_fingerprint(playlist_text: str) -> str:
 
 
 def is_trusted_host(url: str) -> bool:
-    """URL 的主机（域名或IP）是否在可信白名单中。"""
+    """URL 的主机（域名或IP）是否在可信白名单中（屏蔽域名优先拒绝）。"""
+    if _is_blocked_live_host(url):
+        return False
     try:
         host = urlparse(url).hostname or ""
         # 直接匹配 IP，或域名后缀匹配
@@ -423,6 +440,8 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
                 max_latency_ms: int = 5000,
                 host_tracker: HostFailTracker | None = None) -> dict | None:
     """测单条线路：verified（服务器可播）或 candidate（403但可信域名）。"""
+    if _is_blocked_live_host(url):
+        return None
     if host_tracker is not None and host_tracker.should_skip(url):
         return None
     res = playback.verify_playback(url)

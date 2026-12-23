@@ -41,9 +41,10 @@ AGG_M3U_SERVE = SM_DIR / "subscription" / "aggregated-live.m3u"
 GIT_TARGET = PUBLISH_REPO / "subscription" / "ponyo.json"
 LOG = PUBLISH_REPO / "subscription" / "update-log.txt"
 
-CDN_PURGE_URL = (
-    "https://purge.jsdelivr.net/gh/darkings/lat3ncy-tvbox@main/subscription/ponyo.json"
-)
+CDN_PURGE_URLS = [
+    "https://purge.jsdelivr.net/gh/darkings/lat3ncy-tvbox@main/subscription/ponyo.json",
+    "https://purge.jsdelivr.net/gh/darkings/lat3ncy-tvbox@main/subscription/aggregated-live.m3u",
+]
 
 # 点播源数量达到该值即切换正式版（工具源不计入；正式配额 29 点播）
 TARGET_VOD = 29
@@ -109,10 +110,13 @@ def validate(data: dict) -> str:
     return f"总源 {len(sites)}（工具 {tool} + 点播 {vod}）"
 
 
-def purge_cdn() -> int:
-    """jsDelivr purge（GET 方式，CF+FY 双提供商刷新）。"""
-    with urllib.request.urlopen(CDN_PURGE_URL, timeout=60) as r:
-        return r.status
+def purge_cdn() -> list[tuple[str, int]]:
+    """jsDelivr purge（GET 方式，CF+FY 双提供商刷新 ponyo.json 与 aggregated-live.m3u）。"""
+    statuses: list[tuple[str, int]] = []
+    for url in CDN_PURGE_URLS:
+        with urllib.request.urlopen(url, timeout=60) as r:
+            statuses.append((url, r.status))
+    return statuses
 
 
 def log(limit: int, desc: str, pushed: bool, changed: bool) -> None:
@@ -159,6 +163,11 @@ def main() -> None:
     # 仅在对外目录缺失时从旧路径兜底同步聚合直播 M3U
     if not AGG_M3U_SERVE.is_file() and AGG_M3U_LEGACY_SRC.is_file() and AGG_M3U_LEGACY_SRC.stat().st_size > 100:
         shutil.copyfile(AGG_M3U_LEGACY_SRC, AGG_M3U_SERVE)
+    # 同步聚合直播 M3U 到发布仓库（GitHub + jsDelivr 备份同步刷新）
+    git_agg_target = PUBLISH_REPO / "subscription" / "aggregated-live.m3u"
+    if AGG_M3U_SERVE.is_file() and AGG_M3U_SERVE.stat().st_size > 100:
+        git_agg_target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(AGG_M3U_SERVE, git_agg_target)
     GIT_TARGET.write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
     )
