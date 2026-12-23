@@ -117,7 +117,9 @@ def test_A05_compose_and_children_api_healthcheck():
     client = TestClient(app)
     res = client.get("/healthz")
     assert res.status_code == 200
-    assert res.json() == {"status": "ok"}
+    body = res.json()
+    assert body.get("status") == "ok"
+    assert "subscription" in body and "spider_jar" in body and "drpys_modules" in body
 
     compose_text = (SOURCE_MANAGER_DIR / "docker-compose.yml").read_text(
         encoding="utf-8"
