@@ -14,7 +14,7 @@ import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 import uvicorn
@@ -192,9 +192,62 @@ def _get_drpys_manifest() -> dict[str, str]:
     return manifest
 
 
+_health_cache: dict[str, Any] = {}
+
+
+def _subscription_health() -> dict[str, Any]:
+    target = SUB_DIR / "ponyo.json"
+    if not target.is_file():
+        return {"exists": False, "updated_at": None, "sites_count": 0}
+    try:
+        st = target.stat()
+        sig = (st.st_mtime_ns, st.st_size)
+        cached = _health_cache.get("subscription")
+        if cached and cached.get("sig") == sig:
+            return cached["data"]
+        doc = json.loads(target.read_text(encoding="utf-8"))
+        sites = doc.get("sites") if isinstance(doc, dict) else []
+        data = {
+            "exists": True,
+            "updated_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+            "sites_count": len(sites) if isinstance(sites, list) else 0,
+        }
+        _health_cache["subscription"] = {"sig": sig, "data": data}
+        return data
+    except Exception:
+        return {"exists": True, "updated_at": None, "sites_count": 0}
+
+
+def _spider_jar_health() -> dict[str, Any]:
+    target = APPROVED_JAR_DIR / "spider.jar"
+    if not target.is_file():
+        return {"exists": False, "size_bytes": 0, "md5": None}
+    try:
+        st = target.stat()
+        sig = (st.st_mtime_ns, st.st_size)
+        cached = _health_cache.get("spider_jar")
+        if cached and cached.get("sig") == sig:
+            return cached["data"]
+        md5_hex = hashlib.md5(target.read_bytes()).hexdigest()
+        data = {
+            "exists": True,
+            "size_bytes": int(st.st_size),
+            "md5": md5_hex,
+        }
+        _health_cache["spider_jar"] = {"sig": sig, "data": data}
+        return data
+    except Exception:
+        return {"exists": True, "size_bytes": 0, "md5": None}
+
+
 @app.get("/healthz")
 async def healthz():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "subscription": _subscription_health(),
+        "spider_jar": _spider_jar_health(),
+        "drpys_modules": len(_get_drpys_manifest()),
+    }
 
 
 @app.get("/quality")
