@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sqlite3
 import time
@@ -455,14 +456,26 @@ def evaluate_live_source(
 
 
 def select_official_live_source(
-    db_path: str, *, report_path: str | None = None, now: str | None = None
+    db_path: str,
+    *,
+    report_path: str | None = None,
+    now: str | None = None,
+    max_candidates: int | None = None,
+    deadline_seconds: float | None = None,
+    evaluate_fn=None,
 ) -> dict:
-    """从数据库中筛选 Live 候选源，竞选唯一正式直播源。"""
+    """从数据库中筛选 Live 候选源，竞选唯一正式直播源（带候选上限与时间护栏）。"""
     now = now or _now()
     channels = load_test_channels()
+    eval_fn = evaluate_fn or evaluate_live_source
+    if max_candidates is None:
+        max_candidates = max(1, int(os.environ.get("PONYO_LIVE_MAX_CANDIDATES", "60")))
+    if deadline_seconds is None:
+        deadline_seconds = float(os.environ.get("PONYO_LIVE_DEADLINE_SECONDS", "300"))
+    deadline_at = time.monotonic() + max(0.0, deadline_seconds)
 
     con = sqlite3.connect(str(db_path))
-    # 查找分类为 '直播' 的源
+    # 查找分类为 '直播' 的源（allow 优先，其次确定性顺序）
     rows = con.execute("""
         SELECT n.fingerprint, r.site_key, r.name, r.api, r.ext
         FROM norm_source n
@@ -470,29 +483,46 @@ def select_official_live_source(
         LEFT JOIN list_state ls ON n.fingerprint = ls.fingerprint
         WHERE (n.category = '直播' OR r.name LIKE '%直播%')
         AND COALESCE(ls.state, 'candidate') != 'deny'
+        ORDER BY CASE WHEN COALESCE(ls.state, 'candidate') = 'allow' THEN 0 ELSE 1 END,
+                 n.fingerprint
     """).fetchall()
     con.close()
 
     evaluations = []
+    seen_urls: set[str] = set()
+    deadline_reached = False
     for candidate in load_configured_live_candidates():
         live_url = str(candidate.get("url", "")).strip()
-        if not live_url:
+        if not live_url or not live_url.startswith(("http://", "https://")):
             continue
+        if live_url in seen_urls:
+            continue
+        seen_urls.add(live_url)
         key = str(candidate.get("key") or candidate.get("name") or live_url)
-        eval_res = evaluate_live_source(key, live_url, channels)
+        eval_res = eval_fn(key, live_url, channels)
         eval_res["fingerprint"] = None
         eval_res["name"] = str(candidate.get("name") or key)
         eval_res["configured"] = True
         evaluations.append(eval_res)
 
+    evaluated_db_candidates = 0
     for fp, key, name, api, ext in rows:
-        live_url = api or ext or ""
-        if not live_url:
+        if evaluated_db_candidates >= max_candidates:
+            break
+        if time.monotonic() >= deadline_at:
+            deadline_reached = True
+            break
+        live_url = str(api or ext or "").strip()
+        if not live_url or not live_url.startswith(("http://", "https://")):
             continue
-        eval_res = evaluate_live_source(key, live_url, channels)
+        if live_url in seen_urls:
+            continue
+        seen_urls.add(live_url)
+        eval_res = eval_fn(key, live_url, channels)
         eval_res["fingerprint"] = fp
         eval_res["name"] = name
         evaluations.append(eval_res)
+        evaluated_db_candidates += 1
 
     evaluations.sort(key=lambda x: (-int(x["hard_pass"]), -x["total_score"]))
     # A13: 全部候选失败时 official 必须为 None，不得选失败候选
@@ -503,6 +533,9 @@ def select_official_live_source(
 
     summary = {
         "total_candidates": len(evaluations),
+        "evaluated_db_candidates": evaluated_db_candidates,
+        "max_candidates": max_candidates,
+        "deadline_reached": deadline_reached,
         "official_source": official["name"] if official else None,
         "official_key": official["key"] if official else None,
         "official_url": official["url"] if official else None,

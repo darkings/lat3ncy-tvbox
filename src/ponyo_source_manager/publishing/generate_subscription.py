@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ponyo_source_manager.core.common import CODE_DIR, DATA_DIR, PONYO_ROOT
+from ponyo_source_manager.core.common import CODE_DIR, DATA_DIR, PONYO_ROOT, REPORT_DIR
 from ponyo_source_manager.core.source_filters import canonical_api_key
 from ponyo_source_manager.publishing.category_taxonomy import (
     apply_site_category_overrides,

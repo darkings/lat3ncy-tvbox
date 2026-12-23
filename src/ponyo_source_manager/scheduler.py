@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ponyo_source_manager.core.alerts import send_webhook_alert
 from ponyo_source_manager.core.common import (
     CODE_DIR,
     CONFIG_DIR,
@@ -732,6 +733,46 @@ def generate_crontab(db_path: str, python: str = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _collect_failed_stages(result: dict) -> list[str]:
+    """Recursively collect failed/timed-out stage entries from scheduler results."""
+    failures: list[str] = []
+    if not isinstance(result, dict):
+        return failures
+    if result.get("error"):
+        failures.append(f"{result.get('phase', 'scheduler')}: {str(result['error'])[:160]}")
+    sub = result.get("results")
+    if isinstance(sub, dict):
+        for name, val in sub.items():
+            if not isinstance(val, dict):
+                continue
+            if "returncode" in val:
+                rc = val.get("returncode")
+                if rc != 0:
+                    err = str(val.get("error") or "").strip()[:160]
+                    suffix = f" ({err})" if err else ""
+                    failures.append(f"{name}: exit={rc}{suffix}")
+            elif "results" in val or any(isinstance(v, dict) and "returncode" in v for v in val.values()):
+                failures.extend(_collect_failed_stages(val))
+    else:
+        for name, val in result.items():
+            if isinstance(val, dict) and "returncode" in val and val.get("returncode") != 0:
+                err = str(val.get("error") or "").strip()[:160]
+                suffix = f" ({err})" if err else ""
+                failures.append(f"{name}: exit={val.get('returncode')}{suffix}")
+    return failures
+
+
+def _alert_on_failures(phase: str, result: dict, *, alert_fn=send_webhook_alert) -> list[str]:
+    failures = _collect_failed_stages(result)
+    if failures:
+        body = "失败/超时阶段:\n- " + "\n- ".join(failures[:12])
+        try:
+            alert_fn(f"Ponyo 调度异常 ({phase})", body, level="error")
+        except Exception:
+            pass
+    return failures
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--db", default=str(DATA_DIR / "sources.db"))
@@ -749,6 +790,7 @@ def main() -> None:
     acquire_lock()
     if args.phase == "full":
         result = run_full(args.db)
+        _alert_on_failures("full", result)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
 
@@ -762,6 +804,7 @@ def main() -> None:
     }
     result = dispatch[args.phase](args.db, recorder=recorder)
     recorder.write_report()
+    _alert_on_failures(args.phase, result)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
