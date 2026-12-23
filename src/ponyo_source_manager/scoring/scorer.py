@@ -20,6 +20,7 @@ from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
 from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.source_filters import is_adult_source
 
 WEIGHTS = {
     "play_success": 35,
@@ -659,14 +660,28 @@ def run_scoring(
         r[0]
         for r in con.execute("SELECT DISTINCT fingerprint FROM norm_source").fetchall()
     ]
+    meta_by_fp: dict[str, tuple[str, str]] = {}
+    try:
+        for fp_m, name_m, api_m in con.execute(
+            "SELECT n.fingerprint, COALESCE(r.name, ''), COALESCE(r.api, '') "
+            "FROM norm_source n JOIN raw_source r ON r.id = n.raw_id"
+        ).fetchall():
+            meta_by_fp.setdefault(str(fp_m), (str(name_m), str(api_m)))
+    except sqlite3.OperationalError:
+        pass
 
     scores = []
+    skipped_adult = 0
     for fp in fps:
         # 跳过已 deny 的
         state = con.execute(
             "SELECT state FROM list_state WHERE fingerprint=?", (fp,)
         ).fetchone()
         if state and state[0] == "deny":
+            continue
+        name_m, api_m = meta_by_fp.get(str(fp), ("", ""))
+        if is_adult_source(name_m, api_m):
+            skipped_adult += 1
             continue
         s = score_fingerprint(con, fp)
         save_score(con, s, timeslot, now)
@@ -678,6 +693,7 @@ def run_scoring(
     scores.sort(key=lambda s: s["total_score"], reverse=True)
     summary = {
         "total_scored": len(scores),
+        "skipped_adult": skipped_adult,
         "hard_pass": sum(1 for s in scores if s["hard_pass"]),
         "hard_fail": sum(1 for s in scores if not s["hard_pass"]),
         "evidence_coverage": {

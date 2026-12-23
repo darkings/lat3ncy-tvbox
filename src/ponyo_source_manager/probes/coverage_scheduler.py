@@ -114,6 +114,13 @@ def load_priority_active_fps(
             "SELECT DISTINCT fingerprint FROM drpy_test_result WHERE success=1 AND tested_at >= ?",
             (cutoff,),
         ),
+        (
+            "SELECT DISTINCT s.fingerprint FROM score_snapshot s "
+            "LEFT JOIN list_state ls ON ls.fingerprint = s.fingerprint "
+            "WHERE s.total_score >= 50 AND s.scored_at >= ? "
+            "AND COALESCE(ls.state, 'candidate') <> 'deny'",
+            (cutoff,),
+        ),
     )
     for sql, params in queries:
         try:
