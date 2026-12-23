@@ -1301,6 +1301,8 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private final Handler mmHandler = new Handler();
+    private long lastDpadSwitchAt = 0L;
+    private boolean numericChannelSubmitted = false;
     private Runnable mLongPressRunnable;
     private static final long LONG_PRESS_DELAY = 800;
     @Override
@@ -1327,41 +1329,53 @@ public class LivePlayActivity extends BaseActivity {
             }
             if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO || keyCode == KeyEvent.KEYCODE_HELP) {
                 showSettingGroup();
+                return true;
             } else if (!isListOrSettingLayoutVisible()) {
+                long nowMs = System.currentTimeMillis();
                 switch (keyCode) {
                     case KeyEvent.KEYCODE_DPAD_UP:
+                        if (event.getRepeatCount() > 0 && nowMs - lastDpadSwitchAt < 250L) return true;
+                        lastDpadSwitchAt = nowMs;
                         if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
                             playNext();
                         else
                             playPrevious();
-                        break;
+                        return true;
                     case KeyEvent.KEYCODE_DPAD_DOWN:
+                        if (event.getRepeatCount() > 0 && nowMs - lastDpadSwitchAt < 250L) return true;
+                        lastDpadSwitchAt = nowMs;
                         if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
                             playPrevious();
                         else
                             playNext();
-                        break;
+                        return true;
                     case KeyEvent.KEYCODE_DPAD_LEFT:
                         if(isBack){
                             showProgressBars(true);
                         }else{
+                            if (event.getRepeatCount() > 0 && nowMs - lastDpadSwitchAt < 250L) return true;
+                            lastDpadSwitchAt = nowMs;
                             playPreSource();
                         }
-                        break;
+                        return true;
                     case KeyEvent.KEYCODE_DPAD_RIGHT:
                         if(isBack){
                             showProgressBars(true);
                         }else{
+                            if (event.getRepeatCount() > 0 && nowMs - lastDpadSwitchAt < 250L) return true;
+                            lastDpadSwitchAt = nowMs;
                             playNextSource();
                         }
-                        break;
+                        return true;
                     case KeyEvent.KEYCODE_DPAD_CENTER:
                     case KeyEvent.KEYCODE_ENTER:
                     case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                        // L08: 数字输入中按确认键立即提交，不再等 2500ms
+                        // L08: 数字输入中按确认键立即提交，不再等 2500ms；抑制紧随的 ACTION_UP 打开列表
                         if (selectedChannelNumber > 0) {
+                            numericChannelSubmitted = true;
                             mHandler.removeCallbacks(mPlaySelectedChannel);
                             mHandler.post(mPlaySelectedChannel);
+                            return true;
                         }
                         break;
                     default:
@@ -1373,12 +1387,18 @@ public class LivePlayActivity extends BaseActivity {
                             break;
                         }
                         numericKeyDown(keyCode);
+                        return true;
                 }
             }
         } else if (event.getAction() == KeyEvent.ACTION_UP) {
             if (!isListOrSettingLayoutVisible()) {
                 if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && event.getRepeatCount() == 0) {
+                    if (numericChannelSubmitted) {
+                        numericChannelSubmitted = false;
+                        return true;
+                    }
                     showChannelList();
+                    return true;
                 }
             }
         }
@@ -1441,6 +1461,7 @@ public class LivePlayActivity extends BaseActivity {
             mVideoView = null;
         }
         mHandler.removeCallbacksAndMessages(null);
+        mmHandler.removeCallbacksAndMessages(null);
         if (countDownTimer != null) {
             countDownTimer.cancel();
             countDownTimer = null;

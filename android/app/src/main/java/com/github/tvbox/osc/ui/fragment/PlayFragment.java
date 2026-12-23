@@ -1605,7 +1605,6 @@ public class PlayFragment extends BaseLazyFragment {
         mController.stopOther();
         resetDanmuState();
         if(mVideoView!=null) mVideoView.release();
-        ImgUtil.clearMemoryCache();
         subtitleCacheKey = mVodInfo.sourceKey + "-" + mVodInfo.id + "-" + mVodInfo.playFlag + "-" + mVodInfo.playIndex+ "-" + vs.name + "-subt";
         progressKey = mVodInfo.sourceKey + mVodInfo.id + mVodInfo.playFlag + mVodInfo.playIndex + vs.name;
         startResolvePlayUrlTimeout();
@@ -1970,7 +1969,10 @@ public class PlayFragment extends BaseLazyFragment {
         LOG.i("echo-resolvePlayUrl timeout, try next line");
         if (sourceViewModel != null) sourceViewModel.cancelPlayRequest();
         stopParse();
-        if (!tryNextLineIfEnabled()) setTip("获取播放地址超时", false, true);
+        if (!tryNextLineIfEnabled()) {
+            setTip("获取播放地址超时", false, true);
+            if (mController != null) mController.showErrorPanel("获取播放地址超时");
+        }
     }
 
     void handleResolvePlayUrlFailed(String err) {
@@ -1980,6 +1982,7 @@ public class PlayFragment extends BaseLazyFragment {
         if (tryNextLineIfEnabled()) return;
         cancelPlayTimeout();
         setTip(err, false, true);
+        if (mController != null) mController.showErrorPanel(err);
     }
 
     void handleSwitchLinePlayTimeout() {
@@ -1993,10 +1996,16 @@ public class PlayFragment extends BaseLazyFragment {
         LOG.i("echo-switchLinePlay timeout, try next line");
         stopParse();
         if (hasAutoSwitchedPlayer) {
-            if (!tryNextLineIfEnabled()) setTip("播放超时", false, true);
+            if (!tryNextLineIfEnabled()) {
+                setTip("播放超时", false, true);
+                if (mController != null) mController.showErrorPanel("播放超时");
+            }
             return;
         }
-        if (!autoRetry()) setTip("播放超时", false, true);
+        if (!autoRetry()) {
+            setTip("播放超时", false, true);
+            if (mController != null) mController.showErrorPanel("播放超时");
+        }
     }
 
     void stopParse() {

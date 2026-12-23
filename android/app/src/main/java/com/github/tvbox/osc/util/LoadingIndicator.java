@@ -131,7 +131,7 @@ public final class LoadingIndicator {
                 progressBar.getContext().getContentResolver(),
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f);
 
-        if (animatorScale <= 0f) {
+        if (animatorScale <= 0f || MotionHelper.isReduceMotion()) {
             // reduced-motion：按当前场景映射到对应的静态版
             int staticRes = resolveStaticDrawable();
             progressBar.setIndeterminateDrawable(

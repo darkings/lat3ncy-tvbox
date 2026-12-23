@@ -108,7 +108,7 @@ public class SubtitleDialog extends BaseDialog {
         int timeDelay = SubtitleHelper.getTimeDelay();
         String timeStr = "0";
         if (timeDelay != 0) {
-            double dbTimeDelay = timeDelay/1000;
+            double dbTimeDelay = timeDelay / 1000.0;
             timeStr = Double.toString(dbTimeDelay);
         }
         subtitleTimeText.setText(timeStr);

@@ -2,6 +2,7 @@ package com.github.tvbox.osc.callback;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -52,6 +53,21 @@ public class EmptyCallback extends Callback {
         return R.layout.loadsir_empty_layout;
     }
 
+    private static Context unwrapOwner(Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof Activity) {
+                return current;
+            }
+            Context base = ((ContextWrapper) current).getBaseContext();
+            if (base == current) {
+                break;
+            }
+            current = base;
+        }
+        return context;
+    }
+
     @Override
     protected void onViewCreate(Context context, View view) {
         super.onViewCreate(context, view);
@@ -75,8 +91,9 @@ public class EmptyCallback extends Callback {
             }
         }
 
-        final EmptyState state = STATES.get(context);
-        final EmptyActionListener listener = ACTIONS.get(context);
+        Context owner = unwrapOwner(context);
+        final EmptyState state = STATES.get(owner) != null ? STATES.get(owner) : STATES.get(context);
+        final EmptyActionListener listener = ACTIONS.get(owner) != null ? ACTIONS.get(owner) : ACTIONS.get(context);
 
         TextView tvTitle = view.findViewById(R.id.tvEmptyTitle);
         TextView tvBody = view.findViewById(R.id.tvEmptyBody);

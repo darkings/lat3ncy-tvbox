@@ -295,17 +295,7 @@ public class FastSearchActivity extends BaseActivity {
     }
 
     private void setPosterFocusScale(View itemView, boolean focused) {
-        if (itemView == null) return;
-        if (focused) {
-            itemView.bringToFront();
-        }
-        float scale = focused ? POSTER_FOCUS_SCALE : 1.0f;
-        itemView.animate()
-                .scaleX(scale)
-                .scaleY(scale)
-                .setDuration(POSTER_FOCUS_ANIM_DURATION)
-                .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f))
-                .start();
+        com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, focused);
     }
 
     private void initViewModel() {

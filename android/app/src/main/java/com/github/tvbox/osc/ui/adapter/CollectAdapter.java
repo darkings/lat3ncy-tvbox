@@ -86,6 +86,7 @@ public class CollectAdapter extends BaseQuickAdapter<VodCollect, BaseViewHolder>
 
     @Override
     protected void convert(BaseViewHolder helper, VodCollect item) {
+        com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         boolean selected = editMode && selectedKeys.contains(keyOf(item));
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forName(item == null ? "" : item.name);
 

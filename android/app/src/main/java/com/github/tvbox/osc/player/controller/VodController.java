@@ -372,13 +372,18 @@ public class VodController extends BaseController {
 
     int videoPlayState = 0;
 
+    @SuppressLint("SimpleDateFormat")
+    private final SimpleDateFormat hudTimeFormat = new SimpleDateFormat("HH:mm");
+
     private final Runnable myRunnable2 = new Runnable() {
         @SuppressLint("SetTextI18n")
         @Override
         public void run() {
-            Date date = new Date();
-            @SuppressLint("SimpleDateFormat") SimpleDateFormat timeFormat = new SimpleDateFormat("hh:mm a");
-            mPlayPauseTime.setText(timeFormat.format(date));
+            if (previewMode) {
+                mHandler.postDelayed(this, 1000);
+                return;
+            }
+            mPlayPauseTime.setText(hudTimeFormat.format(new Date()));
             long mSpeed = mControlWrapper.getTcpSpeed();
             // show=true：速度为 0 也显示（0B/s），加载时网速一直可见
             String speed = PlayerHelper.getDisplaySpeed(mSpeed,true);
@@ -441,6 +446,13 @@ public class VodController extends BaseController {
     }
 
     /** 错误态面板：错误类型 + 重试/换线/返回详情，替代藏在"更多"里的重播/刷新。 */
+    public void showErrorPanel(String reason) {
+        if (mErrorText != null && reason != null && !reason.trim().isEmpty()) {
+            mErrorText.setText(reason);
+        }
+        showErrorPanel();
+    }
+
     private void showErrorPanel() {
         if (mErrorPanel == null) return;
         mErrorPanel.setVisibility(View.VISIBLE);
@@ -1708,6 +1720,30 @@ public class VodController extends BaseController {
     private long simSlideOffset = 0;
     private long lastSlideTime = 0;
 
+    private int simSeekRepeatCount = 0;
+
+    public static long computeSeekDeltaMs(int repeatCount, boolean forward) {
+        long step;
+        if (repeatCount >= 16) {
+            step = 60_000L;
+        } else if (repeatCount >= 8) {
+            step = 30_000L;
+        } else if (repeatCount >= 3) {
+            step = 15_000L;
+        } else {
+            step = 10_000L;
+        }
+        return forward ? step : -step;
+    }
+
+    public static long clampSeekTarget(long currentMs, long deltaMs, long durationMs) {
+        if (durationMs <= 0) return Math.max(0L, currentMs);
+        long target = currentMs + deltaMs;
+        if (target < 0L) return 0L;
+        if (target > durationMs) return durationMs;
+        return target;
+    }
+
     public void tvSlideStop() {
         if (!simSlideStart)
             return;
@@ -1717,6 +1753,7 @@ public class VodController extends BaseController {
         simSlideStart = false;
         simSeekPosition = 0;
         simSlideOffset = 0;
+        simSeekRepeatCount = 0;
     }
     public void tvSlideStart(int dir) {
         int duration = safeTimeMs(mControlWrapper.getDuration());
@@ -1724,25 +1761,19 @@ public class VodController extends BaseController {
             return;
 
         long currentTime = System.currentTimeMillis();
-        final int baseSkip = 10000; // 基础跳转10秒
-        final float accelerationFactor = 2.0f; // 连续操作时的加速因子
-        final long threshold = 800; // 操作间隔阈值500ms
+        final long threshold = 800;
 
-        if (!simSlideStart) {
+        if (!simSlideStart || currentTime - lastSlideTime > threshold) {
             simSlideStart = true;
-            simSlideOffset = (long) baseSkip * dir;
+            simSeekRepeatCount = 0;
+            simSlideOffset = computeSeekDeltaMs(0, dir > 0);
         } else {
-            if (currentTime - lastSlideTime <= threshold) {
-                simSlideOffset += (baseSkip * accelerationFactor * dir);
-            } else {
-                simSlideOffset = (long) baseSkip * dir;
-            }
+            simSeekRepeatCount++;
+            simSlideOffset += computeSeekDeltaMs(simSeekRepeatCount, dir > 0);
         }
         lastSlideTime = currentTime;
         int currentPosition = safeTimeMs(mControlWrapper.getCurrentPosition());
-        int position = (int) (currentPosition + simSlideOffset);
-        if (position > duration) position = duration;
-        if (position < 0) position = 0;
+        int position = (int) clampSeekTarget(currentPosition, simSlideOffset, duration);
         updateSeekUI(currentPosition, position, duration);
         simSeekPosition = position;
     }
@@ -1757,7 +1788,12 @@ public class VodController extends BaseController {
             // 快退：向左箭头
             mProgressIcon.setImageResource(R.drawable.icon_pre);
         }
-        mProgressText.setText(stringForTime(seekTo) + " / " + stringForTime(duration));
+        long diffMs = (long) seekTo - curr;
+        String sign = diffMs >= 0 ? "+" : "-";
+        mProgressText.setText(
+                stringForTime(seekTo) + " / " + stringForTime(duration)
+                        + " (" + sign + stringForTime((int) Math.abs(diffMs)) + ")"
+        );
         mHandler.sendEmptyMessage(1000);
         mHandler.removeMessages(1001);
         mHandler.sendEmptyMessageDelayed(1001, 1000);
@@ -1830,7 +1866,10 @@ public class VodController extends BaseController {
             public void run() {
                 if (!isBottomVisible()) return;
                 rebuildPrimaryRowFocusChain();
-                View target = firstPrimaryRowFocus();
+                // 优先聚焦进度条，避免刚唤出底栏误按确认直接跳过本集
+                View target = (mSeekBar != null && mSeekBar.getVisibility() == VISIBLE && mSeekBar.isEnabled())
+                        ? mSeekBar
+                        : firstPrimaryRowFocus();
                 if (target != null) {
                     target.setFocusableInTouchMode(true);
                     target.requestFocus();
@@ -1848,7 +1887,10 @@ public class VodController extends BaseController {
             public void run() {
                 if (!isBottomVisible()) return;
                 rebuildPrimaryRowFocusChain();
-                View target = firstPrimaryRowFocus();
+                // 优先聚焦进度条，避免刚唤出底栏误按确认直接跳过本集
+                View target = (mSeekBar != null && mSeekBar.getVisibility() == VISIBLE && mSeekBar.isEnabled())
+                        ? mSeekBar
+                        : firstPrimaryRowFocus();
                 if (target != null) {
                     target.setFocusableInTouchMode(true);
                     target.requestFocus();
@@ -1911,16 +1953,13 @@ public class VodController extends BaseController {
         if (action == KeyEvent.ACTION_DOWN) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                 if (isInPlayback) {
-                    // 提示显示期间：左键按下即直接回到片头（不区分长按/短按，不触发快退）。
-                    if (isSeekStartTipShowing()) {
-                        if (event.getRepeatCount() == 0) {
-                            isLongPressSeekHandled = true;
-                            seekToBeginning();
-                        }
-                        // 提示显示期间，左键一律消费掉，不做快退
+                    // 提示显示期间：长按左键回到片头，短按正常快退避免误丢观看进度
+                    if (isSeekStartTipShowing() && event.getRepeatCount() >= 4) {
+                        isLongPressSeekHandled = true;
+                        seekToBeginning();
                         return true;
                     }
-                    // 提示已消失：左键为连续快退
+                    // 提示已消失或短按：左键为连续快退
                     tvSlideStart(-1);
                     return true;
                 }
@@ -2174,7 +2213,9 @@ public class VodController extends BaseController {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        mHandler.removeCallbacks(myRunnable2);
+        mHandler.removeCallbacksAndMessages(null);
+        if (myHandle != null) myHandle.removeCallbacksAndMessages(null);
+        if (mmHandler != null) mmHandler.removeCallbacksAndMessages(null);
     }
 
 

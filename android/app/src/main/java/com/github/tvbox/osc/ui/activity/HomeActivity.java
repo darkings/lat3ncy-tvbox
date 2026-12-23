@@ -198,21 +198,11 @@ public class HomeActivity extends BaseActivity {
                             TextView textView = view.findViewById(R.id.tvTitle);
                             textView.getPaint().setFakeBoldText(false);
                             if (sortFocused == p) {
-                                view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(200)
-                                        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f)).start();
+                                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, true);
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
                             } else {
-                            if (!Hawk.get(HawkConfig.REDUCE_MOTION, false)) {
+                                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, false);
                                 contentLayout.invalidate();
-                                view.animate().scaleX(1.0f).scaleY(1.0f).setDuration(180)
-                                        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.3f, 0f, 0.8f, 0.15f))
-                                        .withEndAction(() -> contentLayout.invalidate())
-                                        .start();
-                            } else {
-                                view.setScaleX(1.0f);
-                                view.setScaleY(1.0f);
-                                contentLayout.invalidate();
-                            }
                                 MovieSort.SortData selectedData = sortAdapter.getItem(p);
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(
                                         selectedData != null && selectedData.select
@@ -241,14 +231,7 @@ public class HomeActivity extends BaseActivity {
                     HomeActivity.this.currentView = view;
                     HomeActivity.this.isDownOrUp = false;
                     HomeActivity.this.sortChange = true;
-                    // 减动效模式：跳过焦点缩放动画
-                    if (!Hawk.get(HawkConfig.REDUCE_MOTION, false)) {
-                        view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(200)
-                                .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.05f, 0.7f, 0.1f, 1f)).start();
-                    } else {
-                        view.setScaleX(1.05f);
-                        view.setScaleY(1.05f);
-                    }
+                    com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, true);
                     TextView textView = view.findViewById(R.id.tvTitle);
                     textView.getPaint().setFakeBoldText(true);
                     textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
@@ -295,7 +278,9 @@ public class HomeActivity extends BaseActivity {
                 if (!(baseLazyFragment instanceof GridFragment)) {
                     return false;
                 }
-                return !((GridFragment) baseLazyFragment).isLoad();
+                // 仅在加载中且无错误/空态重试按钮时阻断下移，避免 Error/Empty 页焦点困在顶栏
+                GridFragment gf = (GridFragment) baseLazyFragment;
+                return gf.isRequesting();
             }
         });
         View.OnClickListener refreshTopBarListener = new View.OnClickListener() {
@@ -917,6 +902,10 @@ public class HomeActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        boolean reduce = com.github.tvbox.osc.util.MotionHelper.refreshReduceMotion();
+        if (this.ponyoTopBar != null) {
+            this.ponyoTopBar.setReduceMotion(reduce);
+        }
         refreshTopInfoTextSize();
         mHandler.removeCallbacks(refreshTopInfoTextSizeRunnable);
         mHandler.postDelayed(refreshTopInfoTextSizeRunnable, 350);

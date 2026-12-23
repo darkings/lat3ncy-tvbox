@@ -189,6 +189,10 @@ public class SettingActivity extends BaseActivity {
             mHandler.removeCallbacks(mDataRunnable);
             int keyCode = event.getKeyCode();
             if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && mGridView != null && mGridView.hasFocus()) {
+                // 右移进入右侧设置页前立即同步挂起的分类切换，防止焦点进入旧页面
+                if (mDataRunnable != null) {
+                    mDataRunnable.run();
+                }
                 int page = mViewPager == null ? defaultSelected : mViewPager.getCurrentItem();
                 if (page >= 0 && page < fragments.size()
                         && fragments.get(page) instanceof ModelSettingFragment
@@ -224,7 +228,9 @@ public class SettingActivity extends BaseActivity {
             }
         } else {
             AppManager.getInstance().finishActivity(HomeActivity.class);
-            jumpActivity(HomeActivity.class);
+            android.content.Intent intent = new android.content.Intent(this, HomeActivity.class);
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
             finish();
             return;
         }

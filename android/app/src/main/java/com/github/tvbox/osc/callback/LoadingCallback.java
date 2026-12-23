@@ -87,27 +87,19 @@ public class LoadingCallback extends Callback {
             btnRetry.setVisibility(View.GONE);
         }
 
-        // ProgressBar 不会保证自动 start AnimatedVectorDrawable，这里显式启动。
-        startLoadingDrawables(view);
-
-        if (content != null) {
-            // 0-300ms 不闪烁：先隐藏内容，延迟显示
-            content.setVisibility(View.INVISIBLE);
-            view.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (content.getVisibility() == View.INVISIBLE) {
-                        content.setVisibility(View.VISIBLE);
-                        startLoadingDrawables(view);
-                    }
+        final Runnable showContentRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (content != null && content.getVisibility() == View.INVISIBLE) {
+                    content.setVisibility(View.VISIBLE);
+                    startLoadingDrawables(view);
                 }
-            }, SHOW_DELAY_MS);
-        }
-        // 8s 仍未完成则提供重试退路（页面 bindRetry 后生效）
-        if (btnRetry != null && retry != null) {
-            view.postDelayed(new Runnable() {
-                @Override
-                public void run() {
+            }
+        };
+        final Runnable showRetryRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (btnRetry != null && retry != null) {
                     btnRetry.setVisibility(View.VISIBLE);
                     btnRetry.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -117,8 +109,36 @@ public class LoadingCallback extends Callback {
                     });
                     btnRetry.requestFocus();
                 }
-            }, RETRY_DELAY_MS);
+            }
+        };
+        view.setTag(R.id.llLoadingContent, new Runnable[]{showContentRunnable, showRetryRunnable});
+
+        // ProgressBar 不会保证自动 start AnimatedVectorDrawable，这里显式启动。
+        startLoadingDrawables(view);
+
+        if (content != null) {
+            // 0-300ms 不闪烁：先隐藏内容，延迟显示
+            content.setVisibility(View.INVISIBLE);
+            view.postDelayed(showContentRunnable, SHOW_DELAY_MS);
         }
+        // 8s 仍未完成则提供重试退路（页面 bindRetry 后生效）
+        if (btnRetry != null && retry != null) {
+            view.postDelayed(showRetryRunnable, RETRY_DELAY_MS);
+        }
+    }
+
+    @Override
+    public void onDetach() {
+        View root = getRootView();
+        if (root != null) {
+            Object tag = root.getTag(R.id.llLoadingContent);
+            if (tag instanceof Runnable[]) {
+                for (Runnable r : (Runnable[]) tag) {
+                    root.removeCallbacks(r);
+                }
+            }
+        }
+        super.onDetach();
     }
 
     /**
@@ -183,6 +203,9 @@ public class LoadingCallback extends Callback {
     }
 
     private static void startIfAnimatable(View view) {
+        if (com.github.tvbox.osc.util.MotionHelper.isReduceMotion()) {
+            return;
+        }
         Drawable drawable = null;
         if (view instanceof ProgressBar) {
             drawable = ((ProgressBar) view).getIndeterminateDrawable();

@@ -536,9 +536,15 @@ public class DetailActivity extends BaseActivity {
                 List<VodInfo.VodSeries> seriesList = getCurrentSeriesList();
                 if (vodInfo != null && !seriesList.isEmpty() && position >= 0 && position < seriesList.size()) {
                     boolean reload = false;
+                    int prevSelected = -1;
                     for (int j = 0; j < seriesList.size(); j++) {
-                        seriesAdapter.getData().get(j).selected = false;
-                        seriesAdapter.notifyItemChanged(j);
+                        if (seriesAdapter.getData().get(j).selected) {
+                            prevSelected = j;
+                            seriesAdapter.getData().get(j).selected = false;
+                        }
+                    }
+                    if (prevSelected >= 0 && prevSelected != position) {
+                        seriesAdapter.notifyItemChanged(prevSelected);
                     }
                     //解决倒叙不刷新
                     if (vodInfo.playIndex != position) {
@@ -1263,9 +1269,15 @@ public class DetailActivity extends BaseActivity {
                 } else if (event.obj instanceof Integer) {
                     int index = (int) event.obj;
                     List<VodInfo.VodSeries> playingList = getCurrentSeriesList();
+                    int prevSelected = -1;
                     for (int j = 0; j < playingList.size(); j++) {
-                        seriesAdapter.getData().get(j).selected = false;
-                        seriesAdapter.notifyItemChanged(j);
+                        if (seriesAdapter.getData().get(j).selected) {
+                            prevSelected = j;
+                            seriesAdapter.getData().get(j).selected = false;
+                        }
+                    }
+                    if (prevSelected >= 0 && prevSelected != index) {
+                        seriesAdapter.notifyItemChanged(prevSelected);
                     }
                     seriesAdapter.getData().get(index).selected = true;
                     seriesAdapter.notifyItemChanged(index);
@@ -1798,7 +1810,7 @@ public class DetailActivity extends BaseActivity {
         }
         fullWindows = full;
         if (playFragment != null) {
-            playFragment.setAutoSwitchLineEnabled(!fullWindows);
+            playFragment.setAutoSwitchLineEnabled(Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true));
             playFragment.setPreviewMode(!fullWindows);
         }
         llPlayerFragmentContainer.setVisibility(fullWindows || showPreview ? View.VISIBLE : View.GONE);

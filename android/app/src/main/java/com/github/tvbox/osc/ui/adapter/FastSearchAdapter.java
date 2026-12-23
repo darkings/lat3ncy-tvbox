@@ -33,6 +33,7 @@ public class FastSearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
 
     @Override
     protected void convert(BaseViewHolder helper, Movie.Video item) {
+        com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
         SourceBean source = item == null ? null : ApiConfig.get().getSource(item.sourceKey);
         String sourceName = source == null ? "来源" : source.getName();

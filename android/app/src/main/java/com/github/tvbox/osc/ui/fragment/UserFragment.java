@@ -88,21 +88,22 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
         return this;
     }
 
+    private Boolean lastRecStyle;
+
     @Override
     protected void onFragmentResume() {
         super.onFragmentResume();
-        if (Hawk.get(HawkConfig.HOME_REC_STYLE, false)) {
+        boolean recStyle = Hawk.get(HawkConfig.HOME_REC_STYLE, false);
+        if (lastRecStyle == null || lastRecStyle != recStyle) {
+            lastRecStyle = recStyle;
             tvHotList.setVisibility(View.VISIBLE);
-            tvHotList.setHasFixedSize(true);
-            tvHotList.setLayoutManager(new V7GridLayoutManager(this.mContext, 5));
-            int paddingLeft = getResources().getDimensionPixelSize(R.dimen.vs_0);
-            int paddingTop = getResources().getDimensionPixelSize(R.dimen.vs_20);
-            int paddingRight = getResources().getDimensionPixelSize(R.dimen.vs_0);
-            int paddingBottom = getResources().getDimensionPixelSize(R.dimen.vs_20);
-            tvHotList.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
-        } else {
-            tvHotList.setVisibility(View.VISIBLE);
-            tvHotList.setLayoutManager(new V7LinearLayoutManager(this.mContext, V7LinearLayoutManager.HORIZONTAL, false));
+            if (recStyle) {
+                tvHotList.setHasFixedSize(true);
+                tvHotList.setLayoutManager(new V7GridLayoutManager(this.mContext, 5));
+            } else {
+                tvHotList.setHasFixedSize(false);
+                tvHotList.setLayoutManager(new V7LinearLayoutManager(this.mContext, V7LinearLayoutManager.HORIZONTAL, false));
+            }
             int paddingLeft = getResources().getDimensionPixelSize(R.dimen.vs_0);
             int paddingTop = getResources().getDimensionPixelSize(R.dimen.vs_20);
             int paddingRight = getResources().getDimensionPixelSize(R.dimen.vs_0);
@@ -244,12 +245,12 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
         tvHotList.setOnItemListener(new TvRecyclerView.OnItemListener() {
             @Override
             public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
-                itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start();
+                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, false);
             }
 
             @Override
             public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
-                itemView.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start();
+                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, true);
             }
 
             @Override
@@ -355,13 +356,9 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
     private View.OnFocusChangeListener focusChangeListener = new View.OnFocusChangeListener() {
         @Override
         public void onFocusChange(View v, boolean hasFocus) {
-            if (hasFocus) {
-                v.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start();
-                if (getActivity() instanceof HomeActivity) {
-                    ((HomeActivity) getActivity()).showPonyoReview();
-                }
-            } else {
-                v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start();
+            com.github.tvbox.osc.util.MotionHelper.applyFocusScale(v, hasFocus);
+            if (hasFocus && getActivity() instanceof HomeActivity) {
+                ((HomeActivity) getActivity()).showPonyoReview();
             }
         }
     };

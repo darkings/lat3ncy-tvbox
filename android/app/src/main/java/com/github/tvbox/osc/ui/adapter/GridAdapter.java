@@ -34,6 +34,7 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
 
     @Override
     protected void convert(BaseViewHolder helper, Movie.Video item) {
+        com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
         if (mShowList) {
             helper.setText(R.id.tvNote, item == null ? "" : item.note);

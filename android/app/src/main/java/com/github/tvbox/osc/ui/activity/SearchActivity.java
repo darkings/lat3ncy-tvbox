@@ -159,7 +159,9 @@ public class SearchActivity extends BaseActivity {
         if (searchPaused) {
             resumePausedSearches();
         }
-        requestSearchFocusWhenReady();
+        if (searchAdapter == null || searchAdapter.getData().isEmpty()) {
+            requestSearchFocusWhenReady();
+        }
         applySearchWordMode();
         if (aggregateSearchMode) {
             refreshSearchHistoryWords();
@@ -296,8 +298,11 @@ public class SearchActivity extends BaseActivity {
             @Override
             public void onClick(View v) {
                 FastClickCheckUtil.check(v);
-                initData();
+                searchTitle = "";
                 etSearch.setText("");
+                if (searchAdapter != null) {
+                    searchAdapter.setNewData(new ArrayList<>());
+                }
             }
         });
 

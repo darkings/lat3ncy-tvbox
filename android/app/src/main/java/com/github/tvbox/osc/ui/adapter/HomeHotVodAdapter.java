@@ -33,6 +33,7 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
 
     @Override
     protected void convert(BaseViewHolder helper, Movie.Video item) {
+        com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
 
         // Delete mode remains a data action, but no longer paints a full-card overlay.

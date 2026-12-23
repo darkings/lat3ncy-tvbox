@@ -143,6 +143,10 @@ public class PonyoTopBarView extends View {
     public void setReduceMotion(boolean reduceMotion) {
         this.reduceMotion = reduceMotion;
         frame = 0;
+        handler.removeCallbacks(tick);
+        if (running && !reduceMotion && getVisibility() == VISIBLE) {
+            handler.post(tick);
+        }
         invalidate();
     }
 
@@ -171,7 +175,18 @@ public class PonyoTopBarView extends View {
         super.onAttachedToWindow();
         running = true;
         handler.removeCallbacks(tick);
-        handler.post(tick);
+        if (!reduceMotion && getVisibility() == VISIBLE) {
+            handler.post(tick);
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        handler.removeCallbacks(tick);
+        if (running && !reduceMotion && visibility == VISIBLE) {
+            handler.post(tick);
+        }
     }
 
     @Override

@@ -277,6 +277,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 FastClickCheckUtil.check(v);
                 boolean enable = !Hawk.get(HawkConfig.REDUCE_MOTION, false);
                 Hawk.put(HawkConfig.REDUCE_MOTION, enable);
+                com.github.tvbox.osc.util.MotionHelper.setReduceMotion(enable);
                 tvReduceMotion.setChecked(enable);
             }
         });

@@ -123,12 +123,30 @@ public class ImgUtil {
         load(url, view, roundingRadius, newWidth, newHeight, null);
     }
 
+    private static com.bumptech.glide.RequestManager safeGlide(ImageView view) {
+        if (view != null && view.getContext() != null) {
+            android.content.Context ctx = view.getContext();
+            if (ctx instanceof android.app.Activity) {
+                android.app.Activity act = (android.app.Activity) ctx;
+                if (act.isFinishing() || (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1 && act.isDestroyed())) {
+                    return Glide.with(App.getInstance());
+                }
+            }
+            try {
+                return Glide.with(view);
+            } catch (Throwable ignored) {
+            }
+        }
+        return Glide.with(App.getInstance());
+    }
+
     public static void load(String url, ImageView view, int roundingRadius, int newWidth, int newHeight, String label, ImageView.ScaleType scaleType) {
         view.setScaleType(scaleType);
         if (roundingRadius <= 0) roundingRadius = 1;
         Drawable placeholder = createImagePlaceholderDrawable(newWidth, newHeight, roundingRadius);
         Drawable fallback = placeholder;
         if (isInvalidImageUrl(url)) {
+            safeGlide(view).clear(view);
             view.setImageDrawable(fallback);
             return;
         }
@@ -140,7 +158,7 @@ public class ImgUtil {
         if (newWidth > 0 && newHeight > 0) {
             options = options.override(newWidth, newHeight);
         }
-        Glide.with(App.getInstance())
+        safeGlide(view)
                 .asBitmap()
                 .load(getUrl(url))
                 .placeholder(placeholder)
@@ -156,6 +174,7 @@ public class ImgUtil {
         Drawable fallback = createImagePlaceholderDrawable(newWidth, newHeight, roundingRadius);
         Drawable placeholder = createImagePlaceholderDrawable(newWidth, newHeight, roundingRadius);
         if (isInvalidImageUrl(url)) {
+            safeGlide(view).clear(view);
             view.setImageDrawable(fallback);
             return;
         }
@@ -167,7 +186,7 @@ public class ImgUtil {
         if (newWidth > 0 && newHeight > 0) {
             options = options.override(newWidth, newHeight);
         }
-        Glide.with(App.getInstance())
+        safeGlide(view)
                 .asBitmap()
                 .load(getUrl(url))
                 .placeholder(placeholder)

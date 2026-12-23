@@ -87,6 +87,7 @@ public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
 
     @Override
     protected void convert(BaseViewHolder helper, VodInfo item) {
+        com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         boolean selected = editMode && selectedKeys.contains(keyOf(item));
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVodInfo(item);
 

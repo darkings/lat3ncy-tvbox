@@ -229,12 +229,12 @@ public class GridFragment extends BaseLazyFragment {
         mGridView.setOnItemListener(new TvRecyclerView.OnItemListener() {
             @Override
             public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
-                itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(300).setInterpolator(new BounceInterpolator()).start();
+                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, false);
             }
 
             @Override
             public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
-                itemView.animate().scaleX(1.05f).scaleY(1.05f).setDuration(300).setInterpolator(new BounceInterpolator()).start();
+                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, true);
             }
 
             @Override
@@ -472,6 +472,10 @@ public class GridFragment extends BaseLazyFragment {
 
     public boolean isLoad() {
         return isLoad || !mGrids.empty(); //如果有缓存页的话也可以认为是加载了数据的
+    }
+
+    public boolean isRequesting() {
+        return isRequesting;
     }
 
     public boolean shouldReloadOnSelect() {

@@ -251,7 +251,6 @@
                 android:clipToPadding="false"
                 android:focusable="true"
                 android:nextFocusLeft="@id/tvFavorite"
-                 android:nextFocusUp="@id/tvFavorite"
                 android:nextFocusDown="@id/tvHotList"
                 android:orientation="horizontal"
                 android:paddingLeft="@dimen/vs_16"
