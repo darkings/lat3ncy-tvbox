@@ -128,22 +128,23 @@ def test_A05_compose_and_children_api_healthcheck():
 
 
 def test_A06_scheduler_crontab_generation(tmp_path):
-    """A06: scheduler --phase crontab 输出符合要求的指令。"""
+    """A06: scheduler --phase crontab 输出拆分阶段且符合规范的托管任务。"""
     cmd = [sys.executable, "-m", "ponyo_source_manager.scheduler", "--phase", "crontab"]
     res = subprocess.run(
         cmd, cwd=str(SOURCE_MANAGER_DIR), capture_output=True, text=True
     )
     assert res.returncode == 0
+    assert "# BEGIN PONYO MANAGED" in res.stdout
+    assert "# END PONYO MANAGED" in res.stdout
     assert "ponyo_source_manager.scheduler" in res.stdout
     managed_jobs = [
         line for line in res.stdout.splitlines() if line and not line.startswith("#")
     ]
-    assert len(managed_jobs) == 1
-    assert "--phase full" in managed_jobs[0]
-    assert "--phase quick" not in res.stdout
-    assert "--phase deep" not in res.stdout
-    assert "--phase scoring" not in res.stdout
-    assert "--phase publish" not in res.stdout
+    assert len(managed_jobs) >= 4
+    assert any("--phase quick" in line for line in managed_jobs)
+    assert any("--phase deep" in line for line in managed_jobs)
+    assert any("--phase scoring" in line for line in managed_jobs)
+    assert any("daily_publish.py" in line for line in managed_jobs)
 
 
 def test_A06_full_pipeline_is_strictly_sequential(monkeypatch, tmp_path):

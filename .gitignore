@@ -100,10 +100,19 @@ docs/assets/
 
 # ── tools 下的临时调试脚本与 UI dump ──
 tools/md3_res/_*
+tools/md3_res/cdn_*
+tools/md3_res/gh_*
 tools/md3_res/MaterialSymbolsRounded.ttf
 tools/*.xml
 tools/_*.py
 tools/*.png
+android/build*.txt
+android/build*.log
+android/hs_err*.log
+android/replay_pid*.log
+android/ui_current.xml
+android/test_*.png
+android/ponyo_debug_*.png
 
 # ── 根目录临时脚本与截图 ──
 /*.png

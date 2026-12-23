@@ -96,18 +96,22 @@ http://media.invalid/cctv1.m3u8
 
 
 def test_parse_live_channel_routes_deduplicates_by_normalized_name():
-    """任务5：归一化后去重——同一频道只保留第一条线路"""
+    """归一化后按 (频道, URL) 去重，保留同一频道的多条不同备用线路"""
     content = """#EXTM3U
 #EXTINF:-1,CCTV-5 Plus
 http://media.invalid/cctv5plus.m3u8
+#EXTINF:-1,CCTV5+
+http://media.invalid/cctv5plus2.m3u8
 #EXTINF:-1,CCTV5+
 http://media.invalid/cctv5plus2.m3u8
 #EXTINF:-1,CCTV-1
 http://media.invalid/cctv1.m3u8
 """
     routes = live.parse_live_channel_routes(content)
-    # CCTV-5 Plus 和 CCTV5+ 归一化后都是 CCTV5P（独立频道），只保留第一条线路
-    assert routes["CCTV5P"] == ["http://media.invalid/cctv5plus.m3u8"]
+    assert routes["CCTV5P"] == [
+        "http://media.invalid/cctv5plus.m3u8",
+        "http://media.invalid/cctv5plus2.m3u8",
+    ]
     assert "CCTV1" in routes
 
 

@@ -313,13 +313,24 @@ def compute_quality(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
     }
 
 
+def _has_column(con: sqlite3.Connection, table_name: str, col_name: str) -> bool:
+    return any(
+        r[1] == col_name
+        for r in con.execute(f"PRAGMA table_info({table_name})").fetchall()
+    )
+
+
 def compute_consecutive_fail(con: sqlite3.Connection, fp: str) -> int:
     """计算最近连续失败批次数，而不是失败 URL 行数。"""
+    asset_filter = (
+        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        if _has_column(con, "conn_probe", "target_url")
+        else ""
+    )
     rows = con.execute(
         "SELECT batch_ok FROM ("
         "SELECT probed_at,MIN(ok) AS batch_ok FROM conn_probe "
-        "WHERE fingerprint=? "
-        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        f"WHERE fingerprint=? {asset_filter}"
         "GROUP BY probed_at "
         "ORDER BY probed_at DESC LIMIT 20)",
         (fp,),
@@ -336,10 +347,14 @@ def compute_consecutive_fail(con: sqlite3.Connection, fp: str) -> int:
 def compute_timeslot_completeness(
     con: sqlite3.Connection, fp: str, days: int = 7
 ) -> dict:
+    asset_filter = (
+        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        if _has_column(con, "conn_probe", "target_url")
+        else ""
+    )
     rows = con.execute(
         "SELECT timeslot FROM conn_probe "
-        "WHERE fingerprint=? AND probed_at >= ? "
-        "AND target_url NOT LIKE 'https://api.ponyo.fun/assets/%' "
+        f"WHERE fingerprint=? AND probed_at >= ? {asset_filter}"
         "GROUP BY timeslot,probed_at HAVING MIN(ok)=1",
         (fp, utc_cutoff_iso(days=days)),
     ).fetchall()

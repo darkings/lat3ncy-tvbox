@@ -82,8 +82,9 @@ def test_three_keyword_quick_probe_persists_evidence_without_list_state_change(
     )
     assert result["passed"] is True
     assert result["media_verified"] is False
-    assert len(result["probes"]) == len(DEFAULT_KEYWORDS)
-    assert all(probe["playable_url_count"] == 1 for probe in result["probes"])
+    # 命中首个有效可播候选后早停，减少无效探测耗时
+    assert len(result["probes"]) == 1
+    assert result["probes"][0]["playable_url_count"] == 1
 
     with sqlite3.connect(db) as con:
         after = con.execute("SELECT * FROM list_state").fetchall()
@@ -95,7 +96,7 @@ def test_three_keyword_quick_probe_persists_evidence_without_list_state_change(
             "WHERE connector='maccms'"
         ).fetchone()
     assert after == before
-    assert probe_count == len(DEFAULT_KEYWORDS)
+    assert probe_count == 1
     assert artifact[0] == "maccms_endpoint"
     assert '"media_verified": false' in artifact[1]
 
