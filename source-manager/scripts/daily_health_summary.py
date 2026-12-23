@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ponyo_source_manager.core.alerts import send_webhook_alert
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
 
 
@@ -109,15 +111,46 @@ def build_health_summary(db_path: str | Path) -> dict[str, Any]:
         con.close()
 
 
+def check_health_alerts(
+    summary: dict[str, Any],
+    *,
+    min_allow: int = 5,
+    max_disk_pct: float = 85.0,
+    disk_path: str | Path = "/",
+    alert_fn=send_webhook_alert,
+) -> list[str]:
+    """Emit webhook alerts if allow pool drops too low or disk nears capacity."""
+    issues: list[str] = []
+    allow_count = int((summary.get("funnel") or {}).get("allow", 0))
+    if allow_count < min_allow:
+        issues.append(f"allow 源数量过低: {allow_count} < {min_allow}")
+    try:
+        usage = shutil.disk_usage(str(disk_path))
+        if usage.total > 0:
+            pct = (usage.used / usage.total) * 100.0
+            if pct >= max_disk_pct:
+                issues.append(f"磁盘使用率过高 ({disk_path}): {pct:.1f}% >= {max_disk_pct:.1f}%")
+    except OSError:
+        pass
+    if issues and alert_fn is not None:
+        alert_fn("Ponyo 源管理健康告警", "\n".join(issues), level="warning")
+    return issues
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--db", default=str(DATA_DIR / "sources.db"))
     p.add_argument("--output", default=str(REPORT_DIR / "daily-health-summary.json"))
+    p.add_argument("--alert", action="store_true")
+    p.add_argument("--min-allow", type=int, default=5)
+    p.add_argument("--max-disk-pct", type=float, default=85.0)
     args = p.parse_args()
     summary = build_health_summary(args.db)
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.alert:
+        check_health_alerts(summary, min_allow=args.min_allow, max_disk_pct=args.max_disk_pct)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

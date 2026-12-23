@@ -24,6 +24,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ponyo_source_manager.core.alerts import send_webhook_alert
+
 SM_DIR = Path("/opt/ponyo-source-manager")
 PUBLISH_REPO = Path("/opt/ponyo-publish")
 TEMPLATE = SM_DIR / "ponyo-template.json"
@@ -190,6 +192,18 @@ def main() -> None:
         status = purge_cdn()
         print(f"CDN purge: {status}")
         pushed = True
+    try:
+        import sys as _sys
+        if str(SM_DIR / "scripts") not in _sys.path:
+            _sys.path.insert(0, str(SM_DIR / "scripts"))
+        import daily_health_summary
+        summary = daily_health_summary.build_health_summary(DB)
+        summary_path = SM_DIR / "reports" / "daily-health-summary.json"
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        daily_health_summary.check_health_alerts(summary)
+    except Exception as summary_exc:
+        print(f"WARN: health summary skipped: {summary_exc}", file=sys.stderr)
     log(limit, desc, pushed, True)
     print(
         f"完成，耗时 {time.time() - t0:.1f}s；{'已推送+已刷新CDN' if pushed else '未推送'}"
@@ -200,5 +214,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:
+        send_webhook_alert("订阅日更失败", str(e), level="error")
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

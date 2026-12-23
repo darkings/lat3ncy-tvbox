@@ -8,6 +8,7 @@ video files through the probe server. Never mutates ``list_state``.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -17,10 +18,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
-from ponyo_source_manager.core.source_filters import is_adult_source
+from ponyo_source_manager.core.source_filters import is_adult_source, strip_github_proxy
 
 ADAPTER_VERSION = "cloud-probe-v1"
 CLOUD_APIS = (
@@ -54,6 +56,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+_NON_SITE_SUBSTRINGS = (
+    "token.json",
+    "tok.txt",
+    "cloud-drive.txt",
+    "token.txt",
+    "cookie.txt",
+    "127.0.0.1",
+    "localhost",
+)
+
+
 def _strip_tvbox_params(url: str) -> str:
     cleaned = str(url or "").strip()
     if "$$$" in cleaned:
@@ -62,26 +75,102 @@ def _strip_tvbox_params(url: str) -> str:
     return cleaned
 
 
+def _parse_ext_dict(raw: str) -> dict[str, Any] | None:
+    text = str(raw or "").strip()
+    if not text.startswith("{"):
+        return None
+    try:
+        doc = json.loads(text)
+        if isinstance(doc, dict):
+            return doc
+    except ValueError:
+        pass
+    try:
+        doc = ast.literal_eval(text)
+        if isinstance(doc, dict):
+            return doc
+    except (ValueError, SyntaxError):
+        pass
+    return None
+
+
+def _is_non_site_ext_url(url: str) -> bool:
+    low = str(url or "").strip().lower()
+    if not low.startswith(("http://", "https://")):
+        return True
+    if any(marker in low for marker in _NON_SITE_SUBSTRINGS):
+        return True
+    try:
+        parts = urlsplit(low)
+    except ValueError:
+        return True
+    host = (parts.hostname or "").lower()
+    if host in ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com"):
+        if parts.path.endswith((".json", ".txt", ".js", ".py")):
+            return True
+    if host.endswith("raw.kkgithub.com") and parts.path.endswith((".json", ".txt")):
+        return True
+    return False
+
+
+def _clean_candidate_url(raw_url: str) -> str:
+    cleaned = _strip_tvbox_params(raw_url)
+    cleaned = strip_github_proxy(cleaned)
+    return _strip_tvbox_params(cleaned)
+
+
 def extract_cloud_share_urls(text: str) -> list[str]:
     return list(dict.fromkeys(_strip_tvbox_params(u) for u in CLOUD_SHARE_RE.findall(str(text or "")) if _strip_tvbox_params(u)))
 
 
-def extract_site_base_url(ext_raw: str) -> str:
+def extract_site_candidate_urls(ext_raw: str) -> list[str]:
     raw = str(ext_raw or "").strip()
-    if raw.startswith(("http://", "https://")):
-        return _strip_tvbox_params(raw)
-    if raw.startswith("{"):
-        try:
-            doc = json.loads(raw)
-            if isinstance(doc, dict):
-                for key in ("site", "url", "baseUrl", "host"):
-                    val = str(doc.get(key) or "").strip()
-                    if val.startswith(("http://", "https://")):
-                        return _strip_tvbox_params(val)
-        except ValueError:
-            pass
-    m = re.search(r"https?://[^\s\"'<>]+", raw)
-    return _strip_tvbox_params(m.group(0)) if m else ""
+    candidates: list[str] = []
+    doc = _parse_ext_dict(raw)
+    if doc is not None:
+        for key in ("site", "url", "baseUrl", "host"):
+            val = doc.get(key)
+            if isinstance(val, str):
+                candidates.append(_clean_candidate_url(val))
+            elif isinstance(val, list):
+                for entry in val:
+                    if isinstance(entry, str):
+                        candidates.append(_clean_candidate_url(entry))
+    elif raw.startswith(("http://", "https://")):
+        candidates.append(_clean_candidate_url(raw))
+    else:
+        for match in re.findall(r"https?://[^\s\"'<>]+", raw):
+            candidates.append(_clean_candidate_url(match))
+
+    filtered: list[str] = []
+    seen: set[str] = set()
+    for url in candidates:
+        if not url or url in seen or _is_non_site_ext_url(url):
+            continue
+        seen.add(url)
+        filtered.append(url)
+    return filtered
+
+
+def extract_site_base_url(ext_raw: str) -> str:
+    candidates = extract_site_candidate_urls(ext_raw)
+    return candidates[0] if candidates else ""
+
+
+def _has_only_non_site_ext(ext_raw: str) -> bool:
+    raw = str(ext_raw or "").strip()
+    if not raw:
+        return False
+    doc = _parse_ext_dict(raw)
+    if doc is not None and not extract_site_candidate_urls(raw):
+        return any(
+            k.lower() in ("token", "cookie", "cloud-drive")
+            for k in doc.keys()
+            if isinstance(k, str)
+        )
+    if raw.startswith(("http://", "https://")) and _is_non_site_ext_url(_clean_candidate_url(raw)):
+        return True
+    return False
 
 
 def probe_cloud_source(
@@ -95,52 +184,67 @@ def probe_cloud_source(
     ext = str(source.get("ext") or "")
     api = str(source.get("api") or "")
     share_urls = extract_cloud_share_urls(ext)
-    target = share_urls[0] if share_urls else extract_site_base_url(ext)
-    if not target and api.startswith(("http://", "https://")):
-        target = api
-    if not target:
+    targets = list(share_urls[:1]) if share_urls else extract_site_candidate_urls(ext)[:3]
+    if not targets and api.startswith(("http://", "https://")):
+        cleaned_api = _clean_candidate_url(api)
+        if not _is_non_site_ext_url(cleaned_api):
+            targets = [cleaned_api]
+    if not targets:
+        stage = "non_site_ext" if _has_only_non_site_ext(ext) else "missing_endpoint"
         return {
             "success": 0,
-            "stage": "missing_endpoint",
+            "stage": stage,
             "latency_ms": 0,
             "share_urls_found": 0,
-            "error": "no HTTP endpoint or cloud share URL in ext/api",
-        }
-    try:
-        safe_url = net.check_public_url(target, timeout=timeout)
-        body = fetch_text(safe_url, timeout=timeout, max_bytes=MAX_BYTES)
-    except Exception as exc:
-        return {
-            "success": 0,
-            "stage": "http_fetch",
-            "target_url": target,
-            "latency_ms": int((time.monotonic() - t0) * 1000),
-            "share_urls_found": len(share_urls),
-            "error": str(exc)[:200],
+            "error": (
+                "ext only points to token/config file"
+                if stage == "non_site_ext"
+                else "no HTTP endpoint or cloud share URL in ext/api"
+            ),
         }
 
-    low = (body or "").lower()
-    if any(marker in low for marker in DEAD_SHARE_MARKERS):
-        return {
-            "success": 0,
-            "stage": "expired_share",
-            "target_url": target,
-            "latency_ms": int((time.monotonic() - t0) * 1000),
-            "share_urls_found": len(share_urls),
-            "error": "share link appears expired or deleted",
-        }
+    last_err = ""
+    last_target = targets[0]
+    last_stage = "http_fetch"
+    for target in targets:
+        last_target = target
+        try:
+            safe_url = net.check_public_url(target, timeout=timeout)
+            body = fetch_text(safe_url, timeout=timeout, max_bytes=MAX_BYTES)
+        except Exception as exc:
+            last_stage = "http_fetch"
+            last_err = str(exc)[:200]
+            continue
 
-    discovered_shares = extract_cloud_share_urls(body or "")
-    total_shares = len(set(share_urls) | set(discovered_shares))
-    ok = int(len(body or "") >= 100)
+        low = (body or "").lower()
+        if any(marker in low for marker in DEAD_SHARE_MARKERS):
+            last_stage = "expired_share"
+            last_err = "share link appears expired or deleted"
+            continue
+
+        discovered_shares = extract_cloud_share_urls(body or "")
+        total_shares = len(set(share_urls) | set(discovered_shares))
+        ok = int(len(body or "") >= 100)
+        if ok:
+            return {
+                "success": 1,
+                "stage": None,
+                "target_url": target,
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+                "share_urls_found": total_shares,
+                "is_4k_labeled": bool(re.search(r"4k|2160|hdr|蓝光|原盘|杜比", str(source.get("name") or ""), re.I)),
+                "error": None,
+            }
+        last_stage = "empty_response"
+        last_err = "response too short"
+
     return {
-        "success": ok,
-        "stage": None if ok else "empty_response",
-        "target_url": target,
+        "success": 0,
+        "stage": last_stage,
+        "target_url": last_target,
         "latency_ms": int((time.monotonic() - t0) * 1000),
-        "share_urls_found": total_shares,
-        "is_4k_labeled": bool(re.search(r"4k|2160|hdr|蓝光|原盘|杜比", str(source.get("name") or ""), re.I)),
-        "error": None if ok else "response too short",
+        "share_urls_found": len(share_urls),
+        "error": last_err,
     }
 
 

@@ -529,6 +529,24 @@ def check_hard_thresholds(
     return len(failures) == 0, failures
 
 
+def compute_ad_penalty(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
+    """Compute score penalty for HLS discontinuity / suspected ad insertion."""
+    if not _table_exists(con, "drpy_test_result"):
+        return {"count": 0, "penalty": 0.0}
+    try:
+        count = con.execute(
+            "SELECT COUNT(*) FROM drpy_test_result "
+            "WHERE fingerprint=? AND test_type='playback' "
+            "AND tested_at >= ? "
+            "AND evidence_json LIKE '%\"ad_suspected\": true%'",
+            (fp, utc_cutoff_iso(days=days)),
+        ).fetchone()[0]
+    except sqlite3.OperationalError:
+        return {"count": 0, "penalty": 0.0}
+    count_i = int(count or 0)
+    return {"count": count_i, "penalty": min(15.0, round(count_i * 5.0, 2))}
+
+
 def score_fingerprint(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
     """计算单个指纹的综合评分。"""
     play = compute_play_success(con, fp, days)
@@ -536,19 +554,20 @@ def score_fingerprint(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
     speed = compute_speed(con, fp, days)
     func = compute_func_success(con, fp, days)
     quality = compute_quality(con, fp, days)
+    ad_penalty = compute_ad_penalty(con, fp, days)
     consecutive_fail = compute_consecutive_fail(con, fp)
     ts_complete = compute_timeslot_completeness(con, fp, days)
     dependency = compute_dependency_gate(con, fp)
     media_role = classify_source_media_role(con, fp)
 
-    total = round(
+    raw_total = (
         play["rate"] * WEIGHTS["play_success"]
         + stability["rate"] * WEIGHTS["stability"]
         + speed["rate"] * WEIGHTS["speed"]
         + func["rate"] * WEIGHTS["func"]
-        + quality["rate"] * WEIGHTS["quality"],
-        2,
+        + quality["rate"] * WEIGHTS["quality"]
     )
+    total = round(max(0.0, raw_total - ad_penalty["penalty"]), 2)
 
     metrics = {
         "play": play,
@@ -556,6 +575,7 @@ def score_fingerprint(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
         "speed": speed,
         "func": func,
         "quality": quality,
+        "ad_penalty": ad_penalty,
         "consecutive_fail": consecutive_fail,
         "timeslot_completeness": ts_complete,
         "dependency": dependency,
@@ -570,6 +590,7 @@ def score_fingerprint(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
         "speed_score": round(speed["rate"], 4),
         "func_score": round(func["rate"], 4),
         "quality_score": round(quality["rate"], 4),
+        "ad_suspected_count": ad_penalty["count"],
         "p50_ms": speed.get("p50"),
         "p95_ms": speed.get("p95"),
         "consecutive_fail": consecutive_fail,
@@ -673,10 +694,16 @@ def run_scoring(
     }
 
     if report_path:
+        compact_scores = [
+            {k: v for k, v in s.items() if k != "metrics"}
+            for s in scores
+            if s.get("hard_pass") or s.get("total_score", 0) > 0
+        ][:500]
         report = {
             "summary": summary,
             "generated_at": now,
-            "scores": [{k: v for k, v in s.items() if k != "metrics"} for s in scores],
+            "truncated_to": 500,
+            "scores": compact_scores,
         }
         Path(report_path).parent.mkdir(parents=True, exist_ok=True)
         Path(report_path).write_text(
