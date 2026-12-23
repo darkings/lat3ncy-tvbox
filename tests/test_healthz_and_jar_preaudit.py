@@ -94,3 +94,44 @@ def test_preaudit_classifies_clean_and_malicious_jars(tmp_path):
     assert report["summary"]["candidates"] == 2
     assert report["summary"]["approved_candidates"] == 1
     assert report["summary"]["rejected_candidates"] == 1
+
+
+def test_preaudit_unwraps_github_proxy_and_falls_back(tmp_path):
+    db_path = tmp_path / "preaudit_proxy.db"
+    con = sqlite3.connect(db_path)
+    con.execute(
+        "CREATE TABLE dependency_asset_evidence(fingerprint TEXT, asset_type TEXT, validation_status TEXT, content_sha256 TEXT, fetched_url TEXT, effective_url TEXT)"
+    )
+    con.execute("CREATE TABLE score_snapshot(fingerprint TEXT, total_score REAL, scored_at TEXT)")
+    con.execute("CREATE TABLE dependency_asset_approval(content_sha256 TEXT PRIMARY KEY)")
+    now = datetime.now(timezone.utc).isoformat()
+    proxied_url = "https://ghfast.top/https://raw.githubusercontent.com/user/repo/main/a.jar"
+    con.execute(
+        "INSERT INTO dependency_asset_evidence VALUES('fp1','jar','review_required','sha_proxy',?,'')",
+        (proxied_url,),
+    )
+    con.execute("INSERT INTO score_snapshot VALUES('fp1', 88.0, ?)", (now,))
+    con.commit()
+    con.close()
+
+    clean_jar = _make_jar({"classes.dex": b"dex\n035\x00hello"})
+    attempts: list[str] = []
+
+    def fake_fetch(url: str, timeout: float = 20.0, max_bytes: int = 1024) -> bytes:
+        attempts.append(url)
+        if url == "https://gh-proxy.com/https://raw.githubusercontent.com/user/repo/main/a.jar":
+            return clean_jar
+        raise RuntimeError(f"unexpected failure for {url}")
+
+    mod = _load_preaudit()
+    report = mod.run_preaudit(
+        db_path,
+        report_path=tmp_path / "out_proxy.json",
+        check_url=lambda u, timeout=15.0: u,
+        fetch_bytes=fake_fetch,
+    )
+    assert attempts[0] == "https://gh-proxy.com/https://raw.githubusercontent.com/user/repo/main/a.jar"
+    assert report["summary"]["candidates"] == 1
+    assert report["summary"]["approved_candidates"] == 1
+    assert report["summary"]["fetch_errors"] == 0
+    assert report["results"][0]["fetched_url"] == attempts[0]

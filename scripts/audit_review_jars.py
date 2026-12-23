@@ -18,6 +18,16 @@ from typing import Any, Callable
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
 from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.source_filters import strip_github_proxy
+from ponyo_source_manager.probes.scan_security import _jar_fetch_candidates
+
+
+def _candidate_urls(url: str) -> list[str]:
+    canonical = strip_github_proxy(url)
+    candidates = list(_jar_fetch_candidates(canonical))
+    if url not in candidates:
+        candidates.append(url)
+    return list(dict.fromkeys(c for c in candidates if c))
 
 
 def _load_audit_fn():
@@ -90,16 +100,24 @@ def run_preaudit(
 
     for item in candidates:
         url = item["url"]
-        try:
-            safe_url = check_url(url, timeout=15.0)
-            blob = fetch_bytes(safe_url, timeout=20.0, max_bytes=25 * 1024 * 1024)
-        except Exception as exc:
+        blob: bytes | None = None
+        fetched_url: str | None = None
+        last_exc: Exception | None = None
+        for candidate in _candidate_urls(url):
+            try:
+                safe_url = check_url(candidate, timeout=15.0)
+                blob = fetch_bytes(safe_url, timeout=20.0, max_bytes=25 * 1024 * 1024)
+                fetched_url = safe_url
+                break
+            except Exception as exc:
+                last_exc = exc
+        if blob is None:
             fetch_errors += 1
             results.append(
                 {
                     **item,
                     "decision": "fetch_error",
-                    "error": str(exc)[:200],
+                    "error": str(last_exc)[:200] if last_exc else "unknown error",
                     "findings": [],
                 }
             )
@@ -114,6 +132,7 @@ def run_preaudit(
         results.append(
             {
                 **item,
+                "fetched_url": fetched_url,
                 "actual_sha256": audit.get("content_sha256"),
                 "actual_md5": audit.get("actual_md5"),
                 "size_bytes": audit.get("size_bytes"),
