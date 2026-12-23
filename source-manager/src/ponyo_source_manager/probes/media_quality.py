@@ -115,6 +115,13 @@ QUALITY_TIERS = [
 # placeholder values such as 53 or 156 bit/s. Such values are not reliable
 # enough to downgrade otherwise valid resolution evidence.
 MIN_RELIABLE_VIDEO_BITRATE = 100_000
+EFFICIENT_CODECS = {"hevc", "h265", "av1", "vp9"}
+EFFICIENT_QUALITY_TIERS = [
+    {"tier": "uhd", "min_height": 2160, "min_bitrate": 5_000_000},
+    {"tier": "fhd", "min_height": 1080, "min_bitrate": 1_000_000},
+    {"tier": "hd", "min_height": 720, "min_bitrate": 500_000},
+    {"tier": "sd", "min_height": 0, "min_bitrate": 0},
+]
 RESOLUTION_TIERS = [
     {"tier": "uhd", "min_long_edge": 3840, "min_short_edge": 1600},
     {"tier": "fhd", "min_long_edge": 1920, "min_short_edge": 720},
@@ -127,16 +134,27 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def classify_quality(height: int, bitrate: int, *, width: int = 0) -> str:
-    """Classify quality without treating missing HLS bitrate as SD.
+def classify_quality(
+    height: int,
+    bitrate: int,
+    *,
+    width: int = 0,
+    video_codec: str = "",
+) -> str:
+    """Classify quality without treating missing HLS bitrate or HEVC efficiency as SD.
 
     Resolution is orientation independent and accepts common cinematic crops
-    such as 1920x808. A reliable bitrate may cap the resolution-derived tier;
-    missing or implausibly tiny bitrate values are treated as unknown.
+    such as 1920x808. High-efficiency codecs (HEVC/H.265/AV1/VP9) use lower
+    bitrate thresholds; missing or implausibly tiny bitrate values are treated
+    as unknown.
     """
     width = max(0, int(width or 0))
     height = max(0, int(height or 0))
     bitrate = max(0, int(bitrate or 0))
+    codec = str(video_codec or "").strip().lower()
+    active_tiers = (
+        EFFICIENT_QUALITY_TIERS if codec in EFFICIENT_CODECS else QUALITY_TIERS
+    )
 
     resolution_tier = "sd"
     if width and height:
@@ -151,7 +169,7 @@ def classify_quality(height: int, bitrate: int, *, width: int = 0) -> str:
                 break
     elif height:
         # Compatibility for callers that only know the vertical size.
-        for tier in QUALITY_TIERS:
+        for tier in active_tiers:
             if height >= tier["min_height"]:
                 resolution_tier = tier["tier"]
                 break
@@ -160,7 +178,7 @@ def classify_quality(height: int, bitrate: int, *, width: int = 0) -> str:
         return resolution_tier
 
     bitrate_tier = "sd"
-    for tier in QUALITY_TIERS:
+    for tier in active_tiers:
         if bitrate >= tier["min_bitrate"]:
             bitrate_tier = tier["tier"]
             break
@@ -277,12 +295,14 @@ def analyze_stream(probe_result: dict) -> dict:
         height or 0,
         v_bitrate or 0,
         width=width or 0,
+        video_codec=video_codec or "",
     )
 
     return {
         "success": 1,
         "width": width,
         "height": height,
+        "is_portrait": bool(width and height and height > width),
         "video_codec": video_codec,
         "video_bitrate": v_bitrate,
         "audio_codec": audio_codec,
@@ -357,8 +377,12 @@ def reclassify_existing_media(db_path: str) -> dict:
     """Reclassify stored successful ffprobe evidence without network access."""
     con = sqlite3.connect(str(db_path))
     con.row_factory = sqlite3.Row
+    cols = {
+        r[1] for r in con.execute("PRAGMA table_info(media_probe)").fetchall()
+    }
+    codec_expr = "video_codec" if "video_codec" in cols else "'' AS video_codec"
     rows = con.execute(
-        "SELECT id,width,height,video_bitrate,quality_tier FROM media_probe "
+        f"SELECT id,width,height,video_bitrate,{codec_expr},quality_tier FROM media_probe "
         "WHERE ffprobe_success=1 AND width IS NOT NULL AND height IS NOT NULL"
     ).fetchall()
     changes: list[tuple[str, int]] = []
@@ -370,6 +394,7 @@ def reclassify_existing_media(db_path: str) -> dict:
             row["height"] or 0,
             row["video_bitrate"] or 0,
             width=row["width"] or 0,
+            video_codec=row["video_codec"] or "",
         )
         before[old_tier] = before.get(old_tier, 0) + 1
         after[new_tier] = after.get(new_tier, 0) + 1

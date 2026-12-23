@@ -381,9 +381,31 @@ def _dub_state(ep_label, vod_name=""):
     return "unknown"
 
 
-async def _try_ranked(client, ranked, ep_index, req_season=None, lang_bucket=None):
+def _collect_ranked(title, results, min_score=2.0, lang_bucket=None):
+    """Aggregate candidates across DIRECT_SOURCES sorted globally by (-score, source_idx)."""
+    scored = []
+    for src_idx, (src, items) in enumerate(zip(DIRECT_SOURCES, results)):
+        for vod in items or ():
+            score = _candidate_score(vod, title, lang_bucket)
+            if score < min_score:
+                continue
+            if is_non_feature(vod, title):
+                continue
+            scored.append((-score, src_idx, vod, src))
+    scored.sort(key=lambda item: (item[0], item[1]))
+    return [(vod, src) for _neg_score, _src_idx, vod, src in scored]
+
+
+async def _try_ranked(
+    client,
+    ranked,
+    ep_index,
+    req_season=None,
+    lang_bucket=None,
+    title=None,
+):
     """
-    逐候选尝试出流：拉详情 -> 选集 -> share 解析，直到成功（最多前 5 个）。
+    逐候选尝试出流：拉详情 -> 详情非正片复核 -> 选集 -> share 解析，直到成功（最多前 5 个）。
     req_season: 请求季数（R2 系列兜底时传入）。命中候选季数 != 请求季数时
     jxFrom 加"~近似季"标注（App 端 Toast 显示"解析来自: direct:xxx~近似季"，
     用户可感知内容差异）；季数恰好一致（如采集站最新季==请求季）则视为精确命中不标注。
@@ -394,6 +416,8 @@ async def _try_ranked(client, ranked, ep_index, req_season=None, lang_bucket=Non
     for vod, src in ranked[:5]:
         detail = await fetch_detail(client, src["api"], vod.get("vod_id"))
         if not detail:
+            continue
+        if title and is_non_feature(detail, title):
             continue
         raw_url, ep_label = pick_episode(detail.get("vod_play_url", ""), ep_index)
         if not raw_url:
@@ -440,15 +464,12 @@ async def direct_resolve(title, ep_name=None, ep_index=None, lang=None):
         results = await asyncio.gather(
             *(search_source(client, s["api"], norm_t) for s in DIRECT_SOURCES)
         )
-        ranked = []
-        for src, items in zip(DIRECT_SOURCES, results):
-            for vod in rank_candidates(norm_t, items):
-                # 只收包含档(2.0)及以上；系列档(1.0)留给 R2 显式兜底
-                if _candidate_score(vod, norm_t, lang_bucket) >= 2.0:
-                    if is_non_feature(vod, norm_t):
-                        continue
-                    ranked.append((vod, src))
-        hit = await _try_ranked(client, ranked, ep_index, lang_bucket=lang_bucket)
+        ranked = _collect_ranked(
+            norm_t, results, min_score=2.0, lang_bucket=lang_bucket
+        )
+        hit = await _try_ranked(
+            client, ranked, ep_index, lang_bucket=lang_bucket, title=norm_t
+        )
         if hit:
             return hit
 
@@ -460,19 +481,20 @@ async def direct_resolve(title, ep_name=None, ep_index=None, lang=None):
                 results2 = await asyncio.gather(
                     *(search_source(client, s["api"], series_key) for s in DIRECT_SOURCES)
                 )
-                ranked2 = []
-                for src, items in zip(DIRECT_SOURCES, results2):
-                    for vod in rank_candidates(series_key, items):
-                        # 系列档(1.0)也收：同系列不同季正是 R2 的目标场景
-                        if _candidate_score(vod, series_key, lang_bucket) >= 1.0:
-                            if is_non_feature(vod, series_key):
-                                continue
-                            ranked2.append((vod, src))
+                ranked2 = _collect_ranked(
+                    series_key, results2, min_score=1.0, lang_bucket=lang_bucket
+                )
                 if ranked2:
                     # 同系列多季时取"最新季"：按候选名里的季数取最大
                     ranked2.sort(key=lambda vs: _season_of_name(vs[0].get("vod_name") or ""), reverse=True)
-                    hit = await _try_ranked(client, ranked2, ep_index, req_season=season,
-                                            lang_bucket=lang_bucket)
+                    hit = await _try_ranked(
+                        client,
+                        ranked2,
+                        ep_index,
+                        req_season=season,
+                        lang_bucket=lang_bucket,
+                        title=series_key,
+                    )
                     if hit:
                         return hit
     return None

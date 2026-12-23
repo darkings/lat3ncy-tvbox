@@ -192,15 +192,24 @@ def test_A07_timeslot_completeness_four_slots(tmp_path):
     )
     fp = "fp_a07"
 
-    # 3 个时段 -> False
-    for ts in ["morning", "noon", "evening"]:
+    # 2 个时段 -> False (MIN_SLOTS_REQUIRED = 3)
+    for ts in ["morning", "noon"]:
         con.execute(
             "INSERT INTO conn_probe (fingerprint, timeslot, ok) VALUES (?, ?, 1)",
             (fp, ts),
         )
     con.commit()
+    r2 = compute_timeslot_completeness(con, fp)
+    assert r2["complete"] is False
+
+    # 3 个时段 -> True
+    con.execute(
+        "INSERT INTO conn_probe (fingerprint, timeslot, ok) VALUES (?, 'evening', 1)",
+        (fp,),
+    )
+    con.commit()
     r3 = compute_timeslot_completeness(con, fp)
-    assert r3["complete"] is False
+    assert r3["complete"] is True
 
     # 4 个完整时段 -> True
     con.execute(

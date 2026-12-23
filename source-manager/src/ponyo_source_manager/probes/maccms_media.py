@@ -21,6 +21,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
+from ponyo_source_manager.core.source_filters import is_adult_source
 from ponyo_source_manager.discovery.discover_sources import check_url_safety
 from ponyo_source_manager.discovery.maccms_collector import (
     DEFAULT_KEYWORDS,
@@ -78,7 +79,7 @@ def load_candidates(db_path: str | Path) -> list[MediaCandidate]:
     """Return one latest/best MacCMS probe per non-denied fingerprint."""
     with sqlite3.connect(db_path) as con:
         source_rows = con.execute(
-            "SELECT r.id,r.api,COALESCE(r.ext,''),n.fingerprint,"
+            "SELECT r.id,r.name,r.api,COALESCE(r.ext,''),n.fingerprint,"
             "COALESCE(ls.state,'candidate') "
             "FROM raw_source r JOIN norm_source n ON n.raw_id=r.id "
             "LEFT JOIN list_state ls ON ls.fingerprint=n.fingerprint "
@@ -100,7 +101,9 @@ def load_candidates(db_path: str | Path) -> list[MediaCandidate]:
         ).fetchall())
 
     endpoints: dict[str, list[tuple[int, str, str]]] = {}
-    for raw_id, api, ext, fingerprint, _state in source_rows:
+    for raw_id, name, api, ext, fingerprint, _state in source_rows:
+        if is_adult_source(str(name or ""), str(api or "")):
+            continue
         endpoint = normalize_endpoint(str(api or ""))
         if endpoint:
             endpoints.setdefault(endpoint, []).append(
