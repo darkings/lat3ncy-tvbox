@@ -643,14 +643,28 @@ def run_full(db_path: str) -> dict:
 def generate_crontab(db_path: str, python: str = None) -> str:
     """生成 crontab 条目（拆分 quick / deep / scoring / publish 阶段，避免单轮超长锁死 morning 时段）。"""
     python_exe = python or sys.executable
-    drpy_adapter = os.environ.get(
-        "DRPY2_ADAPTER", str(PONYO_ROOT / "drpy2" / "drpys-http-adapter.js")
+    default_rule_map = str(PONYO_ROOT / "data" / "drpy2-runtime" / "rule-map.json")
+    drpy2_rule_map = os.environ.get("DRPY2_RULE_MAP_FILE", default_rule_map)
+    default_adapter = (
+        str(PONYO_ROOT / "drpy2" / "hybrid-http-adapter.js")
+        if drpy2_rule_map
+        else str(PONYO_ROOT / "drpy2" / "drpys-http-adapter.js")
     )
+    drpy_adapter = os.environ.get("DRPY2_ADAPTER", default_adapter)
     api_pwd = os.environ.get("DRPY_API_PWD", "ponyo-local-drpy")
+    dr2_base = os.environ.get("DRPY2_DR2_BASE_URL", "http://127.0.0.1:5758")
+    dr2_pwd = os.environ.get("DRPY2_DR2_PWD", "ponyo-drpy2-canary")
+    dr2_env = (
+        f"DRPY2_DR2_BASE_URL={dr2_base} DRPY2_DR2_PWD={dr2_pwd} "
+        f"DRPY2_RULE_MAP_FILE={drpy2_rule_map} "
+        if drpy2_rule_map
+        else ""
+    )
     runtime = (
         f"PONYO_ROOT={PONYO_ROOT} CHILDREN_API_URL=https://api.ponyo.fun "
         f"DRPY2_ADAPTER={drpy_adapter} DRPY2_BASE_URL=http://127.0.0.1:5757 "
         f"DRPY2_CONFIG_URL=http://127.0.0.1:5757/config/1?pwd={api_pwd} "
+        f"{dr2_env}"
         f"{python_exe} -m ponyo_source_manager.scheduler"
     )
     base = f"cd {PONYO_ROOT} && {runtime}"

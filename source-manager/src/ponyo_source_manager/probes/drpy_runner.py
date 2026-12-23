@@ -28,6 +28,8 @@ from ponyo_source_manager.core.common import (
     PONYO_HOME,
     REPORT_DIR,
 )
+from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.source_filters import strip_github_proxy
 from ponyo_source_manager.discovery.audit_types import audit_source
 from ponyo_source_manager.discovery.path_resolver import resolve_source_assets
 
@@ -49,6 +51,104 @@ PLATFORM_PAGE_HOSTS = {
 }
 
 DRPY_EXECUTION_ROUTE = "drpy_vod"
+DRPY2_REVIEWED_ROUTE = "drpy2_reviewed"
+
+
+def load_drpy2_rule_map(path: str | Path | None = None) -> dict[str, dict]:
+    """Load reviewed drpy2 rule registry keyed by canonical proxy-stripped URL."""
+    target = path if path is not None else os.environ.get("DRPY2_RULE_MAP_FILE", "").strip()
+    if not target:
+        return {}
+    file_path = Path(target)
+    if not file_path.is_file():
+        return {}
+    try:
+        raw = json.loads(file_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    rules = raw.get("rules") if isinstance(raw.get("rules"), dict) else raw
+    normalized: dict[str, dict] = {}
+    for url, entry in rules.items():
+        if not isinstance(url, str):
+            continue
+        canon = strip_github_proxy(url.strip())
+        if canon:
+            normalized[canon] = entry if isinstance(entry, dict) else {"module": str(entry)}
+    return normalized
+
+
+def _resolve_drpy2_rule_url(source: dict) -> str:
+    ext = str(source.get("ext") or "").strip()
+    if ext.startswith(("http://", "https://")):
+        return strip_github_proxy(ext)
+    try:
+        resolved = resolve_source_assets(source)
+        for dep in resolved.get("dependencies") or []:
+            if dep.get("field") == "ext":
+                val = str(dep.get("resolved") or "").strip()
+                if val.startswith(("http://", "https://")):
+                    return strip_github_proxy(val)
+    except Exception:
+        pass
+    return ""
+
+
+def _backoff_fingerprints(
+    db_path: str | Path,
+    *,
+    min_fails: int | None = None,
+    hours: int | None = None,
+) -> set[str]:
+    """Identify fingerprints with repeated consecutive failed drpy runs."""
+    if min_fails is None:
+        try:
+            min_fails = int(os.environ.get("PONYO_DRPY_BACKOFF_FAILS", "5"))
+        except ValueError:
+            min_fails = 5
+    if hours is None:
+        try:
+            hours = int(os.environ.get("PONYO_DRPY_BACKOFF_HOURS", "72"))
+        except ValueError:
+            hours = 72
+    if min_fails <= 0 or hours <= 0:
+        return set()
+    cutoff = utc_cutoff_iso(hours=hours)
+    try:
+        con = sqlite3.connect(str(db_path))
+        try:
+            rows = con.execute(
+                "SELECT fingerprint, run_id, MAX(success), MAX(tested_at) "
+                "FROM drpy_test_result "
+                "WHERE run_id IS NOT NULL AND run_id <> '' "
+                "GROUP BY fingerprint, run_id "
+                "ORDER BY fingerprint, MAX(tested_at) DESC"
+            ).fetchall()
+        finally:
+            con.close()
+    except sqlite3.OperationalError:
+        return set()
+
+    by_fp: dict[str, list[tuple[int, str]]] = {}
+    for fp, _run_id, ok, latest_at in rows:
+        by_fp.setdefault(str(fp), []).append((int(bool(ok)), str(latest_at or "")))
+
+    skipped: set[str] = set()
+    for fp, history in by_fp.items():
+        if len(history) < min_fails:
+            continue
+        latest_ok, latest_at = history[0]
+        if latest_ok or latest_at < cutoff:
+            continue
+        streak = 0
+        for ok, _at in history:
+            if ok:
+                break
+            streak += 1
+        if streak >= min_fails:
+            skipped.add(fp)
+    return skipped
 
 DEFAULT_KEYWORD_PROFILES = {
     # 方向B(2026-08-27): 每泳道词池扩充, 测试时随机抽3个, 多天铺开清晰度样本
@@ -120,11 +220,14 @@ def load_keyword_profiles(path: str | Path) -> dict[str, list[str]]:
     return profiles
 
 
-def classify_drpy_route(source: dict) -> dict:
+def classify_drpy_route(
+    source: dict, *, reviewed_drpy2_rules: dict[str, dict] | None = None
+) -> dict:
     """Route one source to its owning probe without treating skips as passes."""
     audited = audit_source(source)
     tags = set(audited.get("runtime_tags") or [])
     roles = set(audited.get("content_roles") or [])
+    reviewed_url = ""
 
     if source.get("type") == 4 and "drpys" not in tags:
         route = "invalid_drpy_endpoint"
@@ -140,10 +243,15 @@ def classify_drpy_route(source: dict) -> dict:
         else:
             route = "invalid_drpy_endpoint"
     elif "drpy2" in tags:
-        # The scheduler imports the trusted drpy-node config before this probe.
-        # Raw engine+rule pairs are shadows; only their generated type-4 /api
-        # endpoint is executable by the HTTP adapter.
-        route = "drpy2_shadow_needs_endpoint"
+        if reviewed_drpy2_rules:
+            candidate_url = _resolve_drpy2_rule_url(source)
+            if candidate_url and candidate_url in reviewed_drpy2_rules:
+                route = DRPY2_REVIEWED_ROUTE
+                reviewed_url = candidate_url
+            else:
+                route = "drpy2_shadow_needs_endpoint"
+        else:
+            route = "drpy2_shadow_needs_endpoint"
     elif "maccms" in tags:
         route = "maccms_probe"
     elif tags & {"jar_csp", "xbpq", "python", "catvod"}:
@@ -153,6 +261,7 @@ def classify_drpy_route(source: dict) -> dict:
 
     return {
         "route": route,
+        "reviewed_rule_url": reviewed_url,
         "content_lane": classify_content_lane(source, audited),
         "runtime_type": audited.get("runtime_type"),
         "runtime_tags": sorted(tags),
@@ -723,10 +832,13 @@ def run_batch_test(
     """).fetchall()
     con.close()
 
+    reviewed_drpy2_rules = load_drpy2_rule_map()
+    backoff_fps = _backoff_fingerprints(db_path)
     routing_counts: Counter[str] = Counter()
     keyword_profile_counts: Counter[str] = Counter()
     routing_samples: dict[str, list[str]] = {}
     rows = []
+    skipped_backoff = 0
     for row in discovered_rows:
         fp, api, ext, name, origin, raw_id, site_key, source_type, raw_json = row
         routing = classify_drpy_route(
@@ -739,17 +851,23 @@ def run_batch_test(
                 "api": api,
                 "ext": ext,
                 "raw_json": raw_json,
-            }
+            },
+            reviewed_drpy2_rules=reviewed_drpy2_rules,
         )
         route = routing["route"]
         routing_counts[route] += 1
         samples = routing_samples.setdefault(route, [])
         if len(samples) < 5:
             samples.append(str(name or site_key or fp[:12]))
-        if route == DRPY_EXECUTION_ROUTE:
+        if route in {DRPY_EXECUTION_ROUTE, DRPY2_REVIEWED_ROUTE}:
+            if fp in backoff_fps:
+                skipped_backoff += 1
+                continue
             content_lane = routing["content_lane"]
             keyword_profile_counts[content_lane] += 1
-            rows.append((fp, api, ext, name, origin, content_lane))
+            rows.append(
+                (fp, api, ext, name, origin, content_lane, routing.get("reviewed_rule_url") or "")
+            )
 
     summary = {
         "run_id": run_id,
@@ -759,7 +877,8 @@ def run_batch_test(
         "tested": 0,
         "passed": 0,
         "failed": 0,
-        "routed_out": len(discovered_rows) - len(rows),
+        "skipped_backoff": skipped_backoff,
+        "routed_out": len(discovered_rows) - len(rows) - skipped_backoff,
         "routing_counts": dict(sorted(routing_counts.items())),
         "keyword_profile_counts": dict(sorted(keyword_profile_counts.items())),
         "failure_stages": {},
@@ -789,8 +908,8 @@ def run_batch_test(
             )
     all_results = []
 
-    for fp, api, ext, name, origin, content_lane in rows:
-        rule_path = select_rule_path(api, ext, origin)
+    for fp, api, ext, name, origin, content_lane, reviewed_rule_url in rows:
+        rule_path = reviewed_rule_url or select_rule_path(api, ext, origin)
         if not rule_path:
             missing = classify_failure_stage(
                 {

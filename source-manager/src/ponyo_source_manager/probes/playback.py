@@ -84,17 +84,45 @@ def parse_m3u8(content: str) -> dict:
         result["variants"] = variants
     else:
         segments = []
+        discontinuity_count = 0
+        seg_hosts: list[str] = []
+        ad_run_duration = 0.0
+        in_ad_run = False
+        isolated_ad_run = False
         for i, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped == "#EXT-X-DISCONTINUITY":
+                discontinuity_count += 1
+                if in_ad_run and 5.0 <= ad_run_duration <= 35.0:
+                    isolated_ad_run = True
+                in_ad_run = True
+                ad_run_duration = 0.0
+                continue
             if "#EXTINF:" in line:
                 dur_m = re.search(r"#EXTINF:([\d.]+)", line)
                 url = lines[i + 1].strip() if i + 1 < len(lines) else ""
                 if url and not url.startswith("#"):
+                    dur = float(dur_m.group(1)) if dur_m else 0.0
                     segments.append({
                         "url": url,
-                        "duration": float(dur_m.group(1)) if dur_m else 0,
+                        "duration": dur,
                     })
+                    if in_ad_run:
+                        ad_run_duration += dur
+                    if url.startswith(("http://", "https://")):
+                        host = (urlsplit(url).hostname or "").lower()
+                        if host and (not seg_hosts or seg_hosts[-1] != host):
+                            seg_hosts.append(host)
+        distinct_hosts = set(seg_hosts)
+        ad_suspected = bool(
+            discontinuity_count >= 2
+            or (discontinuity_count >= 1 and len(distinct_hosts) >= 2 and isolated_ad_run)
+        )
         result["segments"] = segments
         result["duration_s"] = round(sum(s["duration"] for s in segments), 3)
+        result["discontinuity_count"] = discontinuity_count
+        result["distinct_segment_hosts"] = len(distinct_hosts)
+        result["ad_suspected"] = ad_suspected
 
     return result
 
@@ -391,8 +419,9 @@ def verify_playback(play_url: str, mode: str = "fast", ext_str: str = "", _sniff
     result = {
         "success": 0, "m3u8_ok": 0, "segments_total": 0, "segments_checked": 0,
         "segments_ok": 0, "latency_ms": 0, "first_frame_ms": 0, "throughput_kbps": 0,
-        "error": None, "ffprobe_valid": 0
-        , "segment_error_types": []
+        "error": None, "ffprobe_valid": 0,
+        "discontinuity_count": 0, "ad_suspected": False,
+        "segment_error_types": []
     }
     t0 = time.monotonic()
     
@@ -497,6 +526,8 @@ def verify_playback(play_url: str, mode: str = "fast", ext_str: str = "", _sniff
 
     segments = parsed.get("segments", [])
     result["segments_total"] = len(segments)
+    result["discontinuity_count"] = int(parsed.get("discontinuity_count") or 0)
+    result["ad_suspected"] = bool(parsed.get("ad_suspected", False))
 
     if not segments:
         result["error"] = "m3u8 has no segments"
