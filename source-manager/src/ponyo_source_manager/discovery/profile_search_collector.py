@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlencode
@@ -123,6 +123,7 @@ class ProfileSearchCollector:
         github_collector: GitHubCollector | None = None,
         discovery_engine: DiscoveryEngine | None = None,
         now: Callable[[], str] = _now,
+        pushed_within_days: int | None = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.policy_path = Path(policy_path)
@@ -133,6 +134,44 @@ class ProfileSearchCollector:
             str(self.db_path), str(self.policy_path)
         )
         self.now = now
+        self.pushed_within_days = pushed_within_days
+
+    def _apply_activity_filter(self, query: str) -> str:
+        if not self.pushed_within_days or "pushed:" in query:
+            return query
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(days=int(self.pushed_within_days))
+        ).strftime("%Y-%m-%d")
+        return f"{query} pushed:>{cutoff}"
+
+    def _low_reputation_repos(self) -> set[str]:
+        """Identify mega-aggregator repos (>=500 rows, <3% non-denied survival)."""
+        con = sqlite3.connect(self.db_path)
+        try:
+            rows = con.execute(
+                "SELECT r.origin, COUNT(*), "
+                "SUM(CASE WHEN COALESCE(ls.state,'candidate') <> 'deny' THEN 1 ELSE 0 END) "
+                "FROM raw_source r "
+                "LEFT JOIN norm_source n ON n.raw_id = r.id "
+                "LEFT JOIN list_state ls ON ls.fingerprint = n.fingerprint "
+                "GROUP BY r.origin HAVING COUNT(*) >= 500"
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return set()
+        finally:
+            con.close()
+        low_rep: set[str] = set()
+        for origin, total, alive in rows:
+            if not total:
+                continue
+            if (alive or 0) / total < 0.03:
+                m = re.search(
+                    r"(?:raw\.githubusercontent\.com/|cdn\.jsdelivr\.net/gh/)([^/]+/[^/@]+)",
+                    str(origin or ""),
+                )
+                if m:
+                    low_rep.add(m.group(1).lower())
+        return low_rep
 
     def _cursor_position(self, scope: str, default: int) -> int:
         with sqlite3.connect(self.db_path) as con:
@@ -352,7 +391,9 @@ class ProfileSearchCollector:
             }
             try:
                 payload = self.search_fetch(
-                    query, page, settings["repositories_per_query"]
+                    self._apply_activity_filter(query),
+                    page,
+                    settings["repositories_per_query"],
                 )
                 request_count += 1
                 items = [
@@ -393,7 +434,11 @@ class ProfileSearchCollector:
                 report["errors"].append({"scope": scope, "error": message})
             report["queries"].append(query_report)
 
-        queued = self._repository_backlog(settings["max_repositories_per_run"])
+        low_rep_repos = self._low_reputation_repos()
+        queued = self._repository_backlog(settings["max_repositories_per_run"] * 2)
+        if low_rep_repos:
+            queued.sort(key=lambda r: r["repo"].lower() in low_rep_repos)
+        queued = queued[: settings["max_repositories_per_run"]]
         for repository in queued:
             try:
                 crawl = self.github.collect_repo(repository["repo"], repository["branch"])
@@ -516,7 +561,9 @@ def main() -> None:
     )
     args = parser.parse_args()
     settings = load_profiles(args.profiles)
-    report = ProfileSearchCollector(args.db, args.policy).run(settings)
+    report = ProfileSearchCollector(
+        args.db, args.policy, pushed_within_days=180
+    ).run(settings)
     output = Path(args.report)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
