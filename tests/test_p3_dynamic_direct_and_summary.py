@@ -3,17 +3,18 @@
 
 from __future__ import annotations
 
+import importlib.util
 import sqlite3
-import sys
 from pathlib import Path
 
 from ponyo_source_manager.api import direct_parse as dp
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
-
-from daily_health_summary import build_health_summary  # noqa: E402
+_SUMMARY_PATH = Path(__file__).resolve().parents[1] / "scripts" / "daily_health_summary.py"
+_SPEC = importlib.util.spec_from_file_location("daily_health_summary", _SUMMARY_PATH)
+assert _SPEC and _SPEC.loader
+_SUMMARY_MOD = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_SUMMARY_MOD)
+build_health_summary = _SUMMARY_MOD.build_health_summary
 
 
 def test_load_dynamic_direct_sources_merges_hd_and_skips_adult(tmp_path):
