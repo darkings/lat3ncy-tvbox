@@ -77,9 +77,10 @@ def test_failed_repository_is_retried_after_never_crawled_work(tmp_path):
     collector.run(settings(2))
     collector.run(settings(2))
 
+    # 失败仓库降权至成功仓库之后，避免永久坏仓饿死队列
     assert github.calls == [
         ("owner/first", "main"),
         ("owner/second", "main"),
         ("owner/third", "main"),
-        ("owner/first", "main"),
+        ("owner/second", "main"),
     ]

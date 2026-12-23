@@ -155,6 +155,7 @@ def test_fetch_encodes_unicode_iri_and_retries_transient_error(monkeypatch):
             raise URLError("temporary dns failure")
         return Response()
 
+    monkeypatch.setattr(playback.net, "_getaddrinfo", lambda _host, _timeout: True)
     monkeypatch.setattr(playback.net._ssrf_opener, "open", open_response)
     text = playback.fetch_with_headers(
         "https://media.test/中文/第一集.m3u8", {}, timeout=1
