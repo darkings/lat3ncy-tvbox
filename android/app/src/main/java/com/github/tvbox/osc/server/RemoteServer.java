@@ -115,6 +115,7 @@ public class RemoteServer extends NanoHTTPD {
                 || "/delFile".equals(path)
                 || "/api/backup/export".equals(path)
                 || "/api/backup/import".equals(path)
+                || "/api/diag/crash".equals(path)
                 || path.startsWith("/file/")
                 || path.startsWith("/push/");
     }
@@ -265,7 +266,7 @@ public class RemoteServer extends NanoHTTPD {
                 } else if (fileName.equals("/api/backup/export")) {
                     try {
                         org.json.JSONObject out = new org.json.JSONObject();
-                        out.put("version", 1);
+                        out.put("version", 2);
                         org.json.JSONArray collects = new org.json.JSONArray();
                         java.util.List<com.github.tvbox.osc.cache.VodCollect> cList = com.github.tvbox.osc.cache.RoomDataManger.getAllVodCollect();
                         if (cList != null) {
@@ -290,15 +291,28 @@ public class RemoteServer extends NanoHTTPD {
                                 item.put("name", h.name == null ? "" : h.name);
                                 item.put("pic", h.pic == null ? "" : h.pic);
                                 item.put("playNote", h.playNote == null ? "" : h.playNote);
+                                item.put("playFlag", h.playFlag == null ? "" : h.playFlag);
+                                item.put("playIndex", Math.max(0, h.playIndex));
+                                item.put("reverseSort", h.reverseSort);
                                 histories.put(item);
                             }
                         }
+                        org.json.JSONObject prefs = new org.json.JSONObject();
+                        prefs.put("reduce_motion", Boolean.TRUE.equals(Hawk.get(HawkConfig.REDUCE_MOTION, false)));
+                        prefs.put("auto_switch_line", Boolean.TRUE.equals(Hawk.get(HawkConfig.AUTO_SWITCH_LINE, false)));
+                        prefs.put("show_preview", Boolean.TRUE.equals(Hawk.get(HawkConfig.SHOW_PREVIEW, true)));
+                        prefs.put("fast_search_mode", Boolean.TRUE.equals(Hawk.get(HawkConfig.FAST_SEARCH_MODE, false)));
+                        prefs.put("home_rec", Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC));
                         out.put("collects", collects);
                         out.put("histories", histories);
+                        out.put("preferences", prefs);
                         return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", out.toString());
                     } catch (Throwable th) {
                         return NanoHTTPD.newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json; charset=utf-8", "{\"error\":\"export failed\"}");
                     }
+                } else if (fileName.equals("/api/diag/crash")) {
+                    String crashJson = com.github.tvbox.osc.util.CrashLogHandler.readRecentCrashesJson(mContext);
+                    return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", crashJson);
                 } else if (fileName.equals("/action")) {
                     return handleAction(session.getParms());
                 } else if (fileName.equals("/hls")) {
@@ -363,7 +377,7 @@ public class RemoteServer extends NanoHTTPD {
                         }
                         org.json.JSONObject doc = new org.json.JSONObject(body);
                         org.json.JSONArray collects = doc.optJSONArray("collects");
-                        int imported = 0;
+                        int importedCollects = 0;
                         if (collects != null) {
                             for (int i = 0; i < collects.length(); i++) {
                                 org.json.JSONObject item = collects.optJSONObject(i);
@@ -378,13 +392,73 @@ public class RemoteServer extends NanoHTTPD {
                                 info.name = name;
                                 info.pic = item.optString("pic", "");
                                 com.github.tvbox.osc.cache.RoomDataManger.insertVodCollect(sourceKey, info);
-                                imported++;
+                                importedCollects++;
                             }
-                            if (imported > 0) {
+                            if (importedCollects > 0) {
                                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
                             }
                         }
-                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", "{\"imported_collects\":" + imported + "}");
+                        org.json.JSONArray histories = doc.optJSONArray("histories");
+                        int importedHistories = 0;
+                        if (histories != null) {
+                            int maxHistories = Math.min(histories.length(), 200);
+                            for (int i = 0; i < maxHistories; i++) {
+                                org.json.JSONObject item = histories.optJSONObject(i);
+                                if (item == null) continue;
+                                String sourceKey = item.optString("sourceKey", "").trim();
+                                String vodId = item.optString("id", "").trim();
+                                String name = item.optString("name", "").trim();
+                                if (sourceKey.isEmpty() || vodId.isEmpty() || name.isEmpty()) continue;
+                                VodInfo info = new VodInfo();
+                                info.sourceKey = sourceKey;
+                                info.id = vodId;
+                                info.name = name;
+                                info.pic = item.optString("pic", "");
+                                info.playNote = item.optString("playNote", "");
+                                String playFlag = item.optString("playFlag", "");
+                                if (!playFlag.isEmpty()) {
+                                    info.playFlag = playFlag;
+                                }
+                                info.playIndex = Math.max(0, item.optInt("playIndex", 0));
+                                info.reverseSort = item.optBoolean("reverseSort", false);
+                                com.github.tvbox.osc.cache.RoomDataManger.insertVodRecord(sourceKey, info);
+                                importedHistories++;
+                            }
+                            if (importedHistories > 0) {
+                                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HISTORY_REFRESH));
+                            }
+                        }
+                        org.json.JSONObject prefs = doc.optJSONObject("preferences");
+                        int importedPrefs = 0;
+                        if (prefs != null) {
+                            if (prefs.has("reduce_motion") && prefs.opt("reduce_motion") instanceof Boolean) {
+                                Hawk.put(HawkConfig.REDUCE_MOTION, prefs.optBoolean("reduce_motion"));
+                                importedPrefs++;
+                            }
+                            if (prefs.has("auto_switch_line") && prefs.opt("auto_switch_line") instanceof Boolean) {
+                                Hawk.put(HawkConfig.AUTO_SWITCH_LINE, prefs.optBoolean("auto_switch_line"));
+                                importedPrefs++;
+                            }
+                            if (prefs.has("show_preview") && prefs.opt("show_preview") instanceof Boolean) {
+                                Hawk.put(HawkConfig.SHOW_PREVIEW, prefs.optBoolean("show_preview"));
+                                importedPrefs++;
+                            }
+                            if (prefs.has("fast_search_mode") && prefs.opt("fast_search_mode") instanceof Boolean) {
+                                Hawk.put(HawkConfig.FAST_SEARCH_MODE, prefs.optBoolean("fast_search_mode"));
+                                importedPrefs++;
+                            }
+                            if (prefs.has("home_rec") && prefs.opt("home_rec") instanceof Number) {
+                                int homeRec = prefs.optInt("home_rec", -1);
+                                if (homeRec >= 0 && homeRec <= 2) {
+                                    Hawk.put(HawkConfig.HOME_REC, homeRec);
+                                    importedPrefs++;
+                                }
+                            }
+                        }
+                        String respJson = "{\"imported_collects\":" + importedCollects
+                                + ",\"imported_histories\":" + importedHistories
+                                + ",\"imported_prefs\":" + importedPrefs + "}";
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", respJson);
                     }
                     if (fileName.equals("/upload")) {
                         String path = params.get("path");

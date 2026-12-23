@@ -128,17 +128,20 @@
 					</div>
 					<div class="weui-form" style="padding-top: 30px; min-height: 0;">
 						<div class="weui-form__text-area">
-							<h2 class="weui-form__title">收藏与历史备份</h2>
+							<h2 class="weui-form__title">备份与诊断</h2>
 						</div>
 						<input type="file" id="backup_uploader" accept=".json,application/json" style="display:none;" onchange="importBackup()" />
 						<div class="weui-form__control-area" style="text-align: center; margin-bottom: 20px !important;">
 							<div class="button-sp-area" style="margin-top: 10px;">
 								<a href="javascript:void(0)" role="button"
 									class="weui-btn weui-btn_mini weui-btn_default weui-wa-hotarea"
-									onclick="exportBackup()">导出收藏备份 (JSON)</a>&nbsp;
+									onclick="exportBackup()">导出全量备份 (JSON)</a>&nbsp;
 								<a href="javascript:void(0)" role="button"
 									class="weui-btn weui-btn_mini weui-btn_primary weui-wa-hotarea"
-									onclick="$('#backup_uploader').click()">导入收藏备份 (JSON)</a>
+									onclick="$('#backup_uploader').click()">导入全量备份 (JSON)</a>&nbsp;
+								<a href="javascript:void(0)" role="button"
+									class="weui-btn weui-btn_mini weui-btn_default weui-wa-hotarea"
+									onclick="exportCrashLogs()">导出崩溃日志 (JSON)</a>
 							</div>
 						</div>
 					</div>

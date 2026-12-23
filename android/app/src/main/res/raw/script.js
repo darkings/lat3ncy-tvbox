@@ -74,7 +74,9 @@ function importBackup() {
             data: reader.result,
             success: function (res) {
                 var obj = typeof res === 'string' ? JSON.parse(res) : res;
-                warnToast('已导入收藏 ' + (obj.imported_collects || 0) + ' 条');
+                warnToast('已导入收藏 ' + (obj.imported_collects || 0)
+                    + ' 条、历史 ' + (obj.imported_histories || 0)
+                    + ' 条、偏好 ' + (obj.imported_prefs || 0) + ' 项');
             },
             error: function (xhr) {
                 if (!xhr || xhr.status !== 401) warnToast('导入失败，请检查 JSON 格式');
@@ -86,6 +88,33 @@ function importBackup() {
         });
     };
     reader.readAsText(input.files[0], 'utf-8');
+    return false;
+}
+
+function exportCrashLogs() {
+    $('#loadingToast').show();
+    $.ajax({
+        url: '/api/diag/crash',
+        type: 'get',
+        dataType: 'text',
+        success: function (text) {
+            var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'ponyo-crash-logs.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(a.href);
+            warnToast('崩溃日志已导出');
+        },
+        error: function (xhr) {
+            if (!xhr || xhr.status !== 401) warnToast('导出崩溃日志失败');
+        },
+        complete: function () {
+            $('#loadingToast').hide();
+        }
+    });
     return false;
 }
 

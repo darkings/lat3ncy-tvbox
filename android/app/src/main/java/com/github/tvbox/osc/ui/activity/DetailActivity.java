@@ -996,47 +996,69 @@ public class DetailActivity extends BaseActivity {
         refreshCollectState();
         if (VodPlayData.hasValidPlayData(vodInfo)) {
             showPlaylist();
-            VodInfo vodInfoRecord = RoomDataManger.getVodInfo(sourceKey, vodId);
-            if (vodInfoRecord != null) {
-                vodInfo.playIndex = Math.max(vodInfoRecord.playIndex, 0);
-                vodInfo.playFlag = vodInfoRecord.playFlag;
-                vodInfo.playerCfg = vodInfoRecord.playerCfg;
-                vodInfo.reverseSort = vodInfoRecord.reverseSort;
-            } else {
-                vodInfo.playIndex = 0;
-                vodInfo.playFlag = null;
-                vodInfo.playerCfg = "";
-                vodInfo.reverseSort = false;
-            }
-            tvPlay.setText(vodInfoRecord != null ? "继续播放" : "播放");
-            updateSourceSummary();
-            if (vodInfo.reverseSort) {
-                vodInfo.reverse();
-            }
-            if (vodInfo.seriesMap != null && !vodInfo.seriesMap.isEmpty()
-                    && (vodInfo.playFlag == null || !vodInfo.seriesMap.containsKey(vodInfo.playFlag))) {
-                vodInfo.playFlag = vodInfo.seriesMap.keySet().iterator().next();
-            }
-            int flagScrollTo = 0;
-            if (vodInfo.seriesFlags != null) {
-                for (int j = 0; j < vodInfo.seriesFlags.size(); j++) {
-                    VodInfo.VodSeriesFlag flag = vodInfo.seriesFlags.get(j);
-                    if (flag.name.equals(vodInfo.playFlag)) {
-                        flagScrollTo = j;
-                        flag.selected = true;
-                    } else {
-                        flag.selected = false;
+            final VodInfo targetVodInfo = vodInfo;
+            final String reqSourceKey = sourceKey;
+            final String reqVodId = vodId;
+            try {
+                dbExecutor.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        final VodInfo vodInfoRecord = RoomDataManger.getVodInfo(reqSourceKey, reqVodId);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (isFinishing() || isDestroyed()
+                                        || vodInfo != targetVodInfo
+                                        || !TextUtils.equals(sourceKey, reqSourceKey)
+                                        || !TextUtils.equals(vodId, reqVodId)) {
+                                    return;
+                                }
+                                if (vodInfoRecord != null) {
+                                    targetVodInfo.playIndex = Math.max(vodInfoRecord.playIndex, 0);
+                                    targetVodInfo.playFlag = vodInfoRecord.playFlag;
+                                    targetVodInfo.playerCfg = vodInfoRecord.playerCfg;
+                                    targetVodInfo.reverseSort = vodInfoRecord.reverseSort;
+                                } else {
+                                    targetVodInfo.playIndex = 0;
+                                    targetVodInfo.playFlag = null;
+                                    targetVodInfo.playerCfg = "";
+                                    targetVodInfo.reverseSort = false;
+                                }
+                                tvPlay.setText(vodInfoRecord != null ? "继续播放" : "播放");
+                                updateSourceSummary();
+                                if (targetVodInfo.reverseSort) {
+                                    targetVodInfo.reverse();
+                                }
+                                if (targetVodInfo.seriesMap != null && !targetVodInfo.seriesMap.isEmpty()
+                                        && (targetVodInfo.playFlag == null || !targetVodInfo.seriesMap.containsKey(targetVodInfo.playFlag))) {
+                                    targetVodInfo.playFlag = targetVodInfo.seriesMap.keySet().iterator().next();
+                                }
+                                int flagScrollTo = 0;
+                                if (targetVodInfo.seriesFlags != null) {
+                                    for (int j = 0; j < targetVodInfo.seriesFlags.size(); j++) {
+                                        VodInfo.VodSeriesFlag flag = targetVodInfo.seriesFlags.get(j);
+                                        if (flag.name.equals(targetVodInfo.playFlag)) {
+                                            flagScrollTo = j;
+                                            flag.selected = true;
+                                        } else {
+                                            flag.selected = false;
+                                        }
+                                    }
+                                    seriesFlagAdapter.setNewData(targetVodInfo.seriesFlags);
+                                    mGridViewFlag.scrollToPosition(flagScrollTo);
+                                }
+                                refreshList();
+                                if (showPreview) {
+                                    jumpToPlay();
+                                    llPlayerFragmentContainer.setVisibility(View.VISIBLE);
+                                    llPlayerFragmentContainerBlock.setVisibility(View.VISIBLE);
+                                    toggleSubtitleTextSize();
+                                }
+                            }
+                        });
                     }
-                }
-                seriesFlagAdapter.setNewData(vodInfo.seriesFlags);
-                mGridViewFlag.scrollToPosition(flagScrollTo);
-            }
-            refreshList();
-            if (showPreview) {
-                jumpToPlay();
-                llPlayerFragmentContainer.setVisibility(View.VISIBLE);
-                llPlayerFragmentContainerBlock.setVisibility(View.VISIBLE);
-                toggleSubtitleTextSize();
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
             }
         } else {
             showEmptyPlaylist();

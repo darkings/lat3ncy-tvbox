@@ -176,6 +176,10 @@
 -dontwarn net.sf.cglib.**
 -dontwarn nu.xom.**
 -dontwarn org.codehaus.jettison.**
+-dontwarn com.bea.xml.stream.**
+-dontwarn com.ctc.wstx.**
+-dontwarn java.beans.**
+-dontwarn javax.activation.**
 #eventbus
 -keepclassmembers class * {
     @org.greenrobot.eventbus.Subscribe <methods>;
@@ -198,10 +202,14 @@
 
 # Ponyo runtime / reflection / local server / security helpers
 -keep class com.github.tvbox.osc.util.MotionHelper { *; }
+-keep class com.github.tvbox.osc.util.CrashLogHandler { *; }
 -keep class com.github.tvbox.osc.player.ExoPlayer** { *; }
 -keep class com.github.tvbox.osc.server.** { *; }
 -keep class com.github.tvbox.osc.util.DrpySServer { *; }
 -keep class com.github.tvbox.osc.util.DrpySRuleManager { *; }
+-dontwarn javax.swing.**
+-dontwarn java.awt.**
+-dontwarn javax.xml.bind.**
 
 # IjkPlayer
 -keep class tv.danmaku.ijk.** { *; }

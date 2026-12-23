@@ -46,6 +46,7 @@ public class App extends MultiDexApplication {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        com.github.tvbox.osc.util.CrashLogHandler.install(this);
         // Hawk 必须先初始化：后面 DYNAMIC_COLOR 读取和默认订阅写入都依赖它。
         initParams();
         // Android 12+ 壁纸动态取色（需在 Activity 创建前调用）

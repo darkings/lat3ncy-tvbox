@@ -10,7 +10,10 @@ import com.github.catvod.crawler.js.DrpySServer;
 import com.github.tvbox.osc.bean.AbsXml;
 import com.github.tvbox.osc.player.controller.VodController;
 import com.github.tvbox.osc.server.RemoteServer;
+import com.github.tvbox.osc.util.CrashLogHandler;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.thoughtworks.xstream.XStream;
 import com.thoughtworks.xstream.security.ForbiddenClassException;
 
@@ -59,6 +62,7 @@ public class SecurityHardeningTest {
         assertTrue(RemoteServer.isPairingRequiredPath("/file/test"));
         assertTrue(RemoteServer.isPairingRequiredPath("/api/backup/export"));
         assertTrue(RemoteServer.isPairingRequiredPath("/api/backup/import"));
+        assertTrue(RemoteServer.isPairingRequiredPath("/api/diag/crash"));
         assertFalse(RemoteServer.isPairingRequiredPath("/index.html"));
 
         assertTrue(RemoteServer.verifyPairingToken("123456", "123456", null));
@@ -85,5 +89,32 @@ public class SecurityHardeningTest {
         assertEquals("[ 1080P · 1920×804 ]", VodController.formatQualityBadge(1920, 804));
         assertEquals("[ 720P · 1280×720 ]", VodController.formatQualityBadge(1280, 720));
         assertEquals("[ 640×360 ]", VodController.formatQualityBadge(640, 360));
+    }
+
+    @Test
+    public void crashLogHandlerSanitizesSecretsAndFormatsJson() {
+        String raw = "GET https://example.com/a?token=secret123&password=pw999\n"
+                + "Authorization: Bearer my-jwt-token\n"
+                + "x-ponyo-token: 654321";
+        String sanitized = CrashLogHandler.sanitizeText(raw);
+        assertFalse(sanitized.contains("secret123"));
+        assertFalse(sanitized.contains("pw999"));
+        assertFalse(sanitized.contains("my-jwt-token"));
+        assertFalse(sanitized.contains("654321"));
+        assertTrue(sanitized.contains("token=[REDACTED]"));
+        assertTrue(sanitized.contains("password=[REDACTED]"));
+
+        String json = CrashLogHandler.formatCrashEntryJson(
+                1700000000000L,
+                "main",
+                new IllegalStateException("fail?token=abc123")
+        );
+        JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+        assertEquals(1700000000000L, obj.get("timestamp_ms").getAsLong());
+        assertEquals("main", obj.get("thread").getAsString());
+        assertEquals("java.lang.IllegalStateException", obj.get("exception").getAsString());
+        assertFalse(obj.get("message").getAsString().contains("abc123"));
+        assertFalse(obj.get("stacktrace").getAsString().contains("abc123"));
+        assertTrue(obj.get("stacktrace").getAsString().contains("[REDACTED]"));
     }
 }
