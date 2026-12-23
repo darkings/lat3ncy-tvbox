@@ -362,6 +362,8 @@ def run_quick(
             "ponyo_source_manager.probes.scan_security",
             "--db",
             db_path,
+            "--scope",
+            "active",
             "--report",
             str(REPORT_DIR / "security-report.json"),
         ],
@@ -424,6 +426,22 @@ def run_deep(
             str(REPORT_DIR / "cloud-4k-report.json"),
         ],
         "cloud_probe",
+        recorder,
+    )
+
+    results["scan_security_full"] = _run_subprocess(
+        [
+            sys.executable,
+            "-m",
+            "ponyo_source_manager.probes.scan_security",
+            "--db",
+            db_path,
+            "--scope",
+            "all",
+            "--report",
+            str(REPORT_DIR / "security-deep-report.json"),
+        ],
+        "scan_security_full",
         recorder,
     )
 

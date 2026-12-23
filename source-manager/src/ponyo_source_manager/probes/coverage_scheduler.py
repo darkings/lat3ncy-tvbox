@@ -99,6 +99,32 @@ def classify_priority(
     return PRIO_RETEST_HIGH
 
 
+def load_priority_active_fps(
+    con: sqlite3.Connection,
+    *,
+    days: int = COVERAGE_WINDOW_DAYS,
+) -> set[str]:
+    """Return allow-listed and recently active fingerprints for reserved re-probing."""
+    cutoff = utc_cutoff_iso(days=days)
+    active: set[str] = set()
+    queries = (
+        ("SELECT fingerprint FROM list_state WHERE state='allow'", ()),
+        ("SELECT DISTINCT fingerprint FROM conn_probe WHERE ok=1 AND probed_at >= ?", (cutoff,)),
+        (
+            "SELECT DISTINCT fingerprint FROM drpy_test_result WHERE success=1 AND tested_at >= ?",
+            (cutoff,),
+        ),
+    )
+    for sql, params in queries:
+        try:
+            for (fp,) in con.execute(sql, params).fetchall():
+                if fp:
+                    active.add(str(fp))
+        except sqlite3.OperationalError:
+            continue
+    return active
+
+
 def plan_round(
     covered: dict[str, set[str]],
     all_fingerprints: list[str],
@@ -106,36 +132,57 @@ def plan_round(
     *,
     budget: int,
     last_probed: dict[str, str] | None = None,
+    priority_fps: set[str] | None = None,
+    reserved_ratio: float = 0.30,
 ) -> dict:
     """为本轮挑选要探测的源。
 
     桶内按 (last_probed_at IS NOT NULL, last_probed_at ASC, fingerprint ASC) 排序，
     确保从未探测和最久未探测的源优先，防止 P0 中超过预算的死源永久饿死活源。
+    传入 priority_fps 时，固定预留 reserved_ratio 比例预算给 allow 与活跃源，
+    保证已通过源不会因海量 P0 死源而失去复测机会。
     """
     buckets: dict[int, list[str]] = defaultdict(list)
     for fp in all_fingerprints:
         prio = classify_priority(covered.get(fp, set()), timeslot)
         buckets[prio].append(fp)
 
-    if last_probed is not None:
-        for prio in buckets:
-            buckets[prio].sort(
-                key=lambda fp: (
-                    1 if last_probed.get(fp) else 0,
-                    last_probed.get(fp) or "",
-                    fp,
-                )
-            )
-    else:
-        for prio in buckets:
-            buckets[prio].sort()
+    def sort_key(fp: str) -> tuple:
+        if last_probed is not None:
+            return (1 if last_probed.get(fp) else 0, last_probed.get(fp) or "", fp)
+        return (0, "", fp)
+
+    for prio in buckets:
+        buckets[prio].sort(key=sort_key)
 
     selected: list[str] = []
+    selected_set: set[str] = set()
+    reserved_selected: list[str] = []
+
+    if priority_fps and budget > 0 and reserved_ratio > 0:
+        reserved_budget = min(budget, max(1, int(budget * reserved_ratio)))
+        active_pool = [fp for fp in all_fingerprints if fp in priority_fps]
+        active_pool.sort(
+            key=lambda fp: (
+                classify_priority(covered.get(fp, set()), timeslot),
+                sort_key(fp),
+            )
+        )
+        for fp in active_pool:
+            if len(reserved_selected) >= reserved_budget:
+                break
+            reserved_selected.append(fp)
+            selected.append(fp)
+            selected_set.add(fp)
+
     for prio in sorted(buckets):
         for fp in buckets[prio]:
             if len(selected) >= budget:
                 break
+            if fp in selected_set:
+                continue
             selected.append(fp)
+            selected_set.add(fp)
         if len(selected) >= budget:
             break
 
@@ -143,6 +190,7 @@ def plan_round(
         "timeslot": timeslot,
         "budget": budget,
         "selected": selected,
+        "reserved_active_selected": len(reserved_selected),
         "bucket_sizes": {k: len(v) for k, v in sorted(buckets.items())},
         "selected_by_bucket": {
             k: sum(1 for fp in selected if classify_priority(

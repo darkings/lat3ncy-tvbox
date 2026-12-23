@@ -266,12 +266,14 @@ def run_probe(
     if source_budget and source_budget > 0:
         coverage = coverage_scheduler.load_coverage(con)
         last_probed = coverage_scheduler.load_last_probed(con)
+        priority_fps = coverage_scheduler.load_priority_active_fps(con)
         plan = coverage_scheduler.plan_round(
             coverage,
             list(groups.keys()),
             timeslot,
             budget=source_budget,
             last_probed=last_probed,
+            priority_fps=priority_fps,
         )
         selected = set(plan["selected"])
         groups = {fp: urls for fp, urls in groups.items() if fp in selected}
@@ -287,6 +289,7 @@ def run_probe(
         schedule_info = {
             "source_budget": source_budget,
             "scheduled_sources": len(selected),
+            "reserved_active_selected": plan.get("reserved_active_selected", 0),
             "bucket_sizes": plan["bucket_sizes"],
             "selected_by_bucket": plan["selected_by_bucket"],
             "coverage_distribution": coverage_scheduler.coverage_distribution(
