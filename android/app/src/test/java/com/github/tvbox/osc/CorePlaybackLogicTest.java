@@ -110,4 +110,63 @@ public class CorePlaybackLogicTest {
         assertEquals(3600L, com.github.tvbox.osc.ui.activity.LivePlayActivity.computeCatchupDurationSec(-82800L));
         assertEquals(86400L, com.github.tvbox.osc.ui.activity.LivePlayActivity.computeCatchupDurationSec(0L));
     }
+
+    @Test
+    public void reverseSortEpisodeMathIsConsistent() {
+        assertEquals(1, com.github.tvbox.osc.ui.fragment.PlayFragment.computeNextEpisodeIndex(0, false));
+        assertEquals(8, com.github.tvbox.osc.ui.fragment.PlayFragment.computeNextEpisodeIndex(9, true));
+        assertEquals(0, com.github.tvbox.osc.ui.fragment.PlayFragment.computePrevEpisodeIndex(1, false));
+        assertEquals(9, com.github.tvbox.osc.ui.fragment.PlayFragment.computePrevEpisodeIndex(8, true));
+        assertEquals(1, com.github.tvbox.osc.ui.fragment.PlayFragment.computeLogicalEpisodeNumber(9, 10, true));
+        assertEquals(10, com.github.tvbox.osc.ui.fragment.PlayFragment.computeLogicalEpisodeNumber(0, 10, true));
+        assertEquals(1, com.github.tvbox.osc.ui.fragment.PlayFragment.computeLogicalEpisodeNumber(0, 10, false));
+    }
+
+    @Test
+    public void m3u8PurifyHandlesOrphanCueInKeyUriAndPrerollHeaders() {
+        String playlist = "#EXTM3U\n"
+                + "#EXT-X-VERSION:3\n"
+                + "#EXT-X-TARGETDURATION:10\n"
+                + "#EXT-X-KEY:METHOD=AES-128,URI=\"1\"\n"
+                + "#EXT-X-CUE-IN\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/ep1_001.ts\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/ep1_002.ts\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/ep1_003.ts\n"
+                + "#EXT-X-ENDLIST\n";
+        String purified = M3u8.purify("https://cdn.example/main/", playlist);
+        assertNotNull(purified);
+        assertTrue(purified.startsWith("#EXTM3U"));
+        // Orphan #EXT-X-CUE-IN must not drop the real segment
+        assertTrue(purified.contains("ep1_001.ts"));
+        // resolveUriLine must not replace "1" inside METHOD=AES-128
+        assertTrue(purified.contains("METHOD=AES-128,URI=\"https://cdn.example/main/1\""));
+
+        // Pre-roll ad group must not strip #EXTM3U header
+        String preroll = "#EXTM3U\n"
+                + "#EXT-X-VERSION:3\n"
+                + "#EXT-X-TARGETDURATION:10\n"
+                + "#EXTINF:5.0,\n"
+                + "https://adservice.example/ads/pre.ts\n"
+                + "#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/seg1.ts\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/seg2.ts\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/seg3.ts\n"
+                + "#EXTINF:10.0,\n"
+                + "https://cdn.example/main/seg4.ts\n"
+                + "#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:5.0,\n"
+                + "https://adservice.example/ads/post.ts\n"
+                + "#EXT-X-ENDLIST\n";
+        String purifiedPre = M3u8.purify("https://cdn.example/main/", preroll);
+        assertNotNull(purifiedPre);
+        assertTrue(purifiedPre.startsWith("#EXTM3U"));
+        assertFalse(purifiedPre.contains("adservice.example"));
+        assertTrue(purifiedPre.contains("seg1.ts"));
+    }
 }

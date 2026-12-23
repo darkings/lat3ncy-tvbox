@@ -81,6 +81,19 @@ public class MyVideoView extends VideoView implements DrawHandler.Callback {
     }
 
     @Override
+    public void onInfo(int what, int extra) {
+        super.onInfo(what, extra);
+        if (haveDanmu()) {
+            if (what == AbstractPlayer.MEDIA_INFO_BUFFERING_START) {
+                danmuView.pause();
+            } else if (what == AbstractPlayer.MEDIA_INFO_BUFFERING_END
+                    || what == AbstractPlayer.MEDIA_INFO_RENDERING_START) {
+                danmuView.resume();
+            }
+        }
+    }
+
+    @Override
     public void release() {
         super.release();
         if (haveDanmu()) danmuView.release();

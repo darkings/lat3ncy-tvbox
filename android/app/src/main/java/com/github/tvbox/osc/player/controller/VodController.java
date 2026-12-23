@@ -1720,7 +1720,7 @@ public class VodController extends BaseController {
                     skipOutroCountdownActive = false;
                     listener.playNext(true);
                 }
-            } else if (et > 0 && position + (et * 1000) >= duration) {
+            } else if (et > 0 && episodeHasNext && position + (et * 1000) >= duration) {
                 skipEnd = false;
                 skipOutroCountdownActive = false;
                 listener.playNext(true);
@@ -1893,7 +1893,9 @@ public class VodController extends BaseController {
                 setBufferSpeedVisible(true);
                 break;
             case VideoView.STATE_PLAYBACK_COMPLETED:
-                listener.playNext(true);
+                if (!previewMode) {
+                    listener.playNext(true);
+                }
                 break;
         }
     }
@@ -2101,32 +2103,31 @@ public class VodController extends BaseController {
     private float speed_old = 1.0f;
 
     private void speedPlayStart(){
+        if (!isInPlaybackState() || videoPlayState == VideoView.STATE_PAUSED) {
+            return;
+        }
         fromLongPress = true;
         try {
-            speed_old = (float) mPlayerConfig.getDouble("sp");
-            float speed = 3.0f;
-            mPlayerConfig.put("sp", speed);
-            updatePlayerCfgView();
-            listener.updatePlayerCfg();
-            mControlWrapper.setSpeed(speed);
-            findViewById(R.id.play_speed_3_container).setVisibility(View.VISIBLE);
-        } catch (JSONException f) {
+            speed_old = (float) mPlayerConfig.optDouble("sp", 1.0);
+            mControlWrapper.setSpeed(3.0f);
+            View speedView = findViewById(R.id.play_speed_3_container);
+            if (speedView != null) speedView.setVisibility(View.VISIBLE);
+        } catch (Throwable f) {
             f.printStackTrace();
         }
     }
     private void speedPlayEnd(){
         if (fromLongPress) {
-            fromLongPress =false;
+            fromLongPress = false;
             try {
-                float speed = speed_old;
-                mPlayerConfig.put("sp", speed);
-                updatePlayerCfgView();
-                listener.updatePlayerCfg();
-                mControlWrapper.setSpeed(speed);
-            } catch (JSONException f) {
+                if (mControlWrapper != null) {
+                    mControlWrapper.setSpeed(speed_old > 0f ? speed_old : 1.0f);
+                }
+            } catch (Throwable f) {
                 f.printStackTrace();
             }
-            findViewById(R.id.play_speed_3_container).setVisibility(View.GONE);
+            View speedView = findViewById(R.id.play_speed_3_container);
+            if (speedView != null) speedView.setVisibility(View.GONE);
         }
     }
     @Override
@@ -2294,7 +2295,27 @@ public class VodController extends BaseController {
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (mHandler != null && myRunnable2 != null) {
+            mHandler.removeCallbacks(myRunnable2);
+            mHandler.post(myRunnable2);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (!hasWindowFocus) {
+            speedPlayEnd();
+        }
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
+        speedPlayEnd();
+        OkGo.getInstance().cancelTag("m3u8-1");
+        OkGo.getInstance().cancelTag("m3u8-2");
         super.onDetachedFromWindow();
         mHandler.removeCallbacksAndMessages(null);
         if (myHandle != null) myHandle.removeCallbacksAndMessages(null);
@@ -2345,11 +2366,20 @@ public class VodController extends BaseController {
         return false;
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger mM3u8SessionId = new java.util.concurrent.atomic.AtomicInteger(0);
+
+    public void cancelM3u8Requests() {
+        mM3u8SessionId.incrementAndGet();
+        OkGo.getInstance().cancelTag("m3u8-1");
+        OkGo.getInstance().cancelTag("m3u8-2");
+    }
+
     public void playM3u8(final String url, final HashMap<String, String> headers) {
         if(url.contains("url=")){
             listener.startPlayUrl(url, headers);
             return;
         }
+        final int sessionId = mM3u8SessionId.incrementAndGet();
         OkGo.getInstance().cancelTag("m3u8-1");
         OkGo.getInstance().cancelTag("m3u8-2");
         final HttpHeaders okGoHeaders = new HttpHeaders();
@@ -2364,8 +2394,9 @@ public class VodController extends BaseController {
                 .execute(new AbsCallback<String>() {
                     @Override
                     public void onSuccess(Response<String> response) {
+                        if (sessionId != mM3u8SessionId.get()) return;
                         String content = response.body();
-                        if (!content.startsWith("#EXTM3U")) {
+                        if (content == null || !content.startsWith("#EXTM3U")) {
                             listener.startPlayUrl(url, headers);
                             return;
                         }
@@ -2374,7 +2405,7 @@ public class VodController extends BaseController {
                             LOG.i("echo-m3u81-to-play");
                             processM3u8Content(url, content, headers);
                         } else {
-                            fetchAndProcessForwardUrl(forwardUrl, headers, okGoHeaders, url);
+                            fetchAndProcessForwardUrl(forwardUrl, headers, okGoHeaders, url, sessionId);
                         }
                     }
 
@@ -2386,6 +2417,7 @@ public class VodController extends BaseController {
                     @Override
                     public void onError(Response<String> response) {
                         super.onError(response);
+                        if (sessionId != mM3u8SessionId.get()) return;
                         LOG.e("echo-m3u8请求错误1: " + response.getException());
                         listener.startPlayUrl(url, headers);
                     }
@@ -2429,13 +2461,14 @@ public class VodController extends BaseController {
     }
 
     private void fetchAndProcessForwardUrl(final String forwardUrl, final HashMap<String, String> headers,
-                                           HttpHeaders okGoHeaders, final String fallbackUrl) {
+                                           HttpHeaders okGoHeaders, final String fallbackUrl, final int sessionId) {
         OkGo.<String>get(forwardUrl)
                 .tag("m3u8-2")
                 .headers(okGoHeaders)
                 .execute(new AbsCallback<String>() {
                     @Override
                     public void onSuccess(Response<String> response) {
+                        if (sessionId != mM3u8SessionId.get()) return;
                         String content = response.body();
                         LOG.i("echo-m3u82-to-play");
                         processM3u8Content(forwardUrl, content, headers);
@@ -2447,6 +2480,7 @@ public class VodController extends BaseController {
                     @Override
                     public void onError(Response<String> response) {
                         super.onError(response);
+                        if (sessionId != mM3u8SessionId.get()) return;
                         LOG.e("echo-重定向 m3u8 请求错误: " + response.getException());
                         listener.startPlayUrl(fallbackUrl, headers);
                     }
@@ -2454,8 +2488,14 @@ public class VodController extends BaseController {
     }
 
     private String getBasePath(String url) {
-        int ilast = url.lastIndexOf('/');
-        return url.substring(0, ilast + 1);
+        if (url == null) return "";
+        String clean = url;
+        int fragIdx = clean.indexOf('#');
+        if (fragIdx >= 0) clean = clean.substring(0, fragIdx);
+        int queryIdx = clean.indexOf('?');
+        if (queryIdx >= 0) clean = clean.substring(0, queryIdx);
+        int ilast = clean.lastIndexOf('/');
+        return ilast >= 0 ? clean.substring(0, ilast + 1) : clean;
     }
 
     private String resolveForwardUrl(String baseUrl, String line) {
@@ -2522,6 +2562,10 @@ public class VodController extends BaseController {
 
     public void stopOther()
     {
+        cancelM3u8Requests();
+        if (mSubtitleView != null) {
+            mSubtitleView.reset();
+        }
         Thunder.stop(false);//停止磁力下载
         Jianpian.finish();//停止p2p下载
         App.getInstance().setDashData(null);

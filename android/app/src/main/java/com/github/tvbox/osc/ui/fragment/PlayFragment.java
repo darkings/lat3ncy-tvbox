@@ -330,7 +330,7 @@ public class PlayFragment extends BaseLazyFragment {
             public void preloadNext() {
                 if (previewMode || mVodInfo == null || mVodInfo.seriesMap == null) return;
                 List<VodInfo.VodSeries> list = VodPlayData.getSeriesList(mVodInfo, mVodInfo.playFlag);
-                int nextIdx = mVodInfo.playIndex + 1;
+                int nextIdx = nextEpisodeIndex();
                 if (list == null || nextIdx < 0 || nextIdx >= list.size()) return;
                 VodInfo.VodSeries next = list.get(nextIdx);
                 if (next == null || TextUtils.isEmpty(next.url)) return;
@@ -961,7 +961,9 @@ public class PlayFragment extends BaseLazyFragment {
         }
         mController.mSubtitleView.bindToMediaPlayer(mVideoView.getMediaPlayer());
         mController.mSubtitleView.setPlaySubtitleCacheKey(subtitleCacheKey);
-        String subtitlePathCache = (String)CacheManager.getCache(MD5.string2MD5(subtitleCacheKey));
+        String subtitlePathCache = TextUtils.isEmpty(subtitleCacheKey)
+                ? null
+                : (String) CacheManager.getCache(MD5.string2MD5(subtitleCacheKey));
         if (subtitlePathCache != null && !subtitlePathCache.isEmpty()) {
             mController.mSubtitleView.setSubtitlePath(subtitlePathCache);
         } else {
@@ -1048,7 +1050,10 @@ public class PlayFragment extends BaseLazyFragment {
                             } catch (Throwable th) {
                             }
                         }
-                        subtitleCacheKey = info.optString("subtKey", null);
+                        String newSubtKey = info.optString("subtKey", "");
+                        if (!TextUtils.isEmpty(newSubtKey)) {
+                            subtitleCacheKey = newSubtKey;
+                        }
                         String playUrl = info.optString("playUrl", "");
                         String msg = info.optString("msg", "");
                         if (!TextUtils.isEmpty(msg)) {
@@ -1294,6 +1299,9 @@ public class PlayFragment extends BaseLazyFragment {
     @Override
     public void onPause() {
         super.onPause();
+        if (mSysWebView != null) {
+            try { mSysWebView.onPause(); } catch (Throwable ignored) {}
+        }
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         if (mVideoView != null) {
             if (exitingPreview) {
@@ -1396,38 +1404,60 @@ public class PlayFragment extends BaseLazyFragment {
     private okhttp3.Call mCurrentParseCall;
     private int mParseSessionId = 0;
 
+    public static int computeNextEpisodeIndex(int playIndex, boolean reverseSort) {
+        return reverseSort ? playIndex - 1 : playIndex + 1;
+    }
+
+    public static int computePrevEpisodeIndex(int playIndex, boolean reverseSort) {
+        return reverseSort ? playIndex + 1 : playIndex - 1;
+    }
+
+    public static int computeLogicalEpisodeNumber(int playIndex, int seriesCount, boolean reverseSort) {
+        if (seriesCount <= 0) return playIndex + 1;
+        return reverseSort ? (seriesCount - playIndex) : (playIndex + 1);
+    }
+
+    private int nextEpisodeIndex() {
+        return mVodInfo == null ? -1 : computeNextEpisodeIndex(mVodInfo.playIndex, mVodInfo.reverseSort);
+    }
+
+    private int prevEpisodeIndex() {
+        return mVodInfo == null ? -1 : computePrevEpisodeIndex(mVodInfo.playIndex, mVodInfo.reverseSort);
+    }
+
+    private int logicalEpisodeNumber(int seriesCount) {
+        return mVodInfo == null ? 1 : computeLogicalEpisodeNumber(mVodInfo.playIndex, seriesCount, mVodInfo.reverseSort);
+    }
+
+    private String buildStableEpisodeKey(VodInfo.VodSeries vs, String suffix) {
+        String idPart = (vs != null && !TextUtils.isEmpty(vs.name)) ? vs.name.trim()
+                : (vs != null && !TextUtils.isEmpty(vs.url) ? MD5.string2MD5(vs.url) : String.valueOf(mVodInfo.playIndex));
+        return mVodInfo.sourceKey + "-" + mVodInfo.id + "-" + mVodInfo.playFlag + "-" + idPart + suffix;
+    }
+
     private void playNext(boolean isProgress) {
         triedLineFlags.clear();
-        boolean hasNext;
         List<VodInfo.VodSeries> nextList = VodPlayData.getSeriesList(mVodInfo);
-        if (nextList.isEmpty()) {
-            hasNext = false;
-        } else {
-            hasNext = mVodInfo.playIndex + 1 < nextList.size();
-        }
+        int nextIdx = nextEpisodeIndex();
+        boolean hasNext = !nextList.isEmpty() && nextIdx >= 0 && nextIdx < nextList.size();
         if (!hasNext) {
             ToastUtil.info(requireContext(), "已经是最后一集了!");
             return;
-        }else {
-            mVodInfo.playIndex++;
         }
+        mVodInfo.playIndex = nextIdx;
         play(false);
     }
 
     private void playPrevious() {
         triedLineFlags.clear();
-        boolean hasPre = true;
         List<VodInfo.VodSeries> previousList = VodPlayData.getSeriesList(mVodInfo);
-        if (previousList.isEmpty()) {
-            hasPre = false;
-        } else {
-            hasPre = mVodInfo.playIndex - 1 >= 0;
-        }
+        int prevIdx = prevEpisodeIndex();
+        boolean hasPre = !previousList.isEmpty() && prevIdx >= 0 && prevIdx < previousList.size();
         if (!hasPre) {
             ToastUtil.info(requireContext(), "已经是第一集了!");
             return;
         }
-        mVodInfo.playIndex--;
+        mVodInfo.playIndex = prevIdx;
         play(false);
     }
 
@@ -1671,9 +1701,11 @@ public class PlayFragment extends BaseLazyFragment {
     }
 
     void initParseLoadFound() {
+        mWebViewSniffSessionId.incrementAndGet();
         loadFoundCount.set(0);
-        loadFoundVideoUrls = new LinkedList<String>();
-        loadFoundVideoUrlsHeader = new HashMap<String, HashMap<String, String>>();
+        loadedUrls.clear();
+        loadFoundVideoUrls.clear();
+        loadFoundVideoUrlsHeader.clear();
     }
 
     public void setPlayTitle(boolean show)
@@ -1700,11 +1732,14 @@ public class PlayFragment extends BaseLazyFragment {
             ToastUtil.error(requireContext(), "当前集不可播放");
             return;
         }
-        // 选集边界：第一集隐藏"上一集"、最后一集隐藏"下一集"
+        // 选集边界（兼容倒序列表）：第一集隐藏"上一集"、最后一集隐藏"下一集"
         java.util.List<VodInfo.VodSeries> seriesList = VodPlayData.getSeriesList(mVodInfo);
+        int seriesSize = seriesList == null ? 0 : seriesList.size();
+        int prevIdx = prevEpisodeIndex();
+        int nextIdx = nextEpisodeIndex();
         mController.updateEpisodeButtons(
-                seriesList != null && mVodInfo.playIndex - 1 >= 0,
-                seriesList != null && mVodInfo.playIndex + 1 < seriesList.size());
+                seriesSize > 0 && prevIdx >= 0 && prevIdx < seriesSize,
+                seriesSize > 0 && nextIdx >= 0 && nextIdx < seriesSize);
         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_REFRESH, mVodInfo));
         setTip("正在获取播放信息", true, false);
         // 标题：片名 + 集名（集名已含片名时去冗余）+ 集数 X/Y
@@ -1715,8 +1750,8 @@ public class PlayFragment extends BaseLazyFragment {
         } else {
             playTitleInfo = mVodInfo.name + (epName.isEmpty() ? "" : " " + epName);
         }
-        if (seriesList != null && seriesList.size() > 0) {
-            playTitleInfo += "  " + (mVodInfo.playIndex + 1) + "/" + seriesList.size();
+        if (seriesSize > 0) {
+            playTitleInfo += "  " + logicalEpisodeNumber(seriesSize) + "/" + seriesSize;
         }
         mController.setTitle(playTitleInfo);
 
@@ -1731,8 +1766,22 @@ public class PlayFragment extends BaseLazyFragment {
         mController.stopOther();
         resetDanmuState();
         if(mVideoView!=null) mVideoView.release();
-        subtitleCacheKey = mVodInfo.sourceKey + "-" + mVodInfo.id + "-" + mVodInfo.playFlag + "-" + mVodInfo.playIndex+ "-" + vs.name + "-subt";
-        progressKey = mVodInfo.sourceKey + mVodInfo.id + mVodInfo.playFlag + mVodInfo.playIndex + vs.name;
+        String legacySubtKey = mVodInfo.sourceKey + "-" + mVodInfo.id + "-" + mVodInfo.playFlag + "-" + mVodInfo.playIndex + "-" + vs.name + "-subt";
+        String legacyProgKey = mVodInfo.sourceKey + mVodInfo.id + mVodInfo.playFlag + mVodInfo.playIndex + vs.name;
+        subtitleCacheKey = buildStableEpisodeKey(vs, "-subt");
+        progressKey = buildStableEpisodeKey(vs, "-prog");
+        if (!reset && CacheManager.getCache(MD5.string2MD5(progressKey)) == null) {
+            Object legacyPos = CacheManager.getCache(MD5.string2MD5(legacyProgKey));
+            if (legacyPos instanceof Long && ((Long) legacyPos) > 0L) {
+                CacheManager.save(MD5.string2MD5(progressKey), legacyPos);
+            }
+        }
+        if (!reset && CacheManager.getCache(MD5.string2MD5(subtitleCacheKey)) == null) {
+            Object legacySub = CacheManager.getCache(MD5.string2MD5(legacySubtKey));
+            if (legacySub instanceof String && !TextUtils.isEmpty((String) legacySub)) {
+                CacheManager.save(MD5.string2MD5(subtitleCacheKey), legacySub);
+            }
+        }
         startResolvePlayUrlTimeout();
         //重新播放清除现有进度
         if (reset) {
@@ -2138,11 +2187,18 @@ public class PlayFragment extends BaseLazyFragment {
         }
     }
 
+    private final AtomicInteger mWebViewSniffSessionId = new AtomicInteger(0);
+
     void stopParse() {
         mHandler.removeMessages(MSG_PARSE_TIMEOUT);
         stopLoadWebView(false);
         OkGo.getInstance().cancelTag("play");
         OkGo.getInstance().cancelTag("json_jx");
+        OkGo.getInstance().cancelTag("m3u8-1");
+        OkGo.getInstance().cancelTag("m3u8-2");
+        if (mController != null) {
+            mController.cancelM3u8Requests();
+        }
         // G03: 使旧解析回调失效并取消底层 OkHttp 请求
         mParseSessionId++;
         if (mCurrentParseCall != null) {
@@ -2154,7 +2210,7 @@ public class PlayFragment extends BaseLazyFragment {
         }
         if (parseThreadPool != null) {
             try {
-                parseThreadPool.shutdown();
+                parseThreadPool.shutdownNow();
                 parseThreadPool = null;
             } catch (Throwable th) {
                 th.printStackTrace();
@@ -2221,6 +2277,7 @@ public class PlayFragment extends BaseLazyFragment {
             } catch (Throwable e) {
                 e.printStackTrace();
             }
+            final int jxSessionId = mParseSessionId;
             OkGo.<String>get(pb.getUrl() + mController.encodeUrl(webUrl))
                     .tag("json_jx")
                     .headers(reqHeaders)
@@ -2236,6 +2293,7 @@ public class PlayFragment extends BaseLazyFragment {
 
                         @Override
                         public void onSuccess(Response<String> response) {
+                            if (jxSessionId != mParseSessionId) return;
                             String json = response.body();
                             try {
                                 JSONObject rs = jsonParse(webUrl, json);
@@ -2260,12 +2318,14 @@ public class PlayFragment extends BaseLazyFragment {
                         @Override
                         public void onError(Response<String> response) {
                             super.onError(response);
+                            if (jxSessionId != mParseSessionId) return;
                             errorWithRetry("解析错误", false);
 //                            setTip("解析错误", false, true);
                         }
                     });
         } else if (pb.getType() == 2) { // json 扩展
             setTip("正在解析播放地址", true, false);
+            final int extSessionId = mParseSessionId;
             parseThreadPool = Executors.newSingleThreadExecutor();
             LinkedHashMap<String, String> jxs = new LinkedHashMap<>();
             for (ParseBean p : ApiConfig.get().getParseBeanList()) {
@@ -2277,6 +2337,7 @@ public class PlayFragment extends BaseLazyFragment {
                 @Override
                 public void run() {
                     JSONObject rs = ApiConfig.get().jsonExt(pb.getUrl(), jxs, webUrl);
+                    if (extSessionId != mParseSessionId) return;
                     if (rs == null || !rs.has("url") || rs.optString("url").isEmpty()) {
 //                        errorWithRetry("解析错误", false);
                         setTip("解析错误", false, true);
@@ -2417,7 +2478,8 @@ public class PlayFragment extends BaseLazyFragment {
             }
             // 集序号（从 1 开始）：集名无数字时（如"高清"/"正片"）的兜底匹配依据
             // 电影单集场景 playIndex=0 -> epIndex=1，服务端对单集条目直接取第一条
-            sb.append("&ep_index=").append(mVodInfo.playIndex + 1);
+            List<VodInfo.VodSeries> epList = VodPlayData.getSeriesList(mVodInfo);
+            sb.append("&ep_index=").append(logicalEpisodeNumber(epList == null ? 0 : epList.size()));
         }
         String parsers = ApiConfig.get().getEnabledParserNamesForFlag(flag);
         if (!parsers.isEmpty()) {
@@ -2533,29 +2595,29 @@ public class PlayFragment extends BaseLazyFragment {
             }
         }
         String finalExtendName = extendName;
-        parseThreadPool.execute(new Runnable() {
+        final int mixSessionId = mParseSessionId;
+        final ExecutorService localPool = parseThreadPool;
+        localPool.execute(new Runnable() {
             @Override
             public void run() {
+                if (mixSessionId != mParseSessionId) return;
                 if(isSuper){
                     // 优先 json 解析器（更可靠），失败或无 json 再回退 web iframe
                     setTip("超级解析中", true, false);
                     if (!json_jxs.isEmpty()) {
-                        parseThreadPool.execute(new Runnable() {
-                            @Override
-                            public void run() {
-                                JSONObject res = SuperParse.doJsonJx(json_jxs, webUrl);
-                                if (res != null && res.has("url") && !res.optString("url").isEmpty()) {
-                                    rsJsonJX(res, true);
-                                } else {
-                                    runSuperWeb(jxs, parseFlag, webUrl);
-                                }
-                            }
-                        });
+                        JSONObject res = SuperParse.doJsonJx(json_jxs, webUrl);
+                        if (mixSessionId != mParseSessionId) return;
+                        if (res != null && res.has("url") && !res.optString("url").isEmpty()) {
+                            rsJsonJX(res, true);
+                        } else {
+                            runSuperWeb(jxs, parseFlag, webUrl, mixSessionId);
+                        }
                     } else {
-                        runSuperWeb(jxs, parseFlag, webUrl);
+                        runSuperWeb(jxs, parseFlag, webUrl, mixSessionId);
                     }
                 }else {
                     JSONObject rs = ApiConfig.get().jsonExtMix(parseFlag + "111", pb.getUrl(), finalExtendName, jxs, webUrl);
+                    if (mixSessionId != mParseSessionId) return;
                     if (rs == null || !rs.has("url") || rs.optString("url").isEmpty()) {
 //                        errorWithRetry("解析错误", false);
                         setTip("解析错误", false, true);
@@ -2586,8 +2648,9 @@ public class PlayFragment extends BaseLazyFragment {
     }
 
     /** 超级解析的 web 兜底：并行 iframe 加载所有 web 解析器。 */
-    private void runSuperWeb(LinkedHashMap<String, HashMap<String, String>> jxs, String parseFlag, String webUrl) {
+    private void runSuperWeb(LinkedHashMap<String, HashMap<String, String>> jxs, String parseFlag, String webUrl, int sessionId) {
         JSONObject rs = SuperParse.parse(jxs, parseFlag + "123", webUrl);
+        if (sessionId != mParseSessionId) return;
         if (rs == null || !rs.has("url") || rs.optString("url").isEmpty()) {
             setTip("解析错误", false, true);
             return;
@@ -2636,9 +2699,9 @@ public class PlayFragment extends BaseLazyFragment {
     // webview
     private XWalkView mXwalkWebView;
     private WebView mSysWebView;
-    private final Map<String, Boolean> loadedUrls = new HashMap<>();
-    private LinkedList<String> loadFoundVideoUrls = new LinkedList<>();
-    private HashMap<String, HashMap<String, String>> loadFoundVideoUrlsHeader = new HashMap<>();
+    private final Map<String, Boolean> loadedUrls = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentLinkedQueue<String> loadFoundVideoUrls = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, HashMap<String, String>> loadFoundVideoUrlsHeader = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicInteger loadFoundCount = new AtomicInteger(0);
 
     void loadWebView(String url) {
@@ -2719,6 +2782,7 @@ public class PlayFragment extends BaseLazyFragment {
     }
 
     void stopLoadWebView(boolean destroy) {
+        mWebViewSniffSessionId.incrementAndGet();
         if (!destroy && (mActivity == null || !isAdded())) return;
         new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
             @Override
@@ -2739,6 +2803,7 @@ public class PlayFragment extends BaseLazyFragment {
                 }
                 if (mSysWebView != null) {
                     mSysWebView.stopLoading();
+                    mSysWebView.onPause();
                     mSysWebView.loadUrl("about:blank");
                     if (destroy) {
                         android.view.ViewParent parent = mSysWebView.getParent();
@@ -2946,8 +3011,12 @@ public class PlayFragment extends BaseLazyFragment {
                 ad = Boolean.TRUE.equals(loadedUrls.get(url));
             }
 
+            final int sniffGen = mWebViewSniffSessionId.get();
             if (!ad) {
                 if (checkVideoFormat(url)) {
+                    if (sniffGen != mWebViewSniffSessionId.get()) {
+                        return AdBlocker.createEmptyResource();
+                    }
                     loadFoundVideoUrls.add(url);
                     loadFoundVideoUrlsHeader.put(url, headers);
                     LOG.i("echo-loadFoundVideoUrl:" + url );
@@ -3125,8 +3194,12 @@ public class PlayFragment extends BaseLazyFragment {
             } else {
                 ad = Boolean.TRUE.equals(loadedUrls.get(url));
             }
+            final int sniffGen = mWebViewSniffSessionId.get();
             if (!ad ) {
                 if (checkVideoFormat(url)) {
+                    if (sniffGen != mWebViewSniffSessionId.get()) {
+                        return createXWalkWebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream("".getBytes()));
+                    }
                     HashMap<String, String> webHeaders = new HashMap<>();
                     Map<String, String> hds = request.getRequestHeaders();
                     if (hds != null && hds.keySet().size() > 0) {

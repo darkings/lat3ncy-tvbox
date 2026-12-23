@@ -26,7 +26,7 @@
 package com.github.tvbox.osc.subtitle;
 
 import android.os.Handler;
-import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.Message;
 import androidx.annotation.Nullable;
 import android.text.TextUtils;
@@ -44,6 +44,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import xyz.doikki.videoplayer.player.AbstractPlayer;
 
@@ -57,9 +58,8 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
     private static final int REFRESH_INTERVAL = 100;
 
     @Nullable
-    private HandlerThread mHandlerThread;
-    @Nullable
     private Handler mWorkHandler;
+    private final AtomicInteger mLoadGeneration = new AtomicInteger(0);
     @Nullable
     private List<Subtitle> mSubtitles;
     private UIRenderTask mUIRenderTask;
@@ -80,6 +80,7 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
     public void setSubtitlePath(final String path) {
         initWorkThread();
         reset();
+        final int generation = mLoadGeneration.incrementAndGet();
         if (TextUtils.isEmpty(path)) {
             Log.w(TAG, "loadSubtitleFromRemote: path is null.");
             return;
@@ -88,6 +89,9 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
         SubtitleLoader.loadSubtitle(path, new SubtitleLoader.Callback() {
             @Override
             public void onSuccess(final SubtitleLoadSuccessResult subtitleLoadSuccessResult) {
+                if (generation != mLoadGeneration.get()) {
+                    return;
+                }
                 if (subtitleLoadSuccessResult == null) {
                     Log.d(TAG, "onSuccess: subtitleLoadSuccessResult is null.");
                     return;
@@ -106,6 +110,7 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
                 notifyPrepared();
 
                 String subtitlePath = subtitleLoadSuccessResult.subtitlePath;
+                String cacheKey = getPlaySubtitleCacheKey();
                 if (subtitlePath.startsWith("http://") || subtitlePath.startsWith("https://")) {
                     String subtitleFileCacheDir = App.getInstance().getCacheDir().getAbsolutePath() + "/zimu/";
                     File cacheDir = new File(subtitleFileCacheDir);
@@ -115,11 +120,11 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
                     String subtitleFile = subtitleFileCacheDir + subtitleLoadSuccessResult.fileName;
                     File cacheSubtitleFile = new File(subtitleFile);
                     boolean writeResult = FileUtils.writeSimple(subtitleLoadSuccessResult.content.getBytes(), cacheSubtitleFile);
-                    if (writeResult && playSubtitleCacheKey != null) {
-                        CacheManager.save(MD5.string2MD5(getPlaySubtitleCacheKey()), subtitleFile);
+                    if (writeResult && !TextUtils.isEmpty(cacheKey)) {
+                        CacheManager.save(MD5.string2MD5(cacheKey), subtitleFile);
                     }
-                } else {
-                    CacheManager.save(MD5.string2MD5(getPlaySubtitleCacheKey()), path);
+                } else if (!TextUtils.isEmpty(cacheKey)) {
+                    CacheManager.save(MD5.string2MD5(cacheKey), path);
                 }
             }
 
@@ -169,6 +174,7 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
 
     @Override
     public void reset() {
+        mLoadGeneration.incrementAndGet();
         stop();
         mSubtitles = null;
         mUIRenderTask = null;
@@ -219,9 +225,8 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
 
     private void initWorkThread() {
         stopWorkThread();
-        mHandlerThread = new HandlerThread("SubtitleFindThread");
-        mHandlerThread.start();
-        mWorkHandler = new Handler(mHandlerThread.getLooper(), new Handler.Callback() {
+        // ExoPlayer 2.19.1 强制校验主线程访问，统一跑在 MainLooper；同时限制刷新间隔 <=250ms 避免 seek 后字幕冻结
+        mWorkHandler = new Handler(Looper.getMainLooper(), new Handler.Callback() {
             @Override
             public boolean handleMessage(final Message msg) {
                 try {
@@ -231,15 +236,17 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
                         Subtitle subtitle = SubtitleFinder.find(position, mSubtitles);
                         notifyRefreshUI(subtitle);
                         if (subtitle != null) {
-                            delay = subtitle.end.mseconds - position;
+                            long remaining = subtitle.end.mseconds - position;
+                            delay = Math.max(100L, Math.min(250L, remaining));
                         }
-
                     }
                     if (mWorkHandler != null) {
                         mWorkHandler.sendEmptyMessageDelayed(MSG_REFRESH, delay);
                     }
                 } catch (Exception e) {
-                    // ignored
+                    if (mWorkHandler != null) {
+                        mWorkHandler.sendEmptyMessageDelayed(MSG_REFRESH, REFRESH_INTERVAL);
+                    }
                 }
                 return true;
             }
@@ -247,10 +254,6 @@ public class DefaultSubtitleEngine implements SubtitleEngine {
     }
 
     private void stopWorkThread() {
-        if (mHandlerThread != null) {
-            mHandlerThread.quit();
-            mHandlerThread = null;
-        }
         if (mWorkHandler != null) {
             mWorkHandler.removeCallbacksAndMessages(null);
             mWorkHandler = null;

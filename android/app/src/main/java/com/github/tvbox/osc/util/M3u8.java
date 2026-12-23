@@ -65,17 +65,19 @@ public class M3u8 {
         }
 
         String result = removeMinorityUrl(tsUrlPre, m3u8content);
-        if (result != null && currentAdCount > 0) result = get(tsUrlPre, result);
+        int localRemoved = currentAdCount;
+        if (result != null && localRemoved > 0) result = get(tsUrlPre, result);
         else result = get(tsUrlPre, m3u8content);
+        localRemoved = currentAdCount;
         result = keepVodEndList(m3u8content, result);
 
         // Final safety check: if too many segments removed, return original content
-        if (totalSegments > 0 && currentAdCount > totalSegments * 0.5) {
-            LOG.e("echo-fixAdM3u8 ERROR: removed too many segments " + currentAdCount + "/" + totalSegments + ", using original content");
+        if (totalSegments > 0 && localRemoved > totalSegments * 0.5) {
+            LOG.e("echo-fixAdM3u8 ERROR: removed too many segments " + localRemoved + "/" + totalSegments + ", using original content");
             currentAdCount = 0;
             result = m3u8content;
         }
-        if (currentAdCount > 0 && !isPlayableMediaPlaylist(result)) {
+        if (localRemoved > 0 && !isPlayableMediaPlaylist(result)) {
             LOG.e("echo-fixAdM3u8 ERROR: invalid playlist after ad removal, using original content");
             currentAdCount = 0;
             result = m3u8content;
@@ -267,6 +269,8 @@ public class M3u8 {
         String line = resolveContent(tsUrlPre, m3u8Content);
         StringBuilder sb = new StringBuilder();
         List<String> pending = new ArrayList<>();
+        String lastRealKeyLine = null;
+        String pendingKeyLine = null;
         boolean inAdBreak = false;
         boolean changed = false;
 
@@ -282,9 +286,23 @@ public class M3u8 {
                     if (inAdBreak || hasAdSignal(pending)) {
                         inAdBreak = false;
                         pending.clear();
+                        if (pendingKeyLine != null && lastRealKeyLine != null) {
+                            sb.append(lastRealKeyLine).append("\n");
+                        }
+                        pendingKeyLine = null;
                         changed = true;
-                        continue;
                     }
+                    // 孤立的 #EXT-X-CUE-IN 直接忽略，绝不能加入 pending 误删下一条正片
+                    continue;
+                }
+                if (item.startsWith(TAG_KEY)) {
+                    pendingKeyLine = raw;
+                    if (inAdBreak) {
+                        changed = true;
+                    } else {
+                        pending.add(raw);
+                    }
+                    continue;
                 }
                 if (isAdBreakStart(item)) {
                     flush(sb, pending);
@@ -316,9 +334,14 @@ public class M3u8 {
             // 增强：检查 URL 特征和域名特征
             if (inAdBreak || hasAdSignal(pending) || isAdSegmentUri(item) || hasAdDomain(item)) {
                 pending.clear();
+                pendingKeyLine = null;
                 currentAdCount += 1;
                 changed = true;
                 continue;
+            }
+            if (pendingKeyLine != null) {
+                lastRealKeyLine = pendingKeyLine;
+                pendingKeyLine = null;
             }
             flush(sb, pending);
             sb.append(raw).append("\n");
@@ -354,7 +377,8 @@ public class M3u8 {
     }
 
     private static boolean isAdSignalTag(String line) {
-        // 增强：支持更多广告信号标记
+        // 增强：支持更多广告信号标记（显式排除 #EXT-X-CUE-IN 避免孤立标记误删正片）
+        if (line.startsWith(TAG_CUE_IN)) return false;
         if (line.startsWith("#EXT-OATCLS-SCTE35")) return true;
         if (line.startsWith("#EXT-X-SCTE35")) return true;
         if (line.startsWith("#EXT-X-SPLICEPOINT-SCTE35")) return true;
@@ -403,12 +427,32 @@ public class M3u8 {
     private static String cleanDiscontinuityGroups(String tsUrlPre, String m3u8Content) {
         String line = resolveContent(tsUrlPre, m3u8Content);
         String[] lines = line.split("\n");
-        List<Group> groups = buildDiscontinuityGroups(lines);
+        // 将播放列表头部标签与分片组分离，避免丢弃片头广告组时误删 #EXTM3U
+        List<String> headers = new ArrayList<>();
+        List<String> bodyLines = new ArrayList<>();
+        boolean inBody = false;
+        for (String raw : lines) {
+            String trimmed = raw.trim();
+            if (!inBody && (trimmed.startsWith("#EXTM3U")
+                    || trimmed.startsWith("#EXT-X-VERSION")
+                    || trimmed.startsWith("#EXT-X-TARGETDURATION")
+                    || trimmed.startsWith("#EXT-X-MEDIA-SEQUENCE")
+                    || trimmed.startsWith("#EXT-X-PLAYLIST-TYPE")
+                    || trimmed.startsWith("#EXT-X-ALLOW-CACHE")
+                    || trimmed.startsWith("#EXT-X-INDEPENDENT-SEGMENTS"))) {
+                headers.add(raw);
+            } else {
+                inBody = true;
+                bodyLines.add(raw);
+            }
+        }
+        List<Group> groups = buildDiscontinuityGroups(bodyLines.toArray(new String[0]));
         if (groups.size() < 3) return line;
         Group main = findMainGroup(groups);
         if (main == null || main.segmentCount < 3) return line;
 
         StringBuilder sb = new StringBuilder();
+        for (String h : headers) sb.append(h).append("\n");
         boolean changed = false;
         for (Group group : groups) {
             if (shouldDropGroup(group, main)) {
@@ -504,8 +548,12 @@ public class M3u8 {
 
     private static String resolveUriLine(String base, String line) {
         Matcher matcher = REGEX_URI.matcher(line);
-        String value = matcher.find() ? matcher.group(1) : null;
-        return value == null ? line : line.replace(value, UriUtil.resolve(base, value));
+        if (!matcher.find()) return line;
+        String value = matcher.group(1);
+        if (value == null) return line;
+        String resolved = UriUtil.resolve(base, value);
+        // 仅替换 URI="..." 引号内的值，防止误伤 METHOD=AES-128 等其他字段
+        return line.substring(0, matcher.start(1)) + resolved + line.substring(matcher.end(1));
     }
 
     private static String normalizeMediaPlaylist(String content) {

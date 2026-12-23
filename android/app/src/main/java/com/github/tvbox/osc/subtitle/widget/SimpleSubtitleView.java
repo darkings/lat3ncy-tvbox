@@ -142,6 +142,9 @@ public class SimpleSubtitleView extends TextView
 
     @Override
     public void reset() {
+        isInternal = false;
+        hasInternal = false;
+        setText(EMPTY_TEXT);
         mSubtitleEngine.reset();
     }
 

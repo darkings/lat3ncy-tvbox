@@ -199,6 +199,9 @@ public class SubtitleLoader {
         detector.handleData(bytes, 0, bytes.length);
         detector.dataEnd();
         String encoding = detector.getDetectedCharset();
+        if (TextUtils.isEmpty(encoding)) {
+            encoding = "UTF-8";
+        }
         String content = new String(bytes, encoding);
         InputStream is = new ByteArrayInputStream(content.getBytes());
         String filePath = file.getPath();
@@ -220,20 +223,27 @@ public class SubtitleLoader {
         Log.d(TAG, "parse: name = " + fileName + ", ext = " + ext);
         Reader reader = new UnicodeReader(is); //处理有BOM头的utf8
         InputStream newInputStream = new ReaderInputStream(reader, Charset.defaultCharset());
-        if (".srt".equalsIgnoreCase(ext)) {
-            return new FormatSRT().parseFile(fileName, newInputStream);
-        } else if (".ass".equalsIgnoreCase(ext)) {
-            return new FormatASS().parseFile(fileName, newInputStream);
-        } else if (".stl".equalsIgnoreCase(ext)) {
-            return new FormatSTL().parseFile(fileName, newInputStream);
-        } else if (".ttml".equalsIgnoreCase(ext)) {
-            return new FormatSTL().parseFile(fileName, newInputStream);
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        byte[] tmp = new byte[4096];
+        int n;
+        while ((n = newInputStream.read(tmp)) != -1) {
+            buffer.write(tmp, 0, n);
         }
-        TimedTextFileFormat[] arr = {new FormatSRT(), new FormatASS(), new FormatSTL(), new FormatSTL()};
-        for(TimedTextFileFormat oneFormat : arr) {
+        byte[] rawBytes = buffer.toByteArray();
+        if (".srt".equalsIgnoreCase(ext)) {
+            return new FormatSRT().parseFile(fileName, new ByteArrayInputStream(rawBytes));
+        } else if (".ass".equalsIgnoreCase(ext)) {
+            return new FormatASS().parseFile(fileName, new ByteArrayInputStream(rawBytes));
+        } else if (".stl".equalsIgnoreCase(ext)) {
+            return new FormatSTL().parseFile(fileName, new ByteArrayInputStream(rawBytes));
+        }
+        TimedTextFileFormat[] arr = {new FormatSRT(), new FormatASS(), new FormatSTL()};
+        for (TimedTextFileFormat oneFormat : arr) {
             try {
-                TimedTextObject obj = oneFormat.parseFile(fileName, newInputStream);
-                return obj;
+                TimedTextObject obj = oneFormat.parseFile(fileName, new ByteArrayInputStream(rawBytes));
+                if (obj != null && obj.captions != null && !obj.captions.isEmpty()) {
+                    return obj;
+                }
             } catch (Exception e) {
                 continue;
             }
