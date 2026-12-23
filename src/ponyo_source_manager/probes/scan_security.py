@@ -578,6 +578,7 @@ def run_scan(
     fetch_bytes=net.fetch_bytes,
     now=None,
     jar_only: bool = False,
+    scope: str = "all",
 ) -> dict:
     if assert_no_proxy():
         raise SystemExit("代理环境变量非空，安全扫描中止（需无代理）。")
@@ -592,11 +593,33 @@ def run_scan(
     # timeout 是 sqlite busy timeout：其他阶段进程写入时可等待，避免直接崩溃。
     con = db_connect(db_path, timeout=60)
     _ensure_url_fetch_state_table(con)
-    rows = con.execute("""
-        SELECT n.fingerprint, n.required_urls, n.jar_md5, r.raw_json
-        FROM norm_source n
-        JOIN raw_source r ON n.raw_id = r.id
-    """).fetchall()
+    if scope == "active":
+        cutoff_24h = utc_cutoff_iso(hours=24)
+        cutoff_7d = utc_cutoff_iso(days=7)
+        active_fps: set[str] = set()
+        for sql, params in (
+            ("SELECT fingerprint FROM list_state WHERE state='allow' OR updated_at >= ?", (cutoff_24h,)),
+            ("SELECT DISTINCT fingerprint FROM conn_probe WHERE ok=1 AND probed_at >= ?", (cutoff_7d,)),
+            ("SELECT DISTINCT fingerprint FROM drpy_test_result WHERE success=1 AND tested_at >= ?", (cutoff_7d,)),
+        ):
+            try:
+                for (afp,) in con.execute(sql, params).fetchall():
+                    if afp:
+                        active_fps.add(str(afp))
+            except sqlite3.OperationalError:
+                continue
+        all_rows = con.execute("""
+            SELECT n.fingerprint, n.required_urls, n.jar_md5, r.raw_json
+            FROM norm_source n
+            JOIN raw_source r ON n.raw_id = r.id
+        """).fetchall()
+        rows = [r for r in all_rows if r[0] in active_fps]
+    else:
+        rows = con.execute("""
+            SELECT n.fingerprint, n.required_urls, n.jar_md5, r.raw_json
+            FROM norm_source n
+            JOIN raw_source r ON n.raw_id = r.id
+        """).fetchall()
     fps = {}
     for fp, req, jar_md5, raw_json in rows:
         fps.setdefault(
@@ -622,10 +645,14 @@ def run_scan(
             "WHERE name='content_sha256'"
         ).fetchone()[0]
         sha_select = ",content_sha256" if has_sha_col else ",NULL"
-        dependency_rows = con.execute(
-            "SELECT id,fingerprint,effective_url,asset_type,declared_md5,"
-            f"resolution_status{sha_select} FROM dependency_asset_evidence"
-        ).fetchall()
+        dependency_rows = [
+            row
+            for row in con.execute(
+                "SELECT id,fingerprint,effective_url,asset_type,declared_md5,"
+                f"resolution_status{sha_select} FROM dependency_asset_evidence"
+            ).fetchall()
+            if scope != "active" or row[1] in fps
+        ]
         for (
             _asset_id,
             fp,
@@ -647,6 +674,8 @@ def run_scan(
     text_cache: dict[str, str] = {}
     binary_cache: dict[str, tuple[bytes, str] | Exception] = {}
     summary = {
+        "scope": scope,
+        "candidate_fingerprints": len(fps),
         "scanned_urls": 0,
         "fetch_errors": 0,
         "jar_assets": sum(1 for row in dependency_rows if row[3] == "jar"),
@@ -1123,10 +1152,23 @@ def main() -> None:
         action="store_true",
         help="只抓取并静态验证 JAR 依赖；不执行或反编译 JAR",
     )
+    p.add_argument(
+        "--scope",
+        choices=["all", "active"],
+        default="all",
+        help="active: 仅扫描 allow/新增24h/近期活跃源；all: 全量扫描",
+    )
     a = p.parse_args()
     print(
         json.dumps(
-            run_scan(a.db, a.rules, a.allowlist, a.report, jar_only=a.jar_only),
+            run_scan(
+                a.db,
+                a.rules,
+                a.allowlist,
+                a.report,
+                jar_only=a.jar_only,
+                scope=a.scope,
+            ),
             ensure_ascii=False,
         )
     )
