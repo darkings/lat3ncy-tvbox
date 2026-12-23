@@ -37,7 +37,8 @@ def test_media_usable_rejects_short_vod(monkeypatch):
     )
     assert jx._media_usable("https://cdn.test/short.m3u8") is False
     assert jx._media_usable("https://cdn.test/full.m3u8") is True
-    # mp4 / ts 不走 HLS 时长探测，避免把直链当播放列表去拉
+    # mp4 / ts 不走 HLS 时长探测，而是走直链 Range 探测
+    monkeypatch.setattr(jx, "_probe_direct_media", lambda url, timeout=5.0: url.endswith("/clip.mp4"))
     assert jx._media_usable("https://cdn.test/clip.mp4") is True
 
 
