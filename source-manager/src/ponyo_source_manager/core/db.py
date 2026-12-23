@@ -75,13 +75,16 @@ def prune_old_history(
     retention_days: int = 14,
     batch_size: int = 50_000,
     dry_run: bool = False,
+    vacuum: bool = False,
 ) -> dict[str, int]:
-    """按保留天数分批清理过期探测与评分历史。
+    """按保留天数分批清理过期探测、评分与冗余历史证据，可选执行 VACUUM。
 
-    score_snapshot 始终保留每个 fingerprint 的最新一条记录，其余超过 retention_days
-    的历史快照予以删除；其余探测表删除时间早于 cutoff 的记录。
+    score_snapshot 始终保留每个 fingerprint 的最新一条记录；
+    candidate_version 始终保留每个 (upstream_id, fingerprint) 的最新一条记录；
+    security_finding 仅清理超过 max(retention_days, 30) 天且已被更新扫描替代或属于 deny 源的旧记录。
     """
     cutoff = utc_cutoff_iso(days=retention_days)
+    sec_cutoff = utc_cutoff_iso(days=max(retention_days, 30))
     deleted: dict[str, int] = {}
 
     time_tables = [
@@ -141,5 +144,76 @@ def prune_old_history(
                 if n < batch_size:
                     break
             deleted["score_snapshot"] = total
+
+    if _table_exists(con, "candidate_version"):
+        where_sql = (
+            "discovered_at < ? AND id NOT IN ("
+            "  SELECT MAX(id) FROM candidate_version GROUP BY upstream_id, fingerprint"
+            ")"
+        )
+        if dry_run:
+            cnt = con.execute(
+                f"SELECT COUNT(*) FROM candidate_version WHERE {where_sql}", (cutoff,)
+            ).fetchone()[0]
+            deleted["candidate_version"] = int(cnt)
+        else:
+            total = 0
+            while True:
+                cur = con.execute(
+                    "DELETE FROM candidate_version WHERE id IN ("
+                    "  SELECT id FROM candidate_version "
+                    f"  WHERE {where_sql} LIMIT ?"
+                    ")",
+                    (cutoff, batch_size),
+                )
+                con.commit()
+                n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                total += n
+                if n < batch_size:
+                    break
+            deleted["candidate_version"] = total
+
+    if _table_exists(con, "security_finding"):
+        has_list_state = _table_exists(con, "list_state")
+        deny_clause = (
+            " OR EXISTS (SELECT 1 FROM list_state ls "
+            "   WHERE ls.fingerprint = security_finding.fingerprint AND ls.state = 'deny')"
+            if has_list_state
+            else ""
+        )
+        where_sql = (
+            "scanned_at < ? AND ("
+            "  id NOT IN (SELECT MAX(id) FROM security_finding GROUP BY fingerprint, target_url)"
+            f"{deny_clause})"
+        )
+        if dry_run:
+            cnt = con.execute(
+                f"SELECT COUNT(*) FROM security_finding WHERE {where_sql}", (sec_cutoff,)
+            ).fetchone()[0]
+            deleted["security_finding"] = int(cnt)
+        else:
+            total = 0
+            while True:
+                cur = con.execute(
+                    "DELETE FROM security_finding WHERE id IN ("
+                    "  SELECT id FROM security_finding "
+                    f"  WHERE {where_sql} LIMIT ?"
+                    ")",
+                    (sec_cutoff, batch_size),
+                )
+                con.commit()
+                n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                total += n
+                if n < batch_size:
+                    break
+            deleted["security_finding"] = total
+
+    total_deleted = sum(deleted.values())
+    if vacuum and not dry_run and total_deleted > 0:
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.OperationalError:
+            pass
+        con.execute("VACUUM")
 
     return deleted
