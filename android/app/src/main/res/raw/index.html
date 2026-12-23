@@ -14,6 +14,13 @@
 <body>
 	<div class="page">
 		<div class="page__bd" style="height: 100%;">
+			<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f7f7f7;border-bottom:1px solid #e5e5e5;">
+				<span style="font-size:12px;color:#666;white-space:nowrap;">配对码(可选)</span>
+				<input id="pairing_token" type="text" maxlength="6" placeholder="电视开启配对保护时填写6位PIN"
+					style="flex:1;min-width:0;padding:4px 8px;border:1px solid #ccc;border-radius:4px;font-size:13px;" />
+				<button type="button" onclick="savePairingToken(); return false;"
+					class="weui-btn weui-btn_mini weui-btn_default" style="margin:0;white-space:nowrap;">保存</button>
+			</div>
 			<div class="weui-tab">
 				<div id="panel1" role="tabpanel" aria-labelledby="tab1" class="weui-tab__panel">
 					<div class="weui-form">
@@ -117,6 +124,22 @@
 							</div>
 						</div>
 						<div class="weui-cells" id="file_list">
+						</div>
+					</div>
+					<div class="weui-form" style="padding-top: 30px; min-height: 0;">
+						<div class="weui-form__text-area">
+							<h2 class="weui-form__title">收藏与历史备份</h2>
+						</div>
+						<input type="file" id="backup_uploader" accept=".json,application/json" style="display:none;" onchange="importBackup()" />
+						<div class="weui-form__control-area" style="text-align: center; margin-bottom: 20px !important;">
+							<div class="button-sp-area" style="margin-top: 10px;">
+								<a href="javascript:void(0)" role="button"
+									class="weui-btn weui-btn_mini weui-btn_default weui-wa-hotarea"
+									onclick="exportBackup()">导出收藏备份 (JSON)</a>&nbsp;
+								<a href="javascript:void(0)" role="button"
+									class="weui-btn weui-btn_mini weui-btn_primary weui-wa-hotarea"
+									onclick="$('#backup_uploader').click()">导入收藏备份 (JSON)</a>
+							</div>
 						</div>
 					</div>
 				</div>

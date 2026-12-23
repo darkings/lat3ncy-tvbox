@@ -147,6 +147,7 @@ public class DetailActivity extends BaseActivity {
      * 遥控器是先挪焦点（已换播），过一会儿再按 OK，这时应当进全屏。
      */
     private boolean flagSwitchedBySelection;
+    private final java.util.concurrent.ExecutorService dbExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
     private final android.os.Handler flagDebounceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable pendingFlagPlayRunnable = new Runnable() {
         @Override
@@ -388,16 +389,30 @@ public class DetailActivity extends BaseActivity {
                     ToastUtil.error(DetailActivity.this, "当前内容不可收藏");
                     return;
                 }
-                boolean collected = RoomDataManger.isVodCollect(sourceKey, vodInfo.id);
-                if (!collected) {
-                    RoomDataManger.insertVodCollect(sourceKey, vodInfo);
-                    ToastUtil.info(DetailActivity.this, "已加入收藏夹");
-                } else {
-                    RoomDataManger.deleteVodCollect(sourceKey, vodInfo);
-                    ToastUtil.info(DetailActivity.this, "已移除收藏夹");
-                }
-                refreshCollectState();
-                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
+                final String sk = sourceKey;
+                final VodInfo target = vodInfo;
+                dbExecutor.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        final boolean collected = RoomDataManger.isVodCollect(sk, target.id);
+                        if (!collected) {
+                            RoomDataManger.insertVodCollect(sk, target);
+                        } else {
+                            RoomDataManger.deleteVodCollect(sk, target);
+                        }
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (isFinishing() || isDestroyed()) return;
+                                ToastUtil.info(DetailActivity.this, !collected ? "已加入收藏夹" : "已移除收藏夹");
+                                if (tvCollect != null) {
+                                    tvCollect.setText(!collected ? "取消收藏" : "加入收藏");
+                                }
+                                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
+                            }
+                        });
+                    }
+                });
             }
         });
         tvSeriesSort.setOnClickListener(new View.OnClickListener() {
@@ -1154,9 +1169,25 @@ public class DetailActivity extends BaseActivity {
         if (tvCollect == null) {
             return;
         }
-        boolean collected = vodInfo != null && !VodPlayData.isBlank(sourceKey) && !VodPlayData.isBlank(vodInfo.id)
-                && RoomDataManger.isVodCollect(sourceKey, vodInfo.id);
-        tvCollect.setText(collected ? "取消收藏" : "加入收藏");
+        if (vodInfo == null || VodPlayData.isBlank(sourceKey) || VodPlayData.isBlank(vodInfo.id)) {
+            tvCollect.setText("加入收藏");
+            return;
+        }
+        final String sk = sourceKey;
+        final String vid = vodInfo.id;
+        dbExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final boolean collected = RoomDataManger.isVodCollect(sk, vid);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed() || tvCollect == null) return;
+                        tvCollect.setText(collected ? "取消收藏" : "加入收藏");
+                    }
+                });
+            }
+        });
     }
 
     private void showDetailError() {
@@ -1618,13 +1649,21 @@ public class DetailActivity extends BaseActivity {
         } catch (Throwable th) {
             vodInfo.playNote = "";
         }
-        RoomDataManger.insertVodRecord(sourceKey, vodInfo);
-        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HISTORY_REFRESH));
+        final String sk = sourceKey;
+        final VodInfo record = vodInfo;
+        dbExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                RoomDataManger.insertVodRecord(sk, record);
+                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HISTORY_REFRESH));
+            }
+        });
     }
 
     @Override
     protected void onDestroy() {
         flagDebounceHandler.removeCallbacksAndMessages(null);
+        dbExecutor.shutdownNow();
         super.onDestroy();
         try {
             if (searchExecutorService != null) {

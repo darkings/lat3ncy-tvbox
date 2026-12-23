@@ -312,19 +312,31 @@ public class CollectActivity extends BaseActivity {
                 new ConfirmClearDialog.Listener() {
                     @Override
                     public void onConfirm() {
-                        for (VodCollect item : collectAdapter.getSelectedItems()) {
-                            RoomDataManger.deleteVodCollect(item.getId());
-                        }
+                        final List<VodCollect> selected = new ArrayList<>(collectAdapter.getSelectedItems());
                         collectAdapter.clearSelection();
-                        initData(false, new Runnable() {
+                        dbExecutor.execute(new Runnable() {
                             @Override
                             public void run() {
-                                if (!collectAdapter.getData().isEmpty()) {
-                                    editMode = true;
-                                    collectAdapter.setEditMode(true);
-                                    updateToolbar();
-                                    focusCard(restoreKey, restorePosition);
+                                for (VodCollect item : selected) {
+                                    RoomDataManger.deleteVodCollect(item.getId());
                                 }
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (isFinishing() || isDestroyed() || collectAdapter == null) return;
+                                        initData(false, new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (!collectAdapter.getData().isEmpty()) {
+                                                    editMode = true;
+                                                    collectAdapter.setEditMode(true);
+                                                    updateToolbar();
+                                                    focusCard(restoreKey, restorePosition);
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
                             }
                         });
                     }
@@ -346,10 +358,21 @@ public class CollectActivity extends BaseActivity {
                 new ConfirmClearDialog.Listener() {
                     @Override
                     public void onConfirm() {
-                        RoomDataManger.deleteVodCollectAll();
                         editMode = false;
                         collectAdapter.setEditMode(false);
-                        initData(true);
+                        dbExecutor.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                RoomDataManger.deleteVodCollectAll();
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (isFinishing() || isDestroyed() || collectAdapter == null) return;
+                                        initData(true);
+                                    }
+                                });
+                            }
+                        });
                     }
 
                     @Override

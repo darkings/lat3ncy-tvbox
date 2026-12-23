@@ -859,7 +859,8 @@ public class SearchActivity extends BaseActivity {
         if (!TextUtils.isEmpty(sourceKey) && shownSearchKeys.add(sourceKey)) {
             if (absXml != null && absXml.movie != null && absXml.movie.videoList != null && absXml.movie.videoList.size() > 0) {
                 List<Movie.Video> data = new ArrayList<>();
-                for (Movie.Video video : absXml.movie.videoList) {
+                List<Movie.Video> deduped = com.github.tvbox.osc.util.SearchResultDeduper.dedupeVideos(absXml.movie.videoList);
+                for (Movie.Video video : deduped) {
                     if (!matchSearchResult(video.name, searchTitle)) continue;
                     if (data.size() >= MAX_RESULT_PER_SOURCE) break;
                     if (searchAdapter.getData().size() + data.size() >= MAX_TOTAL_RESULT) break;

@@ -166,6 +166,16 @@
 -keep class com.thoughtworks.xstream.converters.extended.RegexPatternConverter { *; }
 -keep class com.thoughtworks.xstream.converters.extended.CharsetConverter { *; }
 -keep class com.thoughtworks.xstream.** { *; }
+-dontwarn org.dom4j.**
+-dontwarn org.jdom.**
+-dontwarn org.jdom2.**
+-dontwarn org.joda.time.**
+-dontwarn org.kxml2.**
+-dontwarn org.xmlpull.mxp1.**
+-dontwarn javax.xml.stream.**
+-dontwarn net.sf.cglib.**
+-dontwarn nu.xom.**
+-dontwarn org.codehaus.jettison.**
 #eventbus
 -keepclassmembers class * {
     @org.greenrobot.eventbus.Subscribe <methods>;

@@ -305,19 +305,31 @@ public class HistoryActivity extends BaseActivity {
                 new ConfirmClearDialog.Listener() {
                     @Override
                     public void onConfirm() {
-                        for (VodInfo item : historyAdapter.getSelectedItems()) {
-                            RoomDataManger.deleteVodRecord(item.sourceKey, item);
-                        }
+                        final List<VodInfo> selected = new ArrayList<>(historyAdapter.getSelectedItems());
                         historyAdapter.clearSelection();
-                        initData(false, new Runnable() {
+                        dbExecutor.execute(new Runnable() {
                             @Override
                             public void run() {
-                                if (!historyAdapter.getData().isEmpty()) {
-                                    editMode = true;
-                                    historyAdapter.setEditMode(true);
-                                    updateToolbar();
-                                    focusCard(restoreKey, restorePosition);
+                                for (VodInfo item : selected) {
+                                    RoomDataManger.deleteVodRecord(item.sourceKey, item);
                                 }
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (isFinishing() || isDestroyed() || historyAdapter == null) return;
+                                        initData(false, new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (!historyAdapter.getData().isEmpty()) {
+                                                    editMode = true;
+                                                    historyAdapter.setEditMode(true);
+                                                    updateToolbar();
+                                                    focusCard(restoreKey, restorePosition);
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
                             }
                         });
                     }
@@ -339,10 +351,21 @@ public class HistoryActivity extends BaseActivity {
                 new ConfirmClearDialog.Listener() {
                     @Override
                     public void onConfirm() {
-                        RoomDataManger.deleteVodRecordAll();
                         editMode = false;
                         historyAdapter.setEditMode(false);
-                        initData(true);
+                        dbExecutor.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                RoomDataManger.deleteVodRecordAll();
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (isFinishing() || isDestroyed() || historyAdapter == null) return;
+                                        initData(true);
+                                    }
+                                });
+                            }
+                        });
                     }
 
                     @Override

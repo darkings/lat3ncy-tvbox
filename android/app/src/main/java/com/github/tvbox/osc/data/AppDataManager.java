@@ -135,7 +135,7 @@ public class AppDataManager {
                             super.onOpen(db);
 //                        LOG.i("数据库打开成功");
                         }
-                    }).allowMainThreadQueries()//可以在主线程操作
+                    }).allowMainThreadQueries()// RoomDataManger UI 调用已异步化，当前仅保留兼容 CacheManager 同步读取
                     .build();
         return dbInstance;
     }

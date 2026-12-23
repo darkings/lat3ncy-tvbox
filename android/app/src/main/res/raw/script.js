@@ -1,3 +1,94 @@
+function getPairingToken() {
+    try {
+        return (localStorage.getItem('ponyo_pairing_token') || '').trim();
+    } catch (e) {
+        return '';
+    }
+}
+
+function savePairingToken() {
+    var val = ($('#pairing_token').val() || '').trim();
+    try {
+        if (val) localStorage.setItem('ponyo_pairing_token', val);
+        else localStorage.removeItem('ponyo_pairing_token');
+    } catch (e) {
+    }
+    warnToast(val ? '配对码已保存' : '已清除配对码');
+    return false;
+}
+
+$.ajaxSetup({
+    beforeSend: function (xhr) {
+        var token = getPairingToken();
+        if (token) {
+            xhr.setRequestHeader('X-Ponyo-Token', token);
+        }
+    }
+});
+
+$(document).ajaxError(function (_evt, xhr) {
+    if (xhr && xhr.status === 401) {
+        warnToast('需要 6 位配对码，请在顶部填写');
+        var el = $('#pairing_token')[0];
+        if (el) el.focus();
+    }
+});
+
+function exportBackup() {
+    $('#loadingToast').show();
+    $.ajax({
+        url: '/api/backup/export',
+        type: 'get',
+        dataType: 'text',
+        success: function (text) {
+            var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'ponyo-backup.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(a.href);
+            warnToast('备份已导出');
+        },
+        error: function (xhr) {
+            if (!xhr || xhr.status !== 401) warnToast('导出失败');
+        },
+        complete: function () {
+            $('#loadingToast').hide();
+        }
+    });
+    return false;
+}
+
+function importBackup() {
+    var input = $('#backup_uploader')[0];
+    if (!input || !input.files || input.files.length <= 0) return false;
+    var reader = new FileReader();
+    reader.onload = function () {
+        $('#loadingToast').show();
+        $.ajax({
+            url: '/api/backup/import',
+            type: 'post',
+            contentType: 'application/json; charset=utf-8',
+            data: reader.result,
+            success: function (res) {
+                var obj = typeof res === 'string' ? JSON.parse(res) : res;
+                warnToast('已导入收藏 ' + (obj.imported_collects || 0) + ' 条');
+            },
+            error: function (xhr) {
+                if (!xhr || xhr.status !== 401) warnToast('导入失败，请检查 JSON 格式');
+            },
+            complete: function () {
+                input.value = '';
+                $('#loadingToast').hide();
+            }
+        });
+    };
+    reader.readAsText(input.files[0], 'utf-8');
+    return false;
+}
+
 function search() {
     doAction('search', { word: $('#search_key_word').val() });
 }
@@ -221,22 +312,6 @@ function doDelFolder(yes) {
     }
 }
 
-function delFolder() {
-    $('#delFolderContent').html('是否删除 ' + current_root);
-    $('#delFolder').show();
-}
-
-function doDelFolder(yes) {
-    $('#delFolder').hide();
-    if (yes == 1) {
-        $('#loadingToast').show();
-        $.post('/delFolder', { path: current_root }, function (data) {
-            $('#loadingToast').hide();
-            listFile(current_parent);
-        });
-    }
-}
-
 function delFile() {
     hideFileInfo();
     $('#delFileContent').html('是否删除 ' + current_file);
@@ -267,6 +342,8 @@ function showPanel(id) {
 }
 
 $(function () {
+    var savedToken = getPairingToken();
+    if (savedToken) $('#pairing_token').val(savedToken);
     $('.weui-tabbar__item').on('click', function () {
         showPanel(parseInt($(this).attr('id').substr(3)));
     });

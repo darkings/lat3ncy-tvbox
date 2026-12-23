@@ -237,9 +237,17 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
 
                 if ((vod.id != null && !vod.id.isEmpty()) && (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2) && HawkConfig.hotVodDelete) {
                     homeHotVodAdapter.remove(position);
-                    VodInfo vodInfo = RoomDataManger.getVodInfo(vod.sourceKey, vod.id);
-                    assert vodInfo != null;
-                    RoomDataManger.deleteVodRecord(vod.sourceKey, vodInfo);
+                    final String delSourceKey = vod.sourceKey;
+                    final String delVodId = vod.id;
+                    historyExecutor.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            VodInfo vodInfo = RoomDataManger.getVodInfo(delSourceKey, delVodId);
+                            if (vodInfo != null) {
+                                RoomDataManger.deleteVodRecord(delSourceKey, vodInfo);
+                            }
+                        }
+                    });
                     ToastUtil.info(mContext, "已删除当前记录");
                } else if (vod.id != null && !vod.id.isEmpty()) {
                     Bundle bundle = new Bundle();
