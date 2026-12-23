@@ -711,6 +711,7 @@ public class FastSearchActivity extends BaseActivity {
                 List<Movie.Video> data = new ArrayList<>();
                 List<Movie.Video> deduped = com.github.tvbox.osc.util.SearchResultDeduper.dedupeVideos(absXml.movie.videoList);
                 for (Movie.Video video : deduped) {
+                    if (!VodPlayData.isValidSearchVideo(video)) continue;
                     if (!matchSearchResult(video.name, searchTitle)) continue;
                     if (data.size() >= MAX_RESULT_PER_SOURCE) break;
                     if (searchAdapter.getData().size() + data.size() >= MAX_TOTAL_RESULT) break;

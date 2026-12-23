@@ -216,4 +216,54 @@ public class CorePlaybackLogicTest {
         assertNotNull(adjusted);
         assertTrue("Expected fallback categories plus 主页, got " + adjusted.size(), adjusted.size() >= 4);
     }
+
+    @Test
+    public void adjustSortAttachesChildrenToNormalizedTopCategories() {
+        java.util.List<com.github.tvbox.osc.bean.MovieSort.SortData> raw = new java.util.ArrayList<>();
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("20", "电影片"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("21", "连续剧"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("22", "综艺片"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("23", "动漫片"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("24", "短剧"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("1", "动作片"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("2", "国产剧"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("3", "大陆综艺"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("4", "国产动漫"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("5", "女恋总裁"));
+        java.util.List<com.github.tvbox.osc.bean.MovieSort.SortData> adjusted =
+                com.github.tvbox.osc.util.DefaultConfig.adjustSortForSource(null, raw, false);
+        java.util.Map<String, com.github.tvbox.osc.bean.MovieSort.SortData> byName = new java.util.HashMap<>();
+        for (com.github.tvbox.osc.bean.MovieSort.SortData sd : adjusted) {
+            byName.put(sd.name, sd);
+        }
+        assertEquals(5, byName.size());
+        assertFalse(byName.get("电影片").filters.isEmpty());
+        assertFalse(byName.get("连续剧").filters.isEmpty());
+        assertFalse(byName.get("综艺片").filters.isEmpty());
+        assertFalse(byName.get("动漫片").filters.isEmpty());
+        assertFalse(byName.get("短剧").filters.isEmpty());
+    }
+
+    @Test
+    public void vodPlayDataRejectsNoDataPlaceholders() {
+        assertFalse(VodPlayData.isValidId("no_data"));
+        assertFalse(VodPlayData.isValidId("NoData"));
+        assertFalse(VodPlayData.isValidId("none"));
+        assertFalse(VodPlayData.isValidId("empty"));
+        assertFalse(VodPlayData.isValidId("404"));
+        assertFalse(VodPlayData.isValidId("undefined"));
+        assertTrue(VodPlayData.isValidId("12345"));
+    }
+
+    @Test
+    public void imgUtilRejectsRelativeAndEmptyUrls() {
+        assertTrue(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl(null));
+        assertTrue(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl(""));
+        assertTrue(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("./images/404.jpg"));
+        assertTrue(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("images/foo.png"));
+        assertTrue(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("proxy://do=img&img="));
+        assertFalse(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("https://example.com/a.jpg"));
+        assertFalse(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("data:image/png;base64,abc"));
+        assertFalse(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("proxy://do=img&url=abc"));
+    }
 }

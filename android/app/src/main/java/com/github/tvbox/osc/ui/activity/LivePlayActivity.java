@@ -185,8 +185,8 @@ public class LivePlayActivity extends BaseActivity {
     private long mLastPlayingStartTime = 0;
     private int mRecentStallCount = 0;
     private long mStallWindowStart = 0;
-    private static final long FIRST_FRAME_TIMEOUT_MS = 10000L;
-    private static final long BUFFERING_TIMEOUT_MS = 8000L;
+    private static final long FIRST_FRAME_TIMEOUT_MS = 15000L;
+    private static final long BUFFERING_TIMEOUT_MS = 14000L;
     private static final long STALL_WINDOW_MS = 60000L;
     private static final int STALL_WINDOW_MAX = 3;
     private LiveChannelItem currentLiveChannelItem = null;
@@ -1350,12 +1350,25 @@ public class LivePlayActivity extends BaseActivity {
     private final Handler mmHandler = new Handler();
     private long lastDpadSwitchAt = 0L;
     private boolean numericChannelSubmitted = false;
+    private boolean longPressTriggered = false;
     private Runnable mLongPressRunnable;
     private static final long LONG_PRESS_DELAY = 800;
+
+    private void cancelOkLongPress() {
+        if (mLongPressRunnable != null) {
+            mmHandler.removeCallbacks(mLongPressRunnable);
+            mLongPressRunnable = null;
+        }
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                cancelOkLongPress();
+                longPressTriggered = false;
+            }
             if (tvLeftChannelListLayout.getVisibility() == View.VISIBLE) {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isFocusInView(mChannelGroupView)) {
                     focusChannelFromSelectedGroup();
@@ -1442,8 +1455,14 @@ public class LivePlayActivity extends BaseActivity {
                 }
             }
         } else if (event.getAction() == KeyEvent.ACTION_UP) {
-            if (!isListOrSettingLayoutVisible()) {
-                if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && event.getRepeatCount() == 0) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                // dispatchKeyEvent 会拦截 ACTION_UP 而不走 onKeyUp，必须在此取消长按定时，防止松手后误弹右侧设置菜单
+                cancelOkLongPress();
+                if (longPressTriggered) {
+                    longPressTriggered = false;
+                    return true;
+                }
+                if (!isListOrSettingLayoutVisible() && event.getRepeatCount() == 0) {
                     if (numericChannelSubmitted) {
                         numericChannelSubmitted = false;
                         return true;
@@ -1459,9 +1478,13 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && event.getRepeatCount() == 0) {
+            cancelOkLongPress();
+            longPressTriggered = false;
             mLongPressRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    longPressTriggered = true;
+                    mLongPressRunnable = null;
                     showSettingGroup(); //实现长按调出菜单
                 }
             };
@@ -1473,10 +1496,8 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-            if (mLongPressRunnable != null) {
-                mmHandler.removeCallbacks(mLongPressRunnable);
-                mLongPressRunnable = null;
-            }
+            cancelOkLongPress();
+            longPressTriggered = false;
         }
         return super.onKeyUp(keyCode, event);
     }
@@ -1529,6 +1550,8 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        cancelOkLongPress();
+        longPressTriggered = false;
         mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
         mHandler.removeCallbacks(mFirstFrameTimeoutRun);
         mHandler.removeCallbacks(mBufferingTimeoutRun);
@@ -1647,6 +1670,7 @@ public class LivePlayActivity extends BaseActivity {
                     tvLeftChannelListLayout.setLayoutParams(params);
                 }
                 int panelWidth = livePanelSlideWidth(tvLeftChannelListLayout, params);
+                hideCenterLoadingOverlays();
                 tvLeftChannelListLayout.setVisibility(View.VISIBLE);
                 focusCurrentGroupInMenu();
                 long duration = livePanelAnimationDuration();
@@ -2166,8 +2190,19 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
+    private void hideCenterLoadingOverlays() {
+        if (mSnapshotLoadingIndicator != null) mSnapshotLoadingIndicator.hide();
+        if (mVideoView != null) {
+            View loadingBar = mVideoView.findViewWithTag("vod_control_loading");
+            if (loadingBar != null) loadingBar.setVisibility(View.GONE);
+            View loadingHint = mVideoView.findViewWithTag("vod_control_loading_hint");
+            if (loadingHint != null) loadingHint.setVisibility(View.GONE);
+        }
+    }
+
     private void setRightTopOverlaysSuppressed(boolean suppressed) {
         if (suppressed) {
+            hideCenterLoadingOverlays();
             if (ll_right_top_loading != null) ll_right_top_loading.setVisibility(View.GONE);
             if (ll_right_top_huikan != null) ll_right_top_huikan.setVisibility(View.GONE);
             if (ll_right_top_status != null) ll_right_top_status.setVisibility(View.GONE);

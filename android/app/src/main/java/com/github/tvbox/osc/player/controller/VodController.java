@@ -1860,17 +1860,17 @@ public class VodController extends BaseController {
     protected void updateSeekUI(int curr, int seekTo, int duration) {
         super.updateSeekUI(curr, seekTo, duration);
         if (seekTo > curr) {
-            // 快进：向右箭头
-            mProgressIcon.setImageResource(R.drawable.icon_next);
+            // 快进：双右箭头
+            mProgressIcon.setImageResource(R.drawable.icon_fast_forward);
         } else {
-            // 快退：向左箭头
-            mProgressIcon.setImageResource(R.drawable.icon_pre);
+            // 快退：双左箭头
+            mProgressIcon.setImageResource(R.drawable.icon_fast_rewind);
         }
         long diffMs = (long) seekTo - curr;
         String sign = diffMs >= 0 ? "+" : "-";
         mProgressText.setText(
                 stringForTime(seekTo) + " / " + stringForTime(duration)
-                        + " (" + sign + stringForTime((int) Math.abs(diffMs)) + ")"
+                        + "\n(" + sign + stringForTime((int) Math.abs(diffMs)) + ")"
         );
         mHandler.sendEmptyMessage(1000);
         mHandler.removeMessages(1001);

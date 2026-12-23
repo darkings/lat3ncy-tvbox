@@ -370,11 +370,20 @@ public class ImgUtil {
         return new GlideUrl(url, builder.build());
     }
 
-    private static boolean isInvalidImageUrl(String url) {
-        if (TextUtils.isEmpty(url)) return true;
-        url = url.trim();
-        if (TextUtils.isEmpty(url)) return true;
-        return hasEmptyProxyParam(url, "img");
+    public static boolean isInvalidImageUrl(String url) {
+        if (url == null) return true;
+        String trimmed = url.trim();
+        if (trimmed.isEmpty()) return true;
+        String lower = trimmed.toLowerCase(java.util.Locale.US);
+        if (!lower.startsWith("http://")
+                && !lower.startsWith("https://")
+                && !lower.startsWith("data:image")
+                && !lower.startsWith("file://")
+                && !lower.startsWith("content://")
+                && !lower.startsWith("proxy://")) {
+            return true;
+        }
+        return hasEmptyProxyParam(trimmed, "img");
     }
 
     private static boolean hasEmptyProxyParam(String url, String key) {
@@ -385,7 +394,7 @@ public class ImgUtil {
         for (String pair : pairs) {
             int eqIndex = pair.indexOf('=');
             if (eqIndex < 0) continue;
-            if (key.equals(pair.substring(0, eqIndex)) && TextUtils.isEmpty(pair.substring(eqIndex + 1))) {
+            if (key.equals(pair.substring(0, eqIndex)) && pair.substring(eqIndex + 1).isEmpty()) {
                 return true;
             }
         }

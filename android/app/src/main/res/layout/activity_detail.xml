@@ -536,6 +536,6 @@
         android:background="@drawable/preview_player_round"
         android:clipToOutline="true"
         android:contentDescription="@null"
-        android:scaleType="centerCrop"
+        android:scaleType="fitCenter"
         android:visibility="gone" />
 </FrameLayout>

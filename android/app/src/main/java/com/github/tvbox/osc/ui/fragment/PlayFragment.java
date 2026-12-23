@@ -783,6 +783,7 @@ public class PlayFragment extends BaseLazyFragment {
             return true;  // 已开播的瞬时错误不打断播放，视为已处理
         }
         if (!autoRetry()) {
+            cancelPlayTimeout();
             if (!isAdded()) return true;  // fragment 已分离，无需展示错误面板
             requireActivity().runOnUiThread(new Runnable() {
                 @Override
@@ -793,7 +794,10 @@ public class PlayFragment extends BaseLazyFragment {
                         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_PREVIEW_ERROR));
                         return;
                     }
-                    if (finish) {
+                    if (mController != null) {
+                        hideTipOnUiThread();
+                        mController.showErrorPanel(err);
+                    } else if (finish) {
                         setTip(err, false, true);
                         ToastUtil.info(mContext, err);
                     } else {
@@ -2144,13 +2148,22 @@ public class PlayFragment extends BaseLazyFragment {
         return progress > Math.max(playTimeoutBasePosition, 0) + 1000;
     }
 
+    private void showPlaybackError(String msg) {
+        cancelPlayTimeout();
+        if (mController != null) {
+            hideTipOnUiThread();
+            mController.showErrorPanel(msg);
+        } else {
+            setTip(msg, false, true);
+        }
+    }
+
     void handleResolvePlayUrlTimeout() {
         LOG.i("echo-resolvePlayUrl timeout, try next line");
         if (sourceViewModel != null) sourceViewModel.cancelPlayRequest();
         stopParse();
         if (!tryNextLineIfEnabled()) {
-            setTip("获取播放地址超时", false, true);
-            if (mController != null) mController.showErrorPanel("获取播放地址超时");
+            showPlaybackError("获取播放地址超时");
         }
     }
 
@@ -2159,9 +2172,7 @@ public class PlayFragment extends BaseLazyFragment {
         if (sourceViewModel != null) sourceViewModel.cancelPlayRequest();
         stopParse();
         if (tryNextLineIfEnabled()) return;
-        cancelPlayTimeout();
-        setTip(err, false, true);
-        if (mController != null) mController.showErrorPanel(err);
+        showPlaybackError(err);
     }
 
     void handleSwitchLinePlayTimeout() {
@@ -2176,14 +2187,12 @@ public class PlayFragment extends BaseLazyFragment {
         stopParse();
         if (hasAutoSwitchedPlayer) {
             if (!tryNextLineIfEnabled()) {
-                setTip("播放超时", false, true);
-                if (mController != null) mController.showErrorPanel("播放超时");
+                showPlaybackError("播放超时");
             }
             return;
         }
         if (!autoRetry()) {
-            setTip("播放超时", false, true);
-            if (mController != null) mController.showErrorPanel("播放超时");
+            showPlaybackError("播放超时");
         }
     }
 

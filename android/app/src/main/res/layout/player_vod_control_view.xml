@@ -714,14 +714,20 @@
 
     <LinearLayout
         android:id="@+id/tv_progress_container"
-        android:layout_width="@dimen/vs_280"
-        android:layout_height="@dimen/vs_200"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:background="@drawable/player_state_panel"
         android:focusable="false"
         android:focusableInTouchMode="false"
         android:gravity="center"
+        android:minWidth="@dimen/vs_300"
+        android:minHeight="@dimen/vs_180"
         android:orientation="vertical"
+        android:paddingLeft="@dimen/vs_30"
+        android:paddingTop="@dimen/vs_20"
+        android:paddingRight="@dimen/vs_30"
+        android:paddingBottom="@dimen/vs_20"
         android:visibility="gone"
         tools:visibility="visible">
 
@@ -731,7 +737,7 @@
             android:layout_height="@dimen/vs_60"
             android:focusable="false"
             android:focusableInTouchMode="false"
-            tools:src="@drawable/icon_back" />
+            tools:src="@drawable/icon_fast_forward" />
 
         <TextView
             android:id="@+id/tv_progress_text"
@@ -741,9 +747,11 @@
             android:layout_marginTop="@dimen/vs_20"
             android:focusable="false"
             android:focusableInTouchMode="false"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.2"
             android:textColor="@color/md3_video_control_text"
-            android:textSize="@dimen/ts_30"
-            tools:text="100" />
+            android:textSize="@dimen/ts_24"
+            tools:text="08:06 / 1:31:42\n(+00:10)" />
 
     </LinearLayout>
 

@@ -2029,12 +2029,21 @@ public class DetailActivity extends BaseActivity {
         if (!showPreview || ivPreviewFallback == null) return;
         if (ivPreviewFallback.getVisibility() == View.VISIBLE) return;
         if (mVideo != null && !TextUtils.isEmpty(mVideo.pic)) {
-            com.github.tvbox.osc.util.ImgUtil.load(DefaultConfig.checkReplaceProxy(mVideo.pic), ivPreviewFallback, AutoSizeUtils.mm2px(mContext, 10), AutoSizeUtils.mm2px(mContext, 300), AutoSizeUtils.mm2px(mContext, 400), mVideo.name);
+            com.github.tvbox.osc.util.ImgUtil.load(DefaultConfig.checkReplaceProxy(mVideo.pic), ivPreviewFallback, AutoSizeUtils.mm2px(mContext, 10), AutoSizeUtils.mm2px(mContext, 300), AutoSizeUtils.mm2px(mContext, 400), mVideo.name, ImageView.ScaleType.FIT_CENTER);
         } else {
             ivPreviewFallback.setImageDrawable(com.github.tvbox.osc.util.ImgUtil.createTextDrawable(mVideo == null ? "TVBox" : mVideo.name));
         }
         ivPreviewFallback.setVisibility(View.VISIBLE);
         tvPreviewHint.setVisibility(View.GONE);
+        if ((llPlayerFragmentContainerBlock != null && llPlayerFragmentContainerBlock.hasFocus()) || getCurrentFocus() == null) {
+            if (tvPlay != null && tvPlay.getVisibility() == View.VISIBLE && tvPlay.isFocusable()) {
+                tvPlay.requestFocus();
+            } else if (tvQuickSearch != null && tvQuickSearch.getVisibility() == View.VISIBLE && tvQuickSearch.isFocusable()) {
+                tvQuickSearch.requestFocus();
+            } else if (mEmptyQuickSearch != null && mEmptyQuickSearch.getVisibility() == View.VISIBLE && mEmptyQuickSearch.isFocusable()) {
+                mEmptyQuickSearch.requestFocus();
+            }
+        }
     }
 
     private void hidePreviewFallback() {

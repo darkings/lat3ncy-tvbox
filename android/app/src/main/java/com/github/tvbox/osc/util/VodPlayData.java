@@ -21,7 +21,10 @@ public final class VodPlayData {
             "API异常",
             "解析失败",
             "点我播放",
-            "TG频道分享"
+            "TG频道分享",
+            "风控拦截",
+            "缺少bili_cookie",
+            "别点"
     };
 
     private VodPlayData() {
@@ -56,7 +59,14 @@ public final class VodPlayData {
             return false;
         }
         String trimmed = id.trim();
-        if ("error".equalsIgnoreCase(trimmed) || "null".equalsIgnoreCase(trimmed)) {
+        if ("error".equalsIgnoreCase(trimmed)
+                || "null".equalsIgnoreCase(trimmed)
+                || "no_data".equalsIgnoreCase(trimmed)
+                || "nodata".equalsIgnoreCase(trimmed)
+                || "none".equalsIgnoreCase(trimmed)
+                || "empty".equalsIgnoreCase(trimmed)
+                || "404".equalsIgnoreCase(trimmed)
+                || "undefined".equalsIgnoreCase(trimmed)) {
             return false;
         }
         if (trimmed.startsWith("msearch:")) {

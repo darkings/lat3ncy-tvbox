@@ -86,10 +86,24 @@ public class DefaultConfig {
 
     /** 无 type_pid 源的顶级分类名（其余不以类型/地区词结尾的也视为顶级） */
     private static final String[] TOP_LEVEL_WORDS = {
-            "电影", "电视剧", "连续剧", "剧集", "综艺", "动漫", "短剧", "爽文短剧", "漫剧",
+            "电影", "电影片", "电视剧", "连续剧", "剧集", "综艺", "综艺片", "动漫", "动漫片", "短剧", "爽文短剧", "漫剧",
             "体育", "体育赛事", "世界杯", "演唱会", "预告片", "影视解说", "资讯", "新闻资讯",
             "头条", "公告", "少儿", "亲子", "科教", "科普学习", "直播", "纪录片", "4k影视片", "4k影视剧", "4k动漫"
     };
+
+    private static final String[] SHORT_DRAMA_SUB_WORDS = {
+            "女恋总裁", "都市脑洞", "闪婚离婚", "现代言情", "反转爽文", "反转爽剧",
+            "女频恋爱", "古装仙侠", "年代穿越", "脑洞悬疑", "现代都市", "言情总裁",
+            "重生民国", "穿越年代", "擦边短剧"
+    };
+
+    private static boolean isShortDramaSub(String name) {
+        if (name == null) return false;
+        for (String w : SHORT_DRAMA_SUB_WORDS) {
+            if (name.equals(w)) return true;
+        }
+        return false;
+    }
 
     private static boolean isTypeWord(String name) {
         for (String w : TYPE_WORDS) {
@@ -99,19 +113,20 @@ public class DefaultConfig {
     }
 
     private static boolean isTopLevelWord(String name) {
+        String norm = normalizeCateName(name);
         for (String w : TOP_LEVEL_WORDS) {
-            if (name.equals(w)) return true;
+            if (name.equals(w) || norm.equals(w)) return true;
         }
         return false;
     }
 
     /**
-     * 子分类识别（无 type_pid 时）：类型词、地区剧（…剧）、综艺地区（…综艺）、动漫地区（…动漫）。
+     * 子分类识别（无 type_pid 时）：类型词、短剧子类型、地区剧（…剧）、综艺地区（…综艺）、动漫地区（…动漫）。
      * 电视剧/连续剧/短剧/漫剧 等顶级词虽以“剧”结尾但不视为子分类。
      */
     private static boolean isSubCateName(String name) {
         if (isTopLevelWord(name)) return false;
-        if (isTypeWord(name)) return true;
+        if (isTypeWord(name) || isShortDramaSub(name)) return true;
         if (name.endsWith("剧") || name.endsWith("综艺") || name.endsWith("动漫")) return true;
         return false;
     }
@@ -212,24 +227,27 @@ public class DefaultConfig {
         return allRegion ? "地区" : "类型";
     }
 
-    /** 无 type_pid 源：子分类归属的顶级（剧→电视剧类；综艺→综艺；动漫→动漫；类型词→电影） */
+    /** 无 type_pid 源：子分类归属的顶级（使用 normalizeCateName 兼容 电影片/连续剧/综艺片/动漫片） */
     private static String guessParentCate(String subName, List<MovieSort.SortData> list) {
         for (MovieSort.SortData top : list) {
             if (isTopLevelWord(top.name)) {
-                if (top.name.equals("电视剧") || top.name.equals("连续剧") || top.name.equals("剧集")) {
-                    if (subName.endsWith("剧")) return top.name;
-                } else if (top.name.equals("综艺")) {
+                String normTop = normalizeCateName(top.name);
+                if ("短剧".equals(normTop)) {
+                    if (isShortDramaSub(subName)) return top.name;
+                } else if ("电视剧".equals(normTop)) {
+                    if (subName.endsWith("剧") && !isShortDramaSub(subName)) return top.name;
+                } else if ("综艺".equals(normTop)) {
                     if (subName.endsWith("综艺")) return top.name;
-                } else if (top.name.equals("动漫")) {
-                    if (subName.endsWith("动漫")) return top.name;
-                } else if (top.name.equals("电影")) {
+                } else if ("动漫".equals(normTop)) {
+                    if (subName.endsWith("动漫") || subName.endsWith("动画")) return top.name;
+                } else if ("电影".equals(normTop)) {
                     if (isTypeWord(subName)) return top.name;
                 }
             }
         }
         // 回退：挂到第一个电影类顶级（电影/电影片）
         for (MovieSort.SortData top : list) {
-            if (top.name.equals("电影")) return top.name;
+            if ("电影".equals(normalizeCateName(top.name))) return top.name;
         }
         return null;
     }
