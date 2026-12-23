@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.Toast;
 
@@ -36,6 +37,7 @@ import java.util.List;
 import com.github.tvbox.osc.util.ToastUtil;
 
 public class BackupDialog extends BaseDialog {
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     public BackupDialog(@NonNull @NotNull Context context) {
         super(context);
@@ -148,10 +150,12 @@ public class BackupDialog extends BaseDialog {
                             }
                         }
                         ToastUtil.info(getContext(), "恢复成功,即将自动重启应用!");
-                        new Handler().postDelayed(new Runnable() {
+                        uiHandler.postDelayed(new Runnable() {
                             @Override
                             public void run() {
-                                restartApp();
+                                if (isShowing()) {
+                                    restartApp();
+                                }
                             }
                         }, 3000);
                     } else {
@@ -165,6 +169,12 @@ public class BackupDialog extends BaseDialog {
             e.printStackTrace();
         }
     }
+    @Override
+    public void dismiss() {
+        uiHandler.removeCallbacksAndMessages(null);
+        super.dismiss();
+    }
+
     private void restartApp() {
         Context context = getContext();
         if (context != null) {

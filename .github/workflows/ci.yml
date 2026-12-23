@@ -71,7 +71,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleJavaRelease --no-daemon
+          ./gradlew :app:assembleJavaRelease -PsplitAbi=true --no-daemon
           sha256sum app/build/outputs/apk/java/release/*.apk > app/build/outputs/apk/java/release/SHA256SUMS.txt
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4

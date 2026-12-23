@@ -1518,6 +1518,7 @@ public class LivePlayActivity extends BaseActivity {
         }
         mHandler.removeCallbacksAndMessages(null);
         mmHandler.removeCallbacksAndMessages(null);
+        snapshotExecutor.shutdownNow();
         if (countDownTimer != null) {
             countDownTimer.cancel();
             countDownTimer = null;
@@ -1900,6 +1901,12 @@ public class LivePlayActivity extends BaseActivity {
                 && !obj.get("replace").getAsString().isEmpty();
     }
 
+    private final java.util.concurrent.ExecutorService snapshotExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ponyo-live-snapshot");
+        t.setDaemon(true);
+        return t;
+    });
+
     private void showSwitchChannelSnapshot() {
         if (switchChannelSnapshotImage != null && mVideoView != null) {
             // L07: 截图异步化，避免 GPU 读回阻塞切台主流程
@@ -1909,27 +1916,30 @@ public class LivePlayActivity extends BaseActivity {
                 // 限制截图尺寸，降低 GPU 读回与位图分配开销
                 final int maxWidth = 480;
                 final int maxHeight = 270;
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        final Bitmap bitmap;
-                        try {
-                            bitmap = tv.getBitmap(maxWidth, maxHeight);
-                        } catch (Throwable th) {
-                            return;
-                        }
-                        if (bitmap == null) return;
-                        mHandler.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (switchChannelSnapshotImage != null) {
-                                    switchChannelSnapshotImage.setImageBitmap(bitmap);
-                                    switchChannelSnapshotImage.setVisibility(View.VISIBLE);
-                                }
+                try {
+                    snapshotExecutor.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            final Bitmap bitmap;
+                            try {
+                                bitmap = tv.getBitmap(maxWidth, maxHeight);
+                            } catch (Throwable th) {
+                                return;
                             }
-                        });
-                    }
-                }).start();
+                            if (bitmap == null) return;
+                            mHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!isFinishing() && !isDestroyed() && switchChannelSnapshotImage != null) {
+                                        switchChannelSnapshotImage.setImageBitmap(bitmap);
+                                        switchChannelSnapshotImage.setVisibility(View.VISIBLE);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                }
             } else {
                 // SurfaceView 等其他路径直接隐藏快照
                 switchChannelSnapshotImage.setImageBitmap(null);

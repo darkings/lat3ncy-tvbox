@@ -30,12 +30,19 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import okhttp3.Call;
 import okhttp3.Response;
 import com.github.tvbox.osc.util.ToastUtil;
 
 public class CastDeviceDialog extends BaseDialog {
+    private static final ExecutorService SEARCH_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ponyo-cast-search");
+        t.setDaemon(true);
+        return t;
+    });
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, CastDevice> devices = new LinkedHashMap<>();
     private final CastVideo video;
@@ -115,7 +122,7 @@ public class CastDeviceDialog extends BaseDialog {
     }
 
     private void searchTvBoxDevices() {
-        new Thread(new Runnable() {
+        SEARCH_EXECUTOR.execute(new Runnable() {
             @Override
             public void run() {
                 RemoteTVBox tv = new RemoteTVBox();
@@ -125,7 +132,9 @@ public class CastDeviceDialog extends BaseDialog {
                         handler.post(new Runnable() {
                             @Override
                             public void run() {
-                                addDevice(CastDevice.tvbox(viewHost));
+                                if (isShowing()) {
+                                    addDevice(CastDevice.tvbox(viewHost));
+                                }
                             }
                         });
                     }
@@ -136,14 +145,16 @@ public class CastDeviceDialog extends BaseDialog {
                             handler.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    updateTitle();
+                                    if (isShowing()) {
+                                        updateTitle();
+                                    }
                                 }
                             });
                         }
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void searchDlnaDevices() {

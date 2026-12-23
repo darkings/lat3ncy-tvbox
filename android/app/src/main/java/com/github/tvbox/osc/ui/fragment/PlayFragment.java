@@ -630,13 +630,16 @@ public class PlayFragment extends BaseLazyFragment {
                     long progress = mediaPlayer.getCurrentPosition();//保存当前进度，ijk 切换轨道 会有快进几秒
                     if (mediaPlayer instanceof IjkMediaPlayer)((IjkMediaPlayer)mediaPlayer).setTrack(value.trackId,progressKey);
                     if (mediaPlayer instanceof ExoPlayer)((ExoPlayer)mediaPlayer).setTrack(value,progressKey);
-                    new Handler().postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if(mediaPlayer instanceof IjkMediaPlayer)mediaPlayer.seekTo(progress);
-                            mediaPlayer.start();
-                        }
-                    }, 200);
+                    if (mHandler != null) {
+                        mHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!isAdded() || mVideoView == null) return;
+                                if (mediaPlayer instanceof IjkMediaPlayer) mediaPlayer.seekTo(progress);
+                                mediaPlayer.start();
+                            }
+                        }, 200);
+                    }
                     dialog.dismiss();
                 } catch (Exception e) {
                     LOG.e("切换音轨出错");
@@ -694,13 +697,16 @@ public class PlayFragment extends BaseLazyFragment {
                         mediaPlayer.pause();
                         long progress = mediaPlayer.getCurrentPosition();//保存当前进度，ijk 切换轨道 会有快进几秒
                         ((IjkMediaPlayer) mediaPlayer).setTrack(value.trackId);
-                        new Handler().postDelayed(new Runnable() {
-                            @Override
-                            public void run() {
-                                mediaPlayer.seekTo(progress);
-                                mediaPlayer.start();
-                            }
-                        }, 800);
+                        if (mHandler != null) {
+                            mHandler.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!isAdded() || mVideoView == null) return;
+                                    mediaPlayer.seekTo(progress);
+                                    mediaPlayer.start();
+                                }
+                            }, 800);
+                        }
                     } else if (mediaPlayer instanceof ExoPlayer) {
                         ((ExoPlayer) mediaPlayer).setTrack(value, "");
                     }

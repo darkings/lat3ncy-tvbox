@@ -71,6 +71,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import okhttp3.HttpUrl;
 import tv.danmaku.ijk.media.player.IjkMediaPlayer;
@@ -83,6 +85,12 @@ import com.github.tvbox.osc.util.ToastUtil;
  */
 public class ModelSettingFragment extends BaseLazyFragment {
     private static final int REQUEST_LOCAL_CONFIG = 1001;
+    private static final ExecutorService BG_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ponyo-settings-bg");
+        t.setDaemon(true);
+        return t;
+    });
+    private final Handler uiHandler = new Handler(android.os.Looper.getMainLooper());
     private TextView tvDebugOpen;
     private TextView tvMediaCodec;
     private TextView tvParseWebView;
@@ -936,7 +944,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                     @Override
                     public void run() {
 
-                        new Thread(new Runnable() {
+                        BG_EXECUTOR.execute(new Runnable() {
                             @Override
                             public void run() {
                                 RemoteTVBox.searchAvalible(tv.new Callback() {
@@ -962,7 +970,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                                     }
                                 });
                             }
-                        }).start();
+                        });
 
                     }
                 }, 500);
@@ -990,7 +998,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
     private void restartAppAfterConfigChanged() {
         ToastUtil.info(mContext, "配置已切换,即将重新加载!");
         clearConfigSwitchCache();
-        new Handler().postDelayed(new Runnable() {
+        uiHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
                 if (mActivity != null && !mActivity.isFinishing()) {
@@ -1013,7 +1021,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
 
     private void restartAppAfterCacheCleared() {
         ToastUtil.info(mContext, "缓存已清空,即将回到主页!", Toast.LENGTH_LONG);
-        new Handler().postDelayed(new Runnable() {
+        uiHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
                 restartApp();
@@ -1351,7 +1359,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
         FastClickCheckUtil.check(v);
         String cachePath = FileUtils.getCachePath();
         File cacheDir = new File(cachePath);
-        new Thread(() -> {
+        BG_EXECUTOR.execute(() -> {
             try {
                 ApiConfig.get().clearSpiderCache();
                 if(cacheDir.exists())FileUtils.cleanDirectory(cacheDir);
@@ -1369,7 +1377,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                     });
                 }
             }
-        }).start();
+        });
     }
 
 
@@ -1379,6 +1387,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
 
     @Override
     public void onDestroyView() {
+        uiHandler.removeCallbacksAndMessages(null);
         if (rootView != null && focusMemoryListener != null
                 && rootView.getViewTreeObserver().isAlive()) {
             rootView.getViewTreeObserver().removeOnGlobalFocusChangeListener(focusMemoryListener);
@@ -1401,7 +1410,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
         if (tvClearCacheSize == null || getContext() == null) return;
         final android.content.Context ctx = getContext().getApplicationContext();
         final String cachePath = FileUtils.getCachePath();
-        new Thread(() -> {
+        BG_EXECUTOR.execute(() -> {
             long bytes = 0L;
             try {
                 bytes += dirSizeBytes(new File(cachePath));
@@ -1419,7 +1428,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private static long dirSizeBytes(File dir) {
