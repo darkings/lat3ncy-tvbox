@@ -6,8 +6,8 @@ android {
     defaultConfig {
         applicationId 'com.darkings.ponyotv'
         targetSdkVersion 28
-        versionCode 202609122
-        versionName 'Ponyo-20260912-jx2.8.0'
+        versionCode 202612231
+        versionName 'Ponyo-20261223-jx2.9.0'
         multiDexEnabled true
         vectorDrawables.useSupportLibrary = true
         //设置room的Schema的位置
