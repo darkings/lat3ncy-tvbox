@@ -129,23 +129,23 @@ public class SettingActivity extends BaseActivity {
         pageAdapter = new SettingPageAdapter(getSupportFragmentManager(), fragments);
         mViewPager.setAdapter(pageAdapter);
         mViewPager.setCurrentItem(0);
-        // 恢复最后分组
+        // 恢复最后分组，且冷启动（last == 0）也明确落焦到左侧导航项
         int last = Hawk.get("setting_last_group", 0);
-        if (last > 0 && last < 6) {
-            mViewPager.setCurrentItem(last, false);
-            sortFocused = last;
-            defaultSelected = last;
-            sortAdapter.setSelectedPosition(last);
-            // 同步左侧菜单选中到恢复的分组，避免菜单高亮与内容区不一致
-            final int target = last;
-            mGridView.post(() -> {
-                View itemView = mGridView.getLayoutManager().findViewByPosition(target);
-                if (itemView != null) {
-                    mGridView.setSelectedPosition(target);
-                    itemView.requestFocus();
-                }
-            });
-        }
+        final int target = (last >= 0 && last < 6) ? last : 0;
+        mViewPager.setCurrentItem(target, false);
+        sortFocused = target;
+        defaultSelected = target;
+        sortAdapter.setSelectedPosition(target);
+        mGridView.post(() -> {
+            if (mGridView == null || mGridView.getLayoutManager() == null) return;
+            mGridView.setSelectedPosition(target);
+            View itemView = mGridView.getLayoutManager().findViewByPosition(target);
+            if (itemView != null) {
+                itemView.requestFocus();
+            } else {
+                mGridView.requestFocus();
+            }
+        });
     }
 
     private Runnable mDataRunnable = new Runnable() {

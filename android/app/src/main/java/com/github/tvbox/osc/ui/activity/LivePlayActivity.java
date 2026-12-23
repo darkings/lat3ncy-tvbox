@@ -2765,10 +2765,11 @@ public class LivePlayActivity extends BaseActivity {
         if (currentLiveChannelItem == null || mVideoView == null) {
             return false;
         }
-        // 已经出过画：落后直播窗口应重开当前播放器追边，切到 IJK 整片代理会直接黑屏
+        // 已经出过画：多线路频道最多同源重连 1 次后立刻切到下一线路，单线路最多重连 2 次，避免死磕慢源/海外节点
         if (liveHasStarted) {
-            if (liveSamePlayerReplayCount >= 3) {
-                LOG.i("echo-liveAutoRetry same-player replay exhausted");
+            int maxSameReplay = currentLiveChannelItem.getSourceNum() > 1 ? 1 : 2;
+            if (liveSamePlayerReplayCount >= maxSameReplay) {
+                LOG.i("echo-liveAutoRetry same-player replay exhausted (" + liveSamePlayerReplayCount + "/" + maxSameReplay + ")");
                 return false;
             }
             liveSamePlayerReplayCount++;
@@ -2839,6 +2840,23 @@ public class LivePlayActivity extends BaseActivity {
         public void run() {
             if (!isCurrentLiveChannelValid()) return;
             LOG.i("echo-live-buffering-timeout url:" + currentLiveChannelItem.getUrl());
+            // 多线路频道持续缓冲超时且已重连过一次时，直接切换下一线路
+            if (currentLiveChannelItem.getSourceNum() > 1 && liveSamePlayerReplayCount >= 1) {
+                liveSamePlayerReplayCount = 0;
+                currentLiveChangeSourceTimes++;
+                if (currentLiveChannelItem.getSourceNum() <= currentLiveChangeSourceTimes) {
+                    currentLiveChangeSourceTimes = 0;
+                    if (++liveAutoSwitchChannelCount >= getAutoSwitchChannelLimit()) {
+                        showLivePlaybackError();
+                        return;
+                    }
+                    Integer[] groupChannelIndex = getNextChannel(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false) ? -1 : 1);
+                    playChannel(groupChannelIndex[0], groupChannelIndex[1], false);
+                } else {
+                    playNextSource();
+                }
+                return;
+            }
             mHandler.post(mConnectTimeoutChangeSourceRun);
         }
     };

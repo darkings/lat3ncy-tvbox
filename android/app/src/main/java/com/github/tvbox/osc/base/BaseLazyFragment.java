@@ -250,12 +250,21 @@ public abstract class BaseLazyFragment extends Fragment implements CustomAdapt {
         if (mLoadService == null) return;
         android.view.ViewGroup loadLayout = mLoadService.getLoadLayout();
         if (loadLayout != null) {
+            android.view.ViewParent rawParent = loadLayout.getParent();
+            if (rawParent instanceof androidx.viewpager.widget.ViewPager) {
+                // Keep hard page clipping on ViewPager and direct page roots to prevent cross-page poster bleed.
+                loadLayout.setClipChildren(true);
+                loadLayout.setClipToPadding(true);
+                return;
+            }
             loadLayout.setClipChildren(false);
             loadLayout.setClipToPadding(false);
-            if (loadLayout.getParent() instanceof android.view.ViewGroup) {
-                android.view.ViewGroup parent = (android.view.ViewGroup) loadLayout.getParent();
-                parent.setClipChildren(false);
-                parent.setClipToPadding(false);
+            if (rawParent instanceof android.view.ViewGroup) {
+                android.view.ViewGroup parent = (android.view.ViewGroup) rawParent;
+                if (!(parent.getParent() instanceof androidx.viewpager.widget.ViewPager)) {
+                    parent.setClipChildren(false);
+                    parent.setClipToPadding(false);
+                }
             }
         }
     }

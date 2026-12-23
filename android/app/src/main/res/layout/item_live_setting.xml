@@ -19,6 +19,8 @@
         android:ellipsize="marquee"
         android:gravity="center"
         android:marqueeRepeatLimit="marquee_forever"
+        android:paddingStart="@dimen/md3_space_5"
+        android:paddingEnd="@dimen/md3_space_5"
         android:singleLine="true"
         android:textColor="@color/md3_on_surface"
         android:textSize="@dimen/ts_20" />

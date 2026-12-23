@@ -177,6 +177,34 @@ public class RemoteServer extends NanoHTTPD {
         }
     }
 
+    public static Response buildHlsResponse(Object[] rs) {
+        if (rs == null || rs.length < 3) {
+            return NanoHTTPD.newFixedLengthResponse(Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, "500");
+        }
+        int code = (int) rs[0];
+        String mime = (String) rs[1];
+        InputStream stream = rs[2] != null ? (InputStream) rs[2] : new ByteArrayInputStream(new byte[0]);
+        Response.Status status = Response.Status.lookup(code);
+        long contentLength = (rs.length >= 4 && rs[3] instanceof Number) ? ((Number) rs[3]).longValue() : -1L;
+        if (contentLength >= 0) {
+            return NanoHTTPD.newFixedLengthResponse(status, mime, stream, contentLength);
+        }
+        return NanoHTTPD.newChunkedResponse(status, mime, stream);
+    }
+
+    public static boolean isPathWithinBase(File baseDir, File targetFile) {
+        if (baseDir == null || targetFile == null) {
+            return false;
+        }
+        try {
+            String basePath = baseDir.getCanonicalPath();
+            String targetPath = targetFile.getCanonicalPath();
+            return targetPath.equals(basePath) || targetPath.startsWith(basePath + File.separator);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     @Override
     public Response serve(IHTTPSession session) {
         EventBus.getDefault().post(new ServerEvent(ServerEvent.SERVER_CONNECTION));
@@ -224,10 +252,10 @@ public class RemoteServer extends NanoHTTPD {
                     try {
                         String f = fileName.substring(6);
                         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                        // G10: 规范化路径校验，防止 ../ 越出外部存储根目录
+                        // G10: 规范化路径校验，允许外部存储根目录本身，同时防止 ../ 或同前缀目录越界
                         File baseDir = new File(root).getCanonicalFile();
                         File localFile = new File(baseDir, f).getCanonicalFile();
-                        if (!localFile.getAbsolutePath().startsWith(baseDir.getAbsolutePath() + File.separator)) {
+                        if (!isPathWithinBase(baseDir, localFile)) {
                             return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Access denied");
                         }
                         if (localFile.exists()) {
@@ -318,13 +346,7 @@ public class RemoteServer extends NanoHTTPD {
                     return handleAction(session.getParms());
                 } else if (fileName.equals("/hls")) {
                     Object[] rs = com.github.tvbox.osc.util.HlsCacheProxy.serve(session.getParms());
-                    if (rs == null || rs.length < 3) {
-                        return NanoHTTPD.newFixedLengthResponse(Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, "500");
-                    }
-                    int code = (int) rs[0];
-                    String mime = (String) rs[1];
-                    InputStream stream = rs[2] != null ? (InputStream) rs[2] : new ByteArrayInputStream(new byte[0]);
-                    return NanoHTTPD.newChunkedResponse(Response.Status.lookup(code), mime, stream);
+                    return buildHlsResponse(rs);
                 }  else if (fileName.startsWith("/proxyM3u8")) {
 //                    com.github.tvbox.osc.util.LOG.i("echo-proxyM3u8 length:" + (m3u8Content == null ? 0 : m3u8Content.length()));
                     return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/vnd.apple.mpegurl", m3u8Content == null ? "" : m3u8Content);

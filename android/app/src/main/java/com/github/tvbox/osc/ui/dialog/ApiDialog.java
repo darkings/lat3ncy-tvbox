@@ -69,7 +69,7 @@ public class ApiDialog extends BaseDialog {
         inputConfirm = findViewById(R.id.inputConfirm);
         //内置网络接口在此处添加
         inputApi.setText(Hawk.get(HawkConfig.API_URL, ""));
-        inputApiLive.setText(Hawk.get(HawkConfig.LIVE_API_URL, Hawk.get(HawkConfig.API_URL)));
+        inputApiLive.setText(Hawk.get(HawkConfig.LIVE_API_URL, ""));
         findViewById(R.id.inputSubmit).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -187,7 +187,7 @@ public class ApiDialog extends BaseDialog {
 
     private void refreshQRCode() {
         String address = ControlManager.get().getAddress(false);
-        tvAddress.setText(String.format("手机/电脑扫描上方二维码或者直接浏览器访问地址\n%s", address));
+        tvAddress.setText(String.format("手机/电脑扫描左侧二维码或者直接浏览器访问地址\n%s", address));
         ivQRCode.setImageBitmap(QRCodeGen.generateBitmap(address+"api.html", AutoSizeUtils.mm2px(getContext(), 300), AutoSizeUtils.mm2px(getContext(), 300)));
     }
 
@@ -196,10 +196,6 @@ public class ApiDialog extends BaseDialog {
         String newLiveApi = inputApiLive.getText().toString().trim();
         if (!newApi.isEmpty()) {
             HistoryHelper.setApiHistory(newApi);
-            if (!newApi.equals(Hawk.get(HawkConfig.API_URL, newApi))) {
-                inputApiLive.setText(newApi);
-                newLiveApi = newApi;
-            }
         }
         if (!newLiveApi.isEmpty()) {
             HistoryHelper.setLiveApiHistory(newLiveApi);

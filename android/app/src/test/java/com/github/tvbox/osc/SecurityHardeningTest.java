@@ -69,6 +69,13 @@ public class SecurityHardeningTest {
         assertTrue(RemoteServer.verifyPairingToken("123456", null, "123456"));
         assertFalse(RemoteServer.verifyPairingToken("123456", "000000", null));
         assertFalse(RemoteServer.verifyPairingToken("123456", null, null));
+
+        java.io.File baseDir = new java.io.File(System.getProperty("java.io.tmpdir"), "ponyo_base_test");
+        java.io.File siblingDir = new java.io.File(System.getProperty("java.io.tmpdir"), "ponyo_base_test2");
+        assertTrue(RemoteServer.isPathWithinBase(baseDir, baseDir));
+        assertTrue(RemoteServer.isPathWithinBase(baseDir, new java.io.File(baseDir, "sub/file.txt")));
+        assertFalse(RemoteServer.isPathWithinBase(baseDir, new java.io.File(baseDir, "../secret.txt")));
+        assertFalse(RemoteServer.isPathWithinBase(baseDir, new java.io.File(siblingDir, "file.txt")));
     }
 
     @Test

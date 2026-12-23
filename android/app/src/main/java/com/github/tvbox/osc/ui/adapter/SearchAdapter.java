@@ -28,7 +28,7 @@ public class SearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder>
     private static final int POSTER_HEIGHT = 300;
 
     public SearchAdapter() {
-        super(Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0
+        super(Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0
                 ? R.layout.item_search_lite
                 : R.layout.item_search_normal, new ArrayList<>());
     }
@@ -38,7 +38,7 @@ public class SearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder>
         SourceBean source = item == null ? null : ApiConfig.get().getSource(item.sourceKey);
         String sourceName = source == null ? "来源" : source.getName();
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
-        if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) {
+        if (Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0) {
             String type = item == null ? "" : item.type;
             helper.setText(R.id.tvSearchSource, sourceName);
             helper.setText(R.id.tvName, meta.title);

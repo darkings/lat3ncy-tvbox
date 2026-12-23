@@ -233,7 +233,7 @@
                         android:gravity="center"
                         android:nextFocusUp="@id/previewPlayerBlock"
                         android:text="播放"
-                        android:textColor="@color/md3_on_primary"
+                        android:textColor="@color/md3_primary_button_text"
                         android:textSize="@dimen/ts_20" />
 
                     <TextView
@@ -464,7 +464,7 @@
                     android:layout_height="match_parent"
                     android:layout_marginLeft="@dimen/vs_20"
                     android:gravity="center_vertical"
-                    android:text="正在播放"
+                    android:text="当前剧集"
                     android:textColor="@color/md3_on_surface_variant"
                     android:textSize="@dimen/ts_16" />
             </LinearLayout>

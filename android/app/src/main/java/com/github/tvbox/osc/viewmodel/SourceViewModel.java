@@ -349,7 +349,7 @@ public class SourceViewModel extends ViewModel {
             // type=2 在部分订阅里被写成 JSON CMS（例如「暴风资源」），按 type=1 处理
             LOG.i("echo--getSort-req--" + sourceKey + "--type=" + type + "--" + sourceBean.getApi());
             lastSortTag = sourceBean.getKey() + "_sort";
-            OkGo.<String>get(sourceBean.getApi())
+            OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .tag(lastSortTag)
                     .params("ac", "list")
                     .execute(new AbsCallback<String>() {
@@ -616,7 +616,7 @@ public class SourceViewModel extends ViewModel {
                 ext = Base64.encodeToString("{}".getBytes(), Base64.DEFAULT |  Base64.NO_WRAP);
             }
 
-            GetRequest<String> request = OkGo.<String>get(homeSourceBean.getApi())
+            GetRequest<String> request = OkGo.<String>get(stripAcParam(homeSourceBean.getApi()))
                     .tag(homeSourceBean.getApi())
                     .params("ac", "detail")
                     .params("filter", "true")
@@ -696,7 +696,7 @@ public class SourceViewModel extends ViewModel {
     /** 单分类请求（type 0/1）：t=分类 id */
     private void requestType01List(String api, final String sourceKey, final int type, String ac,
                                    String t, int page, HashMap<String, String> filterSelect, final int requestSeq) {
-        OkGo.<String>get(api)
+        OkGo.<String>get(stripAcParam(api))
                 .tag(api)
                 .params("ac", ac)
                 .params("t", t)
@@ -742,7 +742,7 @@ public class SourceViewModel extends ViewModel {
         for (int i = 0; i < ts.size(); i++) {
             final int idx = i;
             final String t = ts.get(i);
-            OkGo.<String>get(api)
+            OkGo.<String>get(stripAcParam(api))
                     .tag(api)
                     .params("ac", ac)
                     .params("t", t)
@@ -860,7 +860,7 @@ public class SourceViewModel extends ViewModel {
             };
             spThreadPool.execute(waitResponse);
         } else if (type == 0 || type == 1 || type == 2) {
-            OkGo.<String>get(sourceBean.getApi())
+            OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .tag("detail")
                     .params("ac", sourceBean.getType() == 0 ? "videolist" : "detail")
                     .params("ids", TextUtils.join(",", ids))
@@ -984,7 +984,7 @@ public class SourceViewModel extends ViewModel {
                 public void run() {
             String extend = getFixUrlDirect(rawExtend);
 
-            GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
+            GetRequest<String> request = OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .tag("detail")
                     .params("ac", type == 0 ? "videolist" : "detail")
                     .params("ids", id);
@@ -1080,7 +1080,7 @@ public class SourceViewModel extends ViewModel {
                 json(searchResult, "", sourceBean.getKey(), searchToken);
             }
         } else if (type == 0 || type == 1 || type == 2) {
-            OkGo.<String>get(sourceBean.getApi())
+            OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .params("wd", wd)
                     .params(type == 0 ? null : "ac", type == 0 ? null : "detail")
                     .tag("search")
@@ -1119,7 +1119,7 @@ public class SourceViewModel extends ViewModel {
             String extend=sourceBean.getExt();
             extend=getFixUrlDirect(extend);
             // OkGo/OkHttp encodes query parameters once; do not pre-encode searchWd.
-            GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
+            GetRequest<String> request = OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .tag("search")
                     .params("wd", searchWd)
                     .params("ac" ,"detail")
@@ -1180,7 +1180,7 @@ public class SourceViewModel extends ViewModel {
                 postEmptySearchResult(quickSearchResult, sourceBean.getKey(), searchToken);
             }
         } else if (type == 0 || type == 1 || type == 2) {
-            OkGo.<String>get(sourceBean.getApi())
+            OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .params("wd", wd)
                     .params(type == 0 ? null : "ac", type == 0 ? null : "detail")
                     .tag("quick_search")
@@ -1219,7 +1219,7 @@ public class SourceViewModel extends ViewModel {
             String extend=sourceBean.getExt();
             extend=getFixUrlDirect(extend);
 
-            GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
+            GetRequest<String> request = OkGo.<String>get(stripAcParam(sourceBean.getApi()))
                     .tag("quick_search")
                     .params("wd", searchWd)
                     .params("ac" ,"detail")
@@ -1714,6 +1714,35 @@ public class SourceViewModel extends ViewModel {
         }
     }
 
+    /**
+     * Strip any pre-existing ac= query parameter from HTTP(S) MacCMS API URLs
+     * so OkGo .params("ac", ...) never produces duplicate ?ac=list&ac=detail.
+     */
+    public static String stripAcParam(String url) {
+        if (url == null) return "";
+        String trimmed = url.trim();
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            return trimmed;
+        }
+        int hashIdx = trimmed.indexOf('#');
+        String fragment = hashIdx >= 0 ? trimmed.substring(hashIdx) : "";
+        String noFrag = hashIdx >= 0 ? trimmed.substring(0, hashIdx) : trimmed;
+        int qIdx = noFrag.indexOf('?');
+        if (qIdx < 0) return trimmed;
+        String base = noFrag.substring(0, qIdx);
+        String query = noFrag.substring(qIdx + 1);
+        StringBuilder kept = new StringBuilder();
+        for (String pair : query.split("&")) {
+            if (pair.isEmpty()) continue;
+            int eq = pair.indexOf('=');
+            String key = eq >= 0 ? pair.substring(0, eq) : pair;
+            if ("ac".equalsIgnoreCase(key)) continue;
+            if (kept.length() > 0) kept.append('&');
+            kept.append(pair);
+        }
+        return kept.length() > 0 ? base + "?" + kept + fragment : base + fragment;
+    }
+
     public static XStream createSafeXStream(Class<?> rootType) {
         XStream xstream = new XStream(new DomDriver());
         xstream.addPermission(com.thoughtworks.xstream.security.NoTypePermission.NONE);
@@ -1835,7 +1864,7 @@ public class SourceViewModel extends ViewModel {
                                         if (sb.getType() == 4) {
                                             okhttp3.Response resp = null;
                                             try {
-                                                resp = OkGo.<String>get(sb.getApi())
+                                                resp = OkGo.<String>get(stripAcParam(sb.getApi()))
                                                         .tag("detail")
                                                         .params("ac", "detail")
                                                         .params("ids", finalPushUrl)

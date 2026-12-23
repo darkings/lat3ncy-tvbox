@@ -94,7 +94,17 @@ public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
         helper.itemView.setContentDescription(selected
                 ? meta.contentDescription + "，已选"
                 : meta.contentDescription);
-        helper.getView(R.id.delFrameLayout).setVisibility(selected ? View.VISIBLE : View.GONE);
+        View delOverlay = helper.getView(R.id.delFrameLayout);
+        TextView selectionMark = helper.getView(R.id.selectionMark);
+        if (editMode) {
+            delOverlay.setVisibility(View.VISIBLE);
+            delOverlay.setAlpha(selected ? 1.0f : 0.42f);
+            selectionMark.setText(selected ? "✓ 已选" : "☐ 选择");
+        } else {
+            delOverlay.setVisibility(View.GONE);
+            delOverlay.setAlpha(1.0f);
+            selectionMark.setText("已选");
+        }
         helper.getView(R.id.imageView).setVisibility(View.GONE);
 
         SourceBean source = item == null ? null : ApiConfig.get().getSource(item.sourceKey);

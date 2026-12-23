@@ -306,7 +306,13 @@ public class ImgUtil {
         }
     }
 
+    private static final String DEFAULT_IMAGE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
     private static Object getUrl(String url) {
+        return getUrl(url, null);
+    }
+
+    private static Object getUrl(String url, String fallbackReferer) {
         if (url.startsWith("data:")) return url;
         String header = null;
         String referer = null;
@@ -337,8 +343,16 @@ public class ImgUtil {
             }
         }
         putHeader(headers, "Cookie", cookie);
-        if (!TextUtils.isEmpty(ua)) putHeader(headers, "User-Agent", ua);
-        if (!TextUtils.isEmpty(referer)) putHeader(headers, "Referer", referer);
+        if (!TextUtils.isEmpty(ua)) {
+            putHeader(headers, "User-Agent", ua);
+        } else {
+            putHeader(headers, "User-Agent", DEFAULT_IMAGE_UA);
+        }
+        if (!TextUtils.isEmpty(referer)) {
+            putHeader(headers, "Referer", referer);
+        } else if (!TextUtils.isEmpty(fallbackReferer)) {
+            putHeader(headers, "Referer", fallbackReferer);
+        }
         // ===== 域名级自动请求头注入 =====
         // URL 内嵌指令（@Referer= 等）优先级更高：只有当 CMS 没有显式指定该头时，
         // 才按域名规则自动注入，避免覆盖源站特意配置的请求头
@@ -402,18 +416,57 @@ public class ImgUtil {
         headers.put(key, value.trim());
     }
 
+    private static String deriveOriginReferer(String url) {
+        if (TextUtils.isEmpty(url)) return null;
+        String clean = url.split("@")[0].trim();
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) return null;
+        int schemeEnd = clean.indexOf("://");
+        int slash = clean.indexOf('/', schemeEnd + 3);
+        String origin = slash > 0 ? clean.substring(0, slash + 1) : (clean + "/");
+        return origin;
+    }
+
     private static RequestListener<Bitmap> getListener(final ImageView view, final ImageView.ScaleType scaleType, final Drawable fallback, final String originalUrl) {
+        return getListener(view, scaleType, fallback, originalUrl, false);
+    }
+
+    private static RequestListener<Bitmap> getListener(final ImageView view, final ImageView.ScaleType scaleType, final Drawable fallback, final String originalUrl, final boolean retriedWithReferer) {
         return new RequestListener<Bitmap>() {
             @Override
             public boolean onLoadFailed(@Nullable GlideException e, Object model, Target<Bitmap> target, boolean isFirstResource) {
-                // 只记录原始 URL 与 Glide 解析后的地址，不在客户端伪造 CDN 回退。
-                // 追加实际发送的请求头，便于诊断 Referer 自动注入是否生效。
                 String modelHeaders = (model instanceof GlideUrl)
                         ? String.valueOf(((GlideUrl) model).getHeaders()) : "n/a";
                 LOG.i("echo-img-fail original=" + originalUrl
                         + " model=" + String.valueOf(model)
                         + " headers=" + modelHeaders
+                        + " retried=" + retriedWithReferer
                         + " err=" + (e == null ? "null" : e.toString()));
+                // 对未显式指定 @Referer= 的 http(s) 海报，仅自动补同源 Referer 重试一次
+                boolean hasExplicitReferer = originalUrl != null && originalUrl.contains("@Referer=");
+                boolean modelHadReferer = model instanceof GlideUrl && ((GlideUrl) model).getHeaders().containsKey("Referer");
+                String originRef = (!retriedWithReferer && !hasExplicitReferer && !modelHadReferer)
+                        ? deriveOriginReferer(originalUrl) : null;
+                if (!TextUtils.isEmpty(originRef)) {
+                    final int retryW = view.getWidth();
+                    final int retryH = view.getHeight();
+                    view.post(() -> {
+                        RequestOptions retryOpts = new RequestOptions()
+                                .format(DecodeFormat.PREFER_RGB_565)
+                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC);
+                        if (retryW > 0 && retryH > 0) {
+                            retryOpts = retryOpts.override(retryW, retryH);
+                        }
+                        safeGlide(view)
+                                .asBitmap()
+                                .load(getUrl(originalUrl, originRef))
+                                .placeholder(fallback)
+                                .error(fallback)
+                                .listener(getListener(view, scaleType, fallback, originalUrl, true))
+                                .apply(retryOpts)
+                                .into(view);
+                    });
+                    return true;
+                }
                 view.setScaleType(scaleType);
                 view.setImageDrawable(fallback);
                 return true;

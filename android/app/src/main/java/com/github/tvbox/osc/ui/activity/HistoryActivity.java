@@ -285,12 +285,24 @@ public class HistoryActivity extends BaseActivity {
         mGridView.post(new Runnable() {
             @Override
             public void run() {
+                if (isFinishing() || isDestroyed() || mGridView == null || mGridView.getLayoutManager() == null) return;
                 View child = mGridView.getLayoutManager().findViewByPosition(targetPosition);
                 if (child != null) {
                     child.requestFocus();
-                } else {
-                    mGridView.requestFocus();
+                    return;
                 }
+                mGridView.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed() || mGridView == null || mGridView.getLayoutManager() == null) return;
+                        View delayedChild = mGridView.getLayoutManager().findViewByPosition(targetPosition);
+                        if (delayedChild != null) {
+                            delayedChild.requestFocus();
+                        } else {
+                            mGridView.requestFocus();
+                        }
+                    }
+                }, 80);
             }
         });
     }

@@ -219,7 +219,7 @@ public class HlsCacheProxy {
             if (!maybeM3u8) {
                 Object[] streamed = serveLiveSegment(url, params);
                 if (streamed != null) return streamed;
-                return new Object[]{502, "text/plain", new ByteArrayInputStream(new byte[0])};
+                return new Object[]{502, "text/plain", new ByteArrayInputStream(new byte[0]), 0L};
             }
             // 只有真正进过直播 pin 且轮询仍活跃的播放列表才走本地窗口，否则清空旧 pin 重新拉取
             if (livePins.containsKey(url)) {
@@ -234,7 +234,8 @@ public class HlsCacheProxy {
                     String cachedPlaylist = serveLivePlaylistFromHistory(url, params);
                     if (cachedPlaylist != null) {
                         LOG.i("echo-hls-playlist-local " + url.substring(url.lastIndexOf('/') + 1));
-                        return new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(cachedPlaylist.getBytes("UTF-8"))};
+                        byte[] body = cachedPlaylist.getBytes("UTF-8");
+                        return new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(body), (long) body.length};
                     }
                 }
             }
@@ -242,13 +243,14 @@ public class HlsCacheProxy {
             if (!resp.isSuccessful() || resp.body() == null) {
                 int code = resp.code();
                 resp.close();
-                return new Object[]{code, "text/plain", new ByteArrayInputStream(new byte[0])};
+                return new Object[]{code, "text/plain", new ByteArrayInputStream(new byte[0]), 0L};
             }
             try {
                 String content = resp.body().string();
                 String rewritten = rewriteM3u8(url, content, params);
                 LOG.i("echo-hls-playlist " + url.substring(url.lastIndexOf('/') + 1));
-                return new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(rewritten.getBytes("UTF-8"))};
+                byte[] body = rewritten.getBytes("UTF-8");
+                return new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(body), (long) body.length};
             } finally {
                 resp.close();
             }
@@ -574,12 +576,12 @@ public class HlsCacheProxy {
         if (cached != null) {
             LOG.i("echo-hls-hit " + url.substring(url.lastIndexOf('/') + 1));
             prefetchAfter(url);
-            return new Object[]{200, "video/mp2t", new ByteArrayInputStream(cached)};
+            return new Object[]{200, "video/mp2t", new ByteArrayInputStream(cached), (long) cached.length};
         }
         if (downloading.contains(url)) {
             LOG.i("echo-hls-stream-wait " + url.substring(url.lastIndexOf('/') + 1));
-            InputStream stream = streamPrefetch(url);
-            if (stream != null) return new Object[]{200, "video/mp2t", stream};
+            Object[] prefetched = streamPrefetch(url);
+            if (prefetched != null) return prefetched;
         }
         try {
             Request.Builder rb = new Request.Builder().url(url);
@@ -589,16 +591,17 @@ public class HlsCacheProxy {
                 if (resp != null) resp.close();
                 return null;
             }
+            long contentLength = resp.body().contentLength();
             LOG.i("echo-hls-stream-open " + url.substring(url.lastIndexOf('/') + 1));
             prefetchAfter(url);
-            return new Object[]{200, "video/mp2t", streamAndCache(resp, url)};
+            return new Object[]{200, "video/mp2t", streamAndCache(resp, url), contentLength >= 0 ? contentLength : -1L};
         } catch (Throwable t) {
             LOG.e("echo-hls-stream-error " + t.getMessage());
             return null;
         }
     }
 
-    private static InputStream streamPrefetch(final String url) {
+    private static Object[] streamPrefetch(final String url) {
         final File[] holder = new File[1];
         for (int i = 0; i < 80; i++) {
             File f = cacheIndex.get(url);
@@ -615,10 +618,11 @@ public class HlsCacheProxy {
         }
         if (holder[0] == null) {
             byte[] cached = readCache(url);
-            return cached == null ? null : new ByteArrayInputStream(cached);
+            return cached == null ? null : new Object[]{200, "video/mp2t", new ByteArrayInputStream(cached), (long) cached.length};
         }
         try {
-            return new FileInputStream(holder[0]);
+            long len = holder[0].length();
+            return new Object[]{200, "video/mp2t", new FileInputStream(holder[0]), len > 0 ? len : -1L};
         } catch (Throwable t) {
             return null;
         }

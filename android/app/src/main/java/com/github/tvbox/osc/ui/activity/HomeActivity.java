@@ -363,6 +363,10 @@ public class HomeActivity extends BaseActivity {
                 return;
             }
                 SourceBean home = ApiConfig.get().getHomeSourceBean();
+                // 防止取消或切换源后旧请求回调覆盖当前源分类栏
+                if (home == null || !loadingSourceKey.equals(home.getKey())) {
+                    return;
+                }
                 showSuccess();
                 setPonyoState(PonyoTopBarView.State.IDLE);
                 playPonyoOnce(PonyoTopBarView.State.SUCCESS);
@@ -849,7 +853,11 @@ public class HomeActivity extends BaseActivity {
             return;
         }
         if (isLoading()) {
-            refreshEmpty();
+            if (previousHomeSource != null) {
+                cancelHomeSortLoading();
+            } else {
+                refreshEmpty();
+            }
             return;
         }
         // 如果处于 VOD 删除模式，则退出该模式并刷新界面

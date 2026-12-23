@@ -111,7 +111,10 @@
 			<LinearLayout
 				android:layout_width="1dp"
 				android:layout_height="match_parent"
-				android:layout_margin="2dp"
+				android:layout_marginStart="2dp"
+				android:layout_marginTop="@dimen/md3_space_3"
+				android:layout_marginEnd="2dp"
+				android:layout_marginBottom="@dimen/md3_space_3"
 				android:background="@color/md3_surface_container_high" />
 
 			<LinearLayout

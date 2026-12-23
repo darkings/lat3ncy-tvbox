@@ -169,4 +169,51 @@ public class CorePlaybackLogicTest {
         assertFalse(purifiedPre.contains("adservice.example"));
         assertTrue(purifiedPre.contains("seg1.ts"));
     }
+
+    @Test
+    public void hlsResponseUsesFixedLengthWhenContentLengthKnown() throws Exception {
+        byte[] payload = "segment-data".getBytes("UTF-8");
+        fi.iki.elonen.NanoHTTPD.Response fixed = com.github.tvbox.osc.server.RemoteServer.buildHlsResponse(
+                new Object[]{200, "video/mp2t", new java.io.ByteArrayInputStream(payload), (long) payload.length});
+        assertNotNull(fixed);
+        java.lang.reflect.Method sendMethod = fi.iki.elonen.NanoHTTPD.Response.class.getDeclaredMethod("send", java.io.OutputStream.class);
+        sendMethod.setAccessible(true);
+        java.io.ByteArrayOutputStream fixedOut = new java.io.ByteArrayOutputStream();
+        sendMethod.invoke(fixed, fixedOut);
+        String fixedRaw = fixedOut.toString("ISO-8859-1");
+        assertTrue(fixedRaw.contains("Content-Length: " + payload.length));
+        assertFalse(fixedRaw.toLowerCase().contains("transfer-encoding: chunked"));
+
+        fi.iki.elonen.NanoHTTPD.Response chunked = com.github.tvbox.osc.server.RemoteServer.buildHlsResponse(
+                new Object[]{200, "video/mp2t", new java.io.ByteArrayInputStream(payload), -1L});
+        assertNotNull(chunked);
+        java.io.ByteArrayOutputStream chunkedOut = new java.io.ByteArrayOutputStream();
+        sendMethod.invoke(chunked, chunkedOut);
+        String chunkedRaw = chunkedOut.toString("ISO-8859-1");
+        assertTrue(chunkedRaw.toLowerCase().contains("transfer-encoding: chunked"));
+    }
+
+    @Test
+    public void stripAcParamRemovesDuplicateAcWithoutTouchingOtherParams() {
+        assertEquals("https://360zyzz.com/api.php/provide/vod/",
+                com.github.tvbox.osc.viewmodel.SourceViewModel.stripAcParam("https://360zyzz.com/api.php/provide/vod/?ac=list"));
+        assertEquals("https://example.com/api.php/provide/vod/?t=1&pg=2",
+                com.github.tvbox.osc.viewmodel.SourceViewModel.stripAcParam("https://example.com/api.php/provide/vod/?ac=detail&t=1&pg=2"));
+        assertEquals("https://example.com/api.php/provide/vod/?foo=bar#top",
+                com.github.tvbox.osc.viewmodel.SourceViewModel.stripAcParam("https://example.com/api.php/provide/vod/?foo=bar&ac=list#top"));
+        assertEquals("csp_Config",
+                com.github.tvbox.osc.viewmodel.SourceViewModel.stripAcParam("csp_Config"));
+    }
+
+    @Test
+    public void adjustSortFallsBackWhenAllCategoriesAreSubCategories() {
+        java.util.List<com.github.tvbox.osc.bean.MovieSort.SortData> raw = new java.util.ArrayList<>();
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("1", "动作片"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("2", "喜剧片"));
+        raw.add(new com.github.tvbox.osc.bean.MovieSort.SortData("3", "国产剧"));
+        java.util.List<com.github.tvbox.osc.bean.MovieSort.SortData> adjusted =
+                com.github.tvbox.osc.util.DefaultConfig.adjustSortForSource(null, raw, true);
+        assertNotNull(adjusted);
+        assertTrue("Expected fallback categories plus 主页, got " + adjusted.size(), adjusted.size() >= 4);
+    }
 }

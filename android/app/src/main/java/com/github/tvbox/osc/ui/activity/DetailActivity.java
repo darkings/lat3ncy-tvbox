@@ -1987,6 +1987,8 @@ public class DetailActivity extends BaseActivity {
     }
 
     private void openQuickSearchDialog() {
+        final boolean wasPreviewPlaying = showPreview && playFragment != null
+                && playFragment.getPlayer() != null && playFragment.getPlayer().isPlaying();
         startQuickSearch();
         QuickSearchDialog quickSearchDialog = new QuickSearchDialog(DetailActivity.this);
         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_QUICK_SEARCH, quickSearchData));
@@ -2010,6 +2012,14 @@ public class DetailActivity extends BaseActivity {
                     }
                 } catch (Throwable th) {
                     th.printStackTrace();
+                }
+                if (wasPreviewPlaying && !isFinishing() && !isDestroyed()
+                        && showPreview && playFragment != null
+                        && playFragment.getPlayer() != null && !playFragment.getPlayer().isPlaying()) {
+                    try {
+                        playFragment.getPlayer().start();
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
         });

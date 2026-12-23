@@ -235,17 +235,27 @@ public class DefaultConfig {
     }
 
     public static List<MovieSort.SortData> adjustSort(String sourceKey, List<MovieSort.SortData> list, boolean withMy) {
+        SourceBean sb = sourceKey == null ? null : ApiConfig.get().getSource(sourceKey);
+        return adjustSortForSource(sb, list, withMy);
+    }
+
+    public static List<MovieSort.SortData> adjustSortForSource(SourceBean sb, List<MovieSort.SortData> list, boolean withMy) {
         List<MovieSort.SortData> data = new ArrayList<>();
-        if (sourceKey != null && list != null) {
+        if (list != null) {
             // 两级分类构建：子分类挂到顶级分类的筛选（类型/地区），有子分类的顶级默认 id=0（全部=主页内容）
             buildSortHierarchy(list);
-            SourceBean sb = ApiConfig.get().getSource(sourceKey);
             if (sb == null || sb.getCategories() == null) {
                 for (MovieSort.SortData sortData : list) {
                     if (isSubCate(sortData)) continue; // 子分类不进入分类栏
                     if (sortData.filters == null)
                         sortData.filters = new ArrayList<>();
                     data.add(sortData);
+                }
+                if (data.isEmpty() && !list.isEmpty()) {
+                    for (MovieSort.SortData sortData : list) {
+                        if (sortData.filters == null) sortData.filters = new ArrayList<>();
+                        data.add(sortData);
+                    }
                 }
                 if (withMy)
                     data.add(0, new MovieSort.SortData("my0", "主页"));
@@ -281,6 +291,14 @@ public class DefaultConfig {
             } else {
                 for (MovieSort.SortData sortData : list) {
                     if (isSubCate(sortData)) continue;
+                    if (sortData.filters == null)
+                        sortData.filters = new ArrayList<>();
+                    data.add(sortData);
+                }
+            }
+            // 垂直站点兜底：若所有分类均被判定为子分类导致结果为空，保留原始分类列表避免只剩"主页"
+            if (data.isEmpty() && !list.isEmpty()) {
+                for (MovieSort.SortData sortData : list) {
                     if (sortData.filters == null)
                         sortData.filters = new ArrayList<>();
                     data.add(sortData);
