@@ -99,37 +99,77 @@ def classify_priority(
     return PRIO_RETEST_HIGH
 
 
-def load_priority_active_fps(
+def _load_denied_fps(con: sqlite3.Connection) -> set[str]:
+    """返回 list_state 中已标记为 deny 的指纹集合（缺表时安全返回空集）。"""
+    try:
+        return {
+            str(fp)
+            for (fp,) in con.execute(
+                "SELECT fingerprint FROM list_state WHERE state='deny'"
+            ).fetchall()
+            if fp
+        }
+    except sqlite3.OperationalError:
+        return set()
+
+
+def load_priority_tiers(
     con: sqlite3.Connection,
     *,
     days: int = COVERAGE_WINDOW_DAYS,
-) -> set[str]:
-    """Return allow-listed and recently active fingerprints for reserved re-probing."""
+) -> dict[str, int]:
+    """按优先级分层返回待预留复测的非 deny 活跃指纹。
+
+    Tier 0: allow 已准入源
+    Tier 1: 近 N 天评分 >= 50 的非 deny 候选源（补齐多时段覆盖最有机会晋级）
+    Tier 2: 近 N 天 drpy/maccms 功能测试通过的源
+    Tier 3: 近 N 天连通探测成功过的源
+    """
     cutoff = utc_cutoff_iso(days=days)
-    active: set[str] = set()
+    denied = _load_denied_fps(con)
+    tiers: dict[str, int] = {}
     queries = (
-        ("SELECT fingerprint FROM list_state WHERE state='allow'", ()),
-        ("SELECT DISTINCT fingerprint FROM conn_probe WHERE ok=1 AND probed_at >= ?", (cutoff,)),
+        (0, "SELECT fingerprint FROM list_state WHERE state='allow'", ()),
         (
-            "SELECT DISTINCT fingerprint FROM drpy_test_result WHERE success=1 AND tested_at >= ?",
-            (cutoff,),
-        ),
-        (
+            1,
             "SELECT DISTINCT s.fingerprint FROM score_snapshot s "
             "LEFT JOIN list_state ls ON ls.fingerprint = s.fingerprint "
             "WHERE s.total_score >= 50 AND s.scored_at >= ? "
             "AND COALESCE(ls.state, 'candidate') <> 'deny'",
             (cutoff,),
         ),
+        (
+            2,
+            "SELECT DISTINCT fingerprint FROM drpy_test_result WHERE success=1 AND tested_at >= ?",
+            (cutoff,),
+        ),
+        (
+            3,
+            "SELECT DISTINCT fingerprint FROM conn_probe WHERE ok=1 AND probed_at >= ?",
+            (cutoff,),
+        ),
     )
-    for sql, params in queries:
+    for tier, sql, params in queries:
         try:
             for (fp,) in con.execute(sql, params).fetchall():
-                if fp:
-                    active.add(str(fp))
+                if not fp:
+                    continue
+                fp_s = str(fp)
+                if fp_s in denied:
+                    continue
+                tiers.setdefault(fp_s, tier)
         except sqlite3.OperationalError:
             continue
-    return active
+    return tiers
+
+
+def load_priority_active_fps(
+    con: sqlite3.Connection,
+    *,
+    days: int = COVERAGE_WINDOW_DAYS,
+) -> set[str]:
+    """Return allow-listed and recently active non-deny fingerprints for reserved re-probing."""
+    return set(load_priority_tiers(con, days=days).keys())
 
 
 def plan_round(
@@ -140,15 +180,19 @@ def plan_round(
     budget: int,
     last_probed: dict[str, str] | None = None,
     priority_fps: set[str] | None = None,
+    priority_tiers: dict[str, int] | None = None,
     reserved_ratio: float = 0.30,
 ) -> dict:
     """为本轮挑选要探测的源。
 
     桶内按 (last_probed_at IS NOT NULL, last_probed_at ASC, fingerprint ASC) 排序，
     确保从未探测和最久未探测的源优先，防止 P0 中超过预算的死源永久饿死活源。
-    传入 priority_fps 时，固定预留 reserved_ratio 比例预算给 allow 与活跃源，
-    保证已通过源不会因海量 P0 死源而失去复测机会。
+    传入 priority_fps 或 priority_tiers 时，固定预留 reserved_ratio 比例预算给
+    allow 与活跃源，并按 tier（allow > 高分候选 > 功能通过 > 连通活跃）排序。
     """
+    if priority_tiers is not None and priority_fps is None:
+        priority_fps = set(priority_tiers.keys())
+
     buckets: dict[int, list[str]] = defaultdict(list)
     for fp in all_fingerprints:
         prio = classify_priority(covered.get(fp, set()), timeslot)
@@ -171,6 +215,7 @@ def plan_round(
         active_pool = [fp for fp in all_fingerprints if fp in priority_fps]
         active_pool.sort(
             key=lambda fp: (
+                priority_tiers.get(fp, 99) if priority_tiers else 0,
                 classify_priority(covered.get(fp, set()), timeslot),
                 sort_key(fp),
             )

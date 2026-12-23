@@ -2,6 +2,7 @@
 import json
 import sqlite3
 
+from ponyo_source_manager.core.db import utc_now_iso
 from ponyo_source_manager.core.initdb import init_db
 from ponyo_source_manager.discovery.classify_capabilities import classify_capabilities
 
@@ -32,8 +33,8 @@ def _insert_source(con, raw_id, fingerprint, name, category, api):
     )
     con.execute(
         "INSERT INTO list_state(fingerprint,state,reason,updated_at) "
-        "VALUES(?, 'candidate', 'fixture', datetime('now'))",
-        (fingerprint,),
+        "VALUES(?, 'candidate', 'fixture', ?)",
+        (fingerprint, utc_now_iso()),
     )
 
 
@@ -58,21 +59,25 @@ def test_declared_and_observed_capabilities_are_persisted_without_state_change(t
             "影视",
             "https://vod.test/api.php/provide/vod/",
         )
+        now_iso = utc_now_iso()
         con.execute(
             "INSERT INTO drpy_test_result"
             "(fingerprint,test_type,keyword,success,result_count,tested_at,run_id,adapter_version) "
-            "VALUES('fp-observed','search','熊出没',1,8,datetime('now'),"
-            "'maccms-media-1','maccms-media-v1')"
+            "VALUES('fp-observed','search','熊出没',1,8,?,"
+            "'maccms-media-1','maccms-media-v1')",
+            (now_iso,),
         )
         con.execute(
             "INSERT INTO drpy_run(run_id,adapter_version,started_at,finished_at) "
-            "VALUES('unfinished','drpy-test',datetime('now'),NULL)"
+            "VALUES('unfinished','drpy-test',?,NULL)",
+            (now_iso,),
         )
         con.execute(
             "INSERT INTO drpy_test_result"
             "(fingerprint,test_type,keyword,success,result_count,tested_at,run_id,adapter_version) "
-            "VALUES('fp-observed','search','名侦探柯南',1,9,datetime('now'),"
-            "'unfinished','drpy-test')"
+            "VALUES('fp-observed','search','名侦探柯南',1,9,?,"
+            "'unfinished','drpy-test')",
+            (now_iso,),
         )
 
     summary = classify_capabilities(db, report_path=report)
@@ -123,8 +128,9 @@ def test_refresh_removes_stale_observed_capability(tmp_path):
         con.execute(
             "INSERT INTO drpy_test_result"
             "(fingerprint,test_type,keyword,success,result_count,tested_at,run_id,adapter_version) "
-            "VALUES('fp1','search','熊出没',1,2,datetime('now'),"
-            "'maccms-media-1','maccms-media-v1')"
+            "VALUES('fp1','search','熊出没',1,2,?,"
+            "'maccms-media-1','maccms-media-v1')",
+            (utc_now_iso(),),
         )
     classify_capabilities(db)
 

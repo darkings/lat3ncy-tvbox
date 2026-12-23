@@ -256,6 +256,14 @@ def run_probe(
             for fingerprint, urls in groups.items()
             if fingerprint in selected
         }
+    else:
+        denied = coverage_scheduler._load_denied_fps(con)
+        if denied:
+            groups = {
+                fingerprint: urls
+                for fingerprint, urls in groups.items()
+                if fingerprint not in denied
+            }
     # 方案A：源级公平时段覆盖调度。
     # 原逻辑以「URL 在 24h 内是否成功」为跳过依据，但四时段 cron 间隔仅
     # 3-9h（全部 < 24h），导致 evening 每轮全量重探、其他时段只探 1/4 分片，
@@ -266,14 +274,15 @@ def run_probe(
     if source_budget and source_budget > 0:
         coverage = coverage_scheduler.load_coverage(con)
         last_probed = coverage_scheduler.load_last_probed(con)
-        priority_fps = coverage_scheduler.load_priority_active_fps(con)
+        priority_tiers = coverage_scheduler.load_priority_tiers(con)
         plan = coverage_scheduler.plan_round(
             coverage,
             list(groups.keys()),
             timeslot,
             budget=source_budget,
             last_probed=last_probed,
-            priority_fps=priority_fps,
+            priority_fps=set(priority_tiers.keys()),
+            priority_tiers=priority_tiers,
         )
         selected = set(plan["selected"])
         groups = {fp: urls for fp, urls in groups.items() if fp in selected}

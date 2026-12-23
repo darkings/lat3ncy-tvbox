@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ponyo_source_manager.core.db import utc_now_iso
 from ponyo_source_manager.core.initdb import init_db
 from ponyo_source_manager.scoring.scorer import (
     check_hard_thresholds,
@@ -206,8 +207,8 @@ def test_compute_timeslot_completeness_requires_all_four_slots(tmp_path):
 def _insert_run(con, run_id, *, finished=True):
     con.execute(
         "INSERT INTO drpy_run(run_id,adapter_version,started_at,finished_at) "
-        "VALUES(?,?,datetime('now'),?)",
-        (run_id, "drpy-test", "2026-07-30T00:01:00+00:00" if finished else None),
+        "VALUES(?,?,?,?)",
+        (run_id, "drpy-test", utc_now_iso(), "2026-07-30T00:01:00+00:00" if finished else None),
     )
 
 
@@ -226,12 +227,13 @@ def _insert_test(
         "INSERT INTO drpy_test_result"
         "(fingerprint,test_type,keyword,success,latency_ms,tested_at,run_id,"
         "adapter_version,evidence_json) "
-        "VALUES('fp1',?,?,?,?,datetime('now'),?,?,?)",
+        "VALUES('fp1',?,?,?,?,?,?,?,?)",
         (
             test_type,
             keyword,
             success,
             latency_ms,
+            utc_now_iso(),
             run_id,
             adapter,
             evidence_json if evidence_json is not None else "{}",
