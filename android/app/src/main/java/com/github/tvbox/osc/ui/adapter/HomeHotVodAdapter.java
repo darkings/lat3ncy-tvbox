@@ -36,9 +36,13 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
 
-        // Delete mode remains a data action, but no longer paints a full-card overlay.
+        // Show clear delete badge when watch-history delete mode is active
         FrameLayout deleteLayer = helper.getView(R.id.delFrameLayout);
-        deleteLayer.setVisibility(View.GONE);
+        boolean showDelete = com.github.tvbox.osc.util.HawkConfig.hotVodDelete
+                && com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.HOME_REC,
+                        com.github.tvbox.osc.util.HawkConfig.DEFAULT_HOME_REC) == 2
+                && item != null && item.id != null && !item.id.isEmpty();
+        deleteLayer.setVisibility(showDelete ? View.VISIBLE : View.GONE);
 
         TextView rateView = helper.getView(R.id.tvRate);
         setOptional(rateView, meta.badge);

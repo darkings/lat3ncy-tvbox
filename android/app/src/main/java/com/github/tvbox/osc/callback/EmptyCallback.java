@@ -37,15 +37,27 @@ public class EmptyCallback extends Callback {
 
     public static void bind(Context context, String title, String body, String primaryAction,
                             String secondaryAction, EmptyActionListener listener) {
+        Context owner = unwrapOwner(context);
         EmptyState state = new EmptyState();
         state.title = title;
         state.body = body;
         state.primaryAction = primaryAction;
         state.secondaryAction = secondaryAction;
-        STATES.put(context, state);
+        STATES.put(owner, state);
         if (listener != null) {
-            ACTIONS.put(context, listener);
+            ACTIONS.put(owner, listener);
         }
+    }
+
+    public static void unbind(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context owner = unwrapOwner(context);
+        STATES.remove(owner);
+        STATES.remove(context);
+        ACTIONS.remove(owner);
+        ACTIONS.remove(context);
     }
 
     @Override

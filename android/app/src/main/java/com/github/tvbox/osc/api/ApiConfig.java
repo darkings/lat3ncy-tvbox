@@ -621,7 +621,18 @@ public class ApiConfig {
                             if (success) {
                                 callback.success();
                             } else {
-                                loadJar(false, spider, callback, retryCount);
+                                try {
+                                    if (cache.exists()) {
+                                        cache.setWritable(true);
+                                        cache.delete();
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                                if (retryCount < LOAD_JAR_MAX_RETRY) {
+                                    loadJar(false, spider, callback, retryCount + 1);
+                                } else {
+                                    callback.error("JAR加载失败");
+                                }
                             }
                         }
                     });
@@ -776,7 +787,18 @@ public class ApiConfig {
     }
 
     private void resetConfigData() {
-        clearSpiderCache();
+        resetConfigData(true);
+    }
+
+    private void resetConfigData(boolean clearJarLoader) {
+        if (clearJarLoader) {
+            clearSpiderCache();
+        } else {
+            try {
+                jsLoader.clear();
+            } catch (Throwable ignored) {
+            }
+        }
         currentPlaySourceKey = "";
         sourceBeanList.clear();
         liveChannelGroupList.clear();
@@ -915,8 +937,9 @@ public class ApiConfig {
             }
         }
 
-        // 2. 验证通过后，再清空并替换
-        resetConfigData();
+        // 2. 验证通过后，再清空并替换；静默刷新时若主 spider 未变化则保留已加载的 jarLoader
+        boolean spiderChanged = !TextUtils.equals(spider, newSpider);
+        resetConfigData(spiderChanged);
         spider = newSpider;
         jarCache = newJarCache;
         danmaku = newDanmaku;

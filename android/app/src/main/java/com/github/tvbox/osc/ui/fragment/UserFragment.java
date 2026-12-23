@@ -237,6 +237,9 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
 
                 if ((vod.id != null && !vod.id.isEmpty()) && (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2) && HawkConfig.hotVodDelete) {
                     homeHotVodAdapter.remove(position);
+                    if (homeHotVodAdapter.getItemCount() == 0) {
+                        HawkConfig.hotVodDelete = false;
+                    }
                     final String delSourceKey = vod.sourceKey;
                     final String delVodId = vod.id;
                     historyExecutor.execute(new Runnable() {
@@ -278,6 +281,9 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
                 if ((vod.id != null && !vod.id.isEmpty()) && (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2)) {
                     HawkConfig.hotVodDelete = !HawkConfig.hotVodDelete;
                     homeHotVodAdapter.notifyDataSetChanged();
+                    ToastUtil.info(mContext, HawkConfig.hotVodDelete
+                            ? "已进入删除模式：点击记录删除，再次长按退出"
+                            : "已退出删除模式");
                 } else {
                     Bundle bundle = new Bundle();
                     bundle.putString("title", vod.name);
@@ -441,6 +447,7 @@ public class UserFragment extends BaseLazyFragment implements View.OnClickListen
 
     @Override
     public void onDestroy() {
+        HawkConfig.hotVodDelete = false;
         historyExecutor.shutdownNow();
         super.onDestroy();
         EventBus.getDefault().unregister(this);

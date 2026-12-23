@@ -1412,7 +1412,11 @@ public class DetailActivity extends BaseActivity {
         hadQuickStart = true;
         OkGo.getInstance().cancelTag("quick_search");
         quickSearchWord.clear();
-        searchTitle = mVideo.name;
+        searchTitle = (mVideo != null && !TextUtils.isEmpty(mVideo.name)) ? mVideo.name : vod_name;
+        if (TextUtils.isEmpty(searchTitle)) {
+            ToastUtil.info(mContext, "暂无片名，无法快速搜索");
+            return;
+        }
         quickSearchData.clear();
         quickSearchWord.addAll(SearchHelper.splitWords(searchTitle));
         // 分词

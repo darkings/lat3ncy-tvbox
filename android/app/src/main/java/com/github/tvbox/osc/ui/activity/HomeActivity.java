@@ -628,6 +628,7 @@ public class HomeActivity extends BaseActivity {
     private void refreshConfigSilently() {
         if (configRefreshStarted) return;
         configRefreshStarted = true;
+        final String prevSpider = ApiConfig.get().getSpider();
         mHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -641,6 +642,24 @@ public class HomeActivity extends BaseActivity {
                         @Override
                         public void success() {
                             LOG.i("echo-config refresh silently success");
+                            String nextSpider = ApiConfig.get().getSpider();
+                            if (!TextUtils.isEmpty(nextSpider) && !TextUtils.equals(prevSpider, nextSpider)) {
+                                ApiConfig.get().loadJar(false, nextSpider, new ApiConfig.LoadConfigCallback() {
+                                    @Override
+                                    public void notice(String msg) {
+                                    }
+
+                                    @Override
+                                    public void success() {
+                                        LOG.i("echo-config refresh jar reloaded");
+                                    }
+
+                                    @Override
+                                    public void error(String msg) {
+                                        LOG.i("echo-config refresh jar error:" + msg);
+                                    }
+                                });
+                            }
                         }
 
                         @Override

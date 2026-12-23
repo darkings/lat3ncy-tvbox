@@ -168,6 +168,23 @@ public class DefaultConfig {
             java.util.List<MovieSort.SortData> subs = children.get(name);
             if (subs != null && !subs.isEmpty()) {
                 if (top.filters == null) top.filters = new ArrayList<>();
+                boolean alreadyInjected = false;
+                for (MovieSort.SortFilter existing : top.filters) {
+                    if (existing != null && "type".equals(existing.key) && existing.values != null && existing.values.containsKey("全部")) {
+                        boolean matchesSub = false;
+                        for (MovieSort.SortData sub : subs) {
+                            if (sub.id != null && existing.values.containsValue(sub.id)) {
+                                matchesSub = true;
+                                break;
+                            }
+                        }
+                        if (matchesSub) {
+                            alreadyInjected = true;
+                            break;
+                        }
+                    }
+                }
+                if (alreadyInjected) continue;
                 MovieSort.SortFilter typeFilter = new MovieSort.SortFilter();
                 typeFilter.key = "type";
                 typeFilter.name = filterNameFor(subs);

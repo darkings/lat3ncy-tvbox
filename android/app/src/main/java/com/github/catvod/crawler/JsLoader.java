@@ -116,6 +116,10 @@ public class JsLoader {
             if (cache.getParentFile() != null && !cache.getParentFile().exists()) {
                 cache.getParentFile().mkdirs();
             }
+            if (cache.exists()) {
+                try { cache.setWritable(true); } catch (Throwable ignored) {}
+                cache.delete();
+            }
             try (InputStream is = response.body().byteStream();
                  OutputStream os = new FileOutputStream(cache)) {
                 byte[] buffer = new byte[4096];

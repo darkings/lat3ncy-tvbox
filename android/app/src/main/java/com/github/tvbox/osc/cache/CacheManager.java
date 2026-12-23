@@ -9,11 +9,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 类描述: 内存 LruCache + 单线程后台 Room 读写，避免主线程查询数据库。
@@ -26,6 +28,7 @@ public class CacheManager {
     private static final long READ_TIMEOUT_MS = 1500L;
     private static final Object MISS_SENTINEL = new Object();
     private static final LruCache<String, Object> memCache = new LruCache<>(MEM_CACHE_SIZE);
+    private static final ConcurrentHashMap<String, AtomicLong> keyVersions = new ConcurrentHashMap<>();
     private static volatile Thread ioThread;
     private static final ExecutorService ioExecutor = Executors.newSingleThreadExecutor(new ThreadFactory() {
         @Override
@@ -36,6 +39,16 @@ public class CacheManager {
             return t;
         }
     });
+
+    private static AtomicLong versionFor(String key) {
+        AtomicLong v = keyVersions.get(key);
+        if (v == null) {
+            AtomicLong created = new AtomicLong(0L);
+            AtomicLong existing = keyVersions.putIfAbsent(key, created);
+            v = existing != null ? existing : created;
+        }
+        return v;
+    }
 
     //反序列,把二进制数据转换成java object对象
     private static Object toObject(byte[] data) {
@@ -104,14 +117,16 @@ public class CacheManager {
         if (key == null) {
             return;
         }
+        versionFor(key).incrementAndGet();
         memCache.put(key, MISS_SENTINEL);
+        final byte[] serialized = toByteArray(body);
         ioExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     Cache cache = new Cache();
                     cache.key = key;
-                    cache.data = toByteArray(body);
+                    cache.data = serialized;
                     AppDataManager.get().getCacheDao().delete(cache);
                 } catch (Throwable ignored) {
                 }
@@ -123,14 +138,17 @@ public class CacheManager {
         if (key == null) {
             return;
         }
+        versionFor(key).incrementAndGet();
         memCache.put(key, body != null ? body : MISS_SENTINEL);
+        // 在调用线程同步完成序列化，避免异步序列化可变对象产生竞态或 0 字节 BLOB
+        final byte[] serialized = toByteArray(body);
         ioExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     Cache cache = new Cache();
                     cache.key = key;
-                    cache.data = toByteArray(body);
+                    cache.data = serialized;
                     AppDataManager.get().getCacheDao().save(cache);
                 } catch (Throwable ignored) {
                 }
@@ -146,6 +164,7 @@ public class CacheManager {
         if (cached != null) {
             return cached == MISS_SENTINEL ? null : cached;
         }
+        final long readVersion = versionFor(key).get();
         Object value;
         if (Thread.currentThread() == ioThread) {
             value = loadFromDb(key);
@@ -162,7 +181,10 @@ public class CacheManager {
                 return null;
             }
         }
-        memCache.put(key, value != null ? value : MISS_SENTINEL);
+        // 若期间发生过 save/delete，丢弃旧读结果，防止覆盖新缓存
+        if (versionFor(key).get() == readVersion) {
+            memCache.put(key, value != null ? value : MISS_SENTINEL);
+        }
         return value;
     }
 }

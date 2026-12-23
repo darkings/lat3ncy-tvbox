@@ -3839,7 +3839,11 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private Integer[] getNextChannel(int direction) {
-        int channelGroupIndex = currentChannelGroupIndex;
+        if (liveChannelGroupList == null || liveChannelGroupList.isEmpty()) {
+            return new Integer[]{0, 0};
+        }
+        int maxGroups = liveChannelGroupList.size();
+        int channelGroupIndex = Math.max(0, Math.min(currentChannelGroupIndex, maxGroups - 1));
         int liveChannelIndex = currentLiveChannelIndex;
 
         //跨选分组模式下跳过加密频道分组（遥控器上下键换台/超时换源）
@@ -3847,25 +3851,40 @@ public class LivePlayActivity extends BaseActivity {
             liveChannelIndex++;
             if (liveChannelIndex >= getLiveChannels(channelGroupIndex).size()) {
                 liveChannelIndex = 0;
-                if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false)) {
-                    do {
-                        channelGroupIndex++;
-                        if (channelGroupIndex >= liveChannelGroupList.size())
-                            channelGroupIndex = 0;
-                    } while (!liveChannelGroupList.get(channelGroupIndex).getGroupPassword().isEmpty() || channelGroupIndex == currentChannelGroupIndex);
+                if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false) && maxGroups > 1) {
+                    int nextGroup = channelGroupIndex;
+                    for (int attempts = 0; attempts < maxGroups; attempts++) {
+                        nextGroup++;
+                        if (nextGroup >= maxGroups) nextGroup = 0;
+                        if (nextGroup != channelGroupIndex
+                                && liveChannelGroupList.get(nextGroup) != null
+                                && liveChannelGroupList.get(nextGroup).getGroupPassword().isEmpty()
+                                && !getLiveChannels(nextGroup).isEmpty()) {
+                            channelGroupIndex = nextGroup;
+                            break;
+                        }
+                    }
                 }
             }
         } else {
             liveChannelIndex--;
             if (liveChannelIndex < 0) {
-                if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false)) {
-                    do {
-                        channelGroupIndex--;
-                        if (channelGroupIndex < 0)
-                            channelGroupIndex = liveChannelGroupList.size() - 1;
-                    } while (!liveChannelGroupList.get(channelGroupIndex).getGroupPassword().isEmpty() || channelGroupIndex == currentChannelGroupIndex);
+                if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false) && maxGroups > 1) {
+                    int prevGroup = channelGroupIndex;
+                    for (int attempts = 0; attempts < maxGroups; attempts++) {
+                        prevGroup--;
+                        if (prevGroup < 0) prevGroup = maxGroups - 1;
+                        if (prevGroup != channelGroupIndex
+                                && liveChannelGroupList.get(prevGroup) != null
+                                && liveChannelGroupList.get(prevGroup).getGroupPassword().isEmpty()
+                                && !getLiveChannels(prevGroup).isEmpty()) {
+                            channelGroupIndex = prevGroup;
+                            break;
+                        }
+                    }
                 }
-                liveChannelIndex = getLiveChannels(channelGroupIndex).size() - 1;
+                int groupSize = getLiveChannels(channelGroupIndex).size();
+                liveChannelIndex = Math.max(0, groupSize - 1);
             }
         }
 

@@ -100,12 +100,22 @@
             android:id="@+id/delFrameLayout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:background="#6693000A"
             android:visibility="gone">
-            <ImageView
-                android:id="@+id/imageView"
-                android:layout_width="1dp"
-                android:layout_height="1dp"
-                android:visibility="gone" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_margin="@dimen/md3_space_2"
+                android:background="@color/md3_error_container"
+                android:paddingLeft="@dimen/md3_space_2"
+                android:paddingRight="@dimen/md3_space_2"
+                android:paddingTop="@dimen/md3_space_1"
+                android:paddingBottom="@dimen/md3_space_1"
+                android:text="删除"
+                android:textColor="@color/md3_on_error_container"
+                android:textSize="@dimen/md3_poster_badge_size"
+                android:textStyle="bold" />
         </FrameLayout>
     </FrameLayout>
 </FrameLayout>

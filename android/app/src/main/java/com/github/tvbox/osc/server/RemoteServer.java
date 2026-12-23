@@ -43,6 +43,7 @@ import java.net.SocketException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.security.SecureRandom;
+import java.util.Locale;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -660,29 +661,40 @@ public class RemoteServer extends NanoHTTPD {
         if (wifiManager != null && wifiManager.getConnectionInfo() != null) {
             ipAddress = wifiManager.getConnectionInfo().getIpAddress();
         }
-        if (ipAddress == 0) {
-            try {
-                Enumeration<NetworkInterface> enumerationNi = NetworkInterface.getNetworkInterfaces();
-                while (enumerationNi.hasMoreElements()) {
-                    NetworkInterface networkInterface = enumerationNi.nextElement();
-                    String interfaceName = networkInterface.getDisplayName();
-                    if (interfaceName.equals("eth0") || interfaceName.equals("wlan0")) {
-                        Enumeration<InetAddress> enumIpAddr = networkInterface.getInetAddresses();
-                        while (enumIpAddr.hasMoreElements()) {
-                            InetAddress inetAddress = enumIpAddr.nextElement();
-                            if (!inetAddress.isLoopbackAddress() && inetAddress instanceof Inet4Address) {
-                                return inetAddress.getHostAddress();
-                            }
+        if (ipAddress != 0) {
+            return String.format("%d.%d.%d.%d", (ipAddress & 0xff), (ipAddress >> 8 & 0xff), (ipAddress >> 16 & 0xff), (ipAddress >> 24 & 0xff));
+        }
+        String fallback = null;
+        try {
+            Enumeration<NetworkInterface> enumerationNi = NetworkInterface.getNetworkInterfaces();
+            while (enumerationNi != null && enumerationNi.hasMoreElements()) {
+                NetworkInterface networkInterface = enumerationNi.nextElement();
+                if (networkInterface == null || !networkInterface.isUp() || networkInterface.isLoopback()) {
+                    continue;
+                }
+                String interfaceName = networkInterface.getName() == null ? "" : networkInterface.getName().toLowerCase(Locale.US);
+                boolean preferred = interfaceName.startsWith("eth")
+                        || interfaceName.startsWith("enp")
+                        || interfaceName.startsWith("wlan")
+                        || interfaceName.startsWith("usb");
+                Enumeration<InetAddress> enumIpAddr = networkInterface.getInetAddresses();
+                while (enumIpAddr.hasMoreElements()) {
+                    InetAddress inetAddress = enumIpAddr.nextElement();
+                    if (!inetAddress.isLoopbackAddress() && inetAddress instanceof Inet4Address) {
+                        String host = inetAddress.getHostAddress();
+                        if (preferred && inetAddress.isSiteLocalAddress()) {
+                            return host;
+                        }
+                        if (fallback == null || (inetAddress.isSiteLocalAddress() && preferred)) {
+                            fallback = host;
                         }
                     }
                 }
-            } catch (SocketException e) {
-                e.printStackTrace();
             }
-        } else {
-            return String.format("%d.%d.%d.%d", (ipAddress & 0xff), (ipAddress >> 8 & 0xff), (ipAddress >> 16 & 0xff), (ipAddress >> 24 & 0xff));
+        } catch (SocketException e) {
+            e.printStackTrace();
         }
-        return "0.0.0.0";
+        return fallback != null ? fallback : "0.0.0.0";
     }
 
     String fileTime(long time, String fmt) {
@@ -815,16 +827,31 @@ public class RemoteServer extends NanoHTTPD {
      */
     public static boolean isLocalOrLanAddress(String ip) {
         if (ip == null || ip.isEmpty()) return false;
-        if ("127.0.0.1".equals(ip) || "::1".equals(ip) || "localhost".equalsIgnoreCase(ip)) {
+        String normalized = ip.trim().toLowerCase(Locale.US);
+        if (normalized.startsWith("::ffff:")) {
+            normalized = normalized.substring(7);
+        }
+        int zoneIdx = normalized.indexOf('%');
+        if (zoneIdx > 0) {
+            normalized = normalized.substring(0, zoneIdx);
+        }
+        if ("127.0.0.1".equals(normalized)
+                || "::1".equals(normalized)
+                || "0:0:0:0:0:0:0:1".equals(normalized)
+                || "localhost".equals(normalized)) {
+            return true;
+        }
+        // IPv6 link-local (fe80::/10) and unique-local (fc00::/7)
+        if (normalized.startsWith("fe80:") || normalized.startsWith("fc") || normalized.startsWith("fd")) {
             return true;
         }
         // IPv4 RFC1918
-        if (ip.startsWith("10.") || ip.startsWith("192.168.")) {
+        if (normalized.startsWith("10.") || normalized.startsWith("192.168.")) {
             return true;
         }
-        if (ip.startsWith("172.")) {
+        if (normalized.startsWith("172.")) {
             try {
-                int second = Integer.parseInt(ip.split("\\.")[1]);
+                int second = Integer.parseInt(normalized.split("\\.")[1]);
                 if (second >= 16 && second <= 31) {
                     return true;
                 }

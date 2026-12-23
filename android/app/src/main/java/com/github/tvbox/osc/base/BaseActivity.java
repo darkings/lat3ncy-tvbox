@@ -242,6 +242,8 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
 
     @Override
     protected void onDestroy() {
+        ErrorCallback.unbind(this);
+        EmptyCallback.unbind(this);
         super.onDestroy();
         AppManager.getInstance().finishActivity(this);
     }

@@ -171,7 +171,10 @@ public class JsSpider extends Spider {
     public void init(Context context, String extend) {
         try {
             if (cat) call("init", submit(() -> cfg(extend)).get());
-            else call("init", Json.valid(extend) ? ctx.parse(extend) : extend);
+            else {
+                Object parsedExtend = Json.valid(extend) ? submit(() -> ctx.parse(extend)).get() : extend;
+                call("init", parsedExtend);
+            }
         }catch (Exception e){
 
         }

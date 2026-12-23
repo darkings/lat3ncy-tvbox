@@ -51,6 +51,17 @@ public class ErrorCallback extends Callback {
         }
     }
 
+    public static void unbind(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context owner = unwrapOwner(context);
+        STATES.remove(owner);
+        STATES.remove(context);
+        ACTIONS.remove(owner);
+        ACTIONS.remove(context);
+    }
+
     /**
      * LoadSir 的 onViewCreate 可能拿到 ContextThemeWrapper，而 bind() 用的是 Activity。
      * 统一解包到 Activity，避免“重试”按钮找不到 listener。

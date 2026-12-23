@@ -59,7 +59,7 @@
                 android:paddingTop="@dimen/vs_8"
                 android:paddingBottom="@dimen/vs_8"
                 android:text="返回"
-                android:textColor="@color/md3_on_primary"
+                android:textColor="@color/g6_dialog_primary_text"
                 android:textSize="@dimen/ts_24" />
 
             <TextView

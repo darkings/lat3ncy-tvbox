@@ -167,6 +167,40 @@ public class OkGoHelper {
         return inetAddresses;
     }
 
+    private static Cache dohCache;
+
+    public static boolean shouldBypassDoh(String hostname) {
+        if (hostname == null || hostname.isEmpty()) return true;
+        if (isValidIpAddress(hostname)) return true;
+        String lower = hostname.toLowerCase(java.util.Locale.ROOT);
+        return "localhost".equals(lower)
+                || lower.endsWith(".local")
+                || lower.endsWith(".lan")
+                || lower.endsWith(".home")
+                || lower.endsWith(".internal")
+                || !lower.contains(".");
+    }
+
+    public static boolean isValidIpAddress(String str) {
+        if (str == null || str.isEmpty()) return false;
+        if (str.indexOf('.') > 0 && str.indexOf(':') < 0) return isValidIPv4(str);
+        return str.indexOf(':') >= 0;
+    }
+
+    private static boolean isValidIPv4(String str) {
+        String[] parts = str.split("\\.");
+        if (parts.length != 4) return false;
+        for (String part : parts) {
+            try {
+                int v = Integer.parseInt(part);
+                if (v < 0 || v > 255) return false;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static void initDnsOverHttps() {
         Integer dohSelector=Hawk.get(HawkConfig.DOH_URL, 0);
         JsonArray ips=null;
@@ -207,13 +241,26 @@ public class OkGoHelper {
         } catch (Throwable th) {
             th.printStackTrace();
         }
-        builder.cache(new Cache(new File(App.getInstance().getCacheDir().getAbsolutePath(), "dohcache"), 100 * 1024 * 1024));
+        if (dohCache != null) {
+            try {
+                dohCache.close();
+            } catch (Throwable ignored) {
+            }
+            dohCache = null;
+        }
+        dohCache = new Cache(new File(App.getInstance().getCacheDir().getAbsolutePath(), "dohcache"), 100 * 1024 * 1024);
+        builder.cache(dohCache);
         OkHttpClient dohClient = builder.build();
         String dohUrl = getDohUrl(Hawk.get(HawkConfig.DOH_URL, 0));
 //        if (!dohUrl.isEmpty()) is_doh = true;
 //        LOG.i("echo-initDnsOverHttps dohUrl:"+dohUrl);
 //        LOG.i("echo-initDnsOverHttps ips:"+ips);
-        dnsOverHttps = new DnsOverHttps.Builder().client(dohClient).url(dohUrl.isEmpty() ? null : HttpUrl.get(dohUrl)).bootstrapDnsHosts((ips!=null && !dohUrl.equals("https://doh.pub/dns-query"))?DohIps(ips):null).build();
+        dnsOverHttps = new DnsOverHttps.Builder()
+                .client(dohClient)
+                .url(dohUrl.isEmpty() ? null : HttpUrl.get(dohUrl))
+                .bootstrapDnsHosts((ips!=null && !dohUrl.equals("https://doh.pub/dns-query"))?DohIps(ips):null)
+                .resolvePrivateAddresses(true)
+                .build();
     }
 
     // 自定义 DNS 解析器
@@ -237,9 +284,14 @@ public class OkGoHelper {
             if (isValidIpAddress(hostname)) {
                 return Collections.singletonList(InetAddress.getByName(hostname));
             }
-            else {
-                Dns dns = dnsOverHttps != null ? dnsOverHttps : Dns.SYSTEM;
-                return  dns.lookup(hostname);
+            else if (dnsOverHttps == null || shouldBypassDoh(hostname)) {
+                return Dns.SYSTEM.lookup(hostname);
+            } else {
+                try {
+                    return dnsOverHttps.lookup(hostname);
+                } catch (UnknownHostException e) {
+                    return Dns.SYSTEM.lookup(hostname);
+                }
             }
         }
 
@@ -400,6 +452,7 @@ public class OkGoHelper {
         noRedirectClient = builder.build();
 
         initExoOkHttpClient();
+        okHttpClient.dispatcher().setMaxRequestsPerHost(10);
         Parser.resetHttpClient();
         com.github.catvod.net.OkHttp.resetClient();
     }

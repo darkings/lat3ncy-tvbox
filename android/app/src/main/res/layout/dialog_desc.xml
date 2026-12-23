@@ -63,7 +63,7 @@
             android:focusableInTouchMode="true"
             android:gravity="center"
             android:text="关闭"
-            android:textColor="@color/md3_on_primary_container"
+            android:textColor="@color/g6_dialog_primary_text"
             android:textSize="@dimen/ts_24" />
 
     </LinearLayout>

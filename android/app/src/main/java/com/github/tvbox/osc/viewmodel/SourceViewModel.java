@@ -414,8 +414,11 @@ public class SourceViewModel extends ViewModel {
                         }
                     });
         }else if (type == 4) {
-            String extend=sourceBean.getExt();
-            extend=getFixUrl(extend);
+            final String rawExtend = sourceBean.getExt();
+            httpPrepareThreadPool.execute(new Runnable() {
+                @Override
+                public void run() {
+            String extend = getFixUrlDirect(rawExtend);
             if(URLEncoder.encode(extend).length()<1000){
                 lastSortTag = sourceBean.getKey() + "_sort";
                 GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
@@ -517,6 +520,8 @@ public class SourceViewModel extends ViewModel {
                     postSortResult(sourceKey, null, requestSeq);
                 }
             }
+                }
+            });
         } else {
             postSortResult(sourceKey, null, requestSeq);
         }
@@ -594,9 +599,12 @@ public class SourceViewModel extends ViewModel {
                 aggregateType01List(api, sourceKey, type, ac, sortData.id, childIds, page, requestSeq);
             }
         }else if (type == 4) {
+            final String rawExtend = homeSourceBean.getExt();
+            httpPrepareThreadPool.execute(new Runnable() {
+                @Override
+                public void run() {
             String ext= "";
-            String extend=homeSourceBean.getExt();
-            extend=getFixUrl(extend);
+            String extend=getFixUrlDirect(rawExtend);
             if (sortData.filterSelect != null && sortData.filterSelect.size() > 0) {
                 try {
                     String selectExt = new JSONObject(sortData.filterSelect).toString();
@@ -647,6 +655,8 @@ public class SourceViewModel extends ViewModel {
                             listResult.postValue(createFailedXml(homeSourceBean.getKey(), requestSeq));
                         }
                     });
+                }
+            });
 
         } else {
             listResult.postValue(createFailedXml(homeSourceBean.getKey(), requestSeq));
@@ -705,7 +715,7 @@ public class SourceViewModel extends ViewModel {
 
                     @Override
                     public void onSuccess(Response<String> response) {
-                        if (type == 0) {
+                        if (type == 0 && !looksLikeJson(response.body())) {
                             xml(listResult, response.body(), sourceKey, "", requestSeq);
                         } else {
                             json(listResult, response.body(), sourceKey, "", requestSeq);
@@ -750,7 +760,7 @@ public class SourceViewModel extends ViewModel {
 
                         @Override
                         public void onSuccess(Response<String> response) {
-                            AbsXml one = (type == 0)
+                            AbsXml one = (type == 0 && !looksLikeJson(response.body()))
                                     ? xml(null, response.body(), sourceKey, "", requestSeq)
                                     : json(null, response.body(), sourceKey, "", requestSeq);
                             if (one != null && one.movie != null && one.movie.videoList != null
@@ -868,7 +878,7 @@ public class SourceViewModel extends ViewModel {
                         @Override
                         public void onSuccess(Response<String> response) {
                             AbsXml absXml;
-                            if (sourceBean.getType() == 0) {
+                            if (sourceBean.getType() == 0 && !looksLikeJson(response.body())) {
                                 String xml = response.body();
                                 absXml = xml(null, xml, sourceBean.getKey());
                             } else {
@@ -968,8 +978,11 @@ public class SourceViewModel extends ViewModel {
                 }
             });
         } else if (type == 0 || type == 1 || type == 2 || type == 4) {
-            String extend=sourceBean.getExt();
-            extend=getFixUrl(extend);
+            final String rawExtend = sourceBean.getExt();
+            httpPrepareThreadPool.execute(new Runnable() {
+                @Override
+                public void run() {
+            String extend = getFixUrlDirect(rawExtend);
 
             GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
                     .tag("detail")
@@ -992,7 +1005,7 @@ public class SourceViewModel extends ViewModel {
 
                         @Override
                         public void onSuccess(Response<String> response) {
-                            if (type == 0) {
+                            if (type == 0 && !looksLikeJson(response.body())) {
                                 String xml = response.body();
                                 xml(detailResult, xml, sourceBean.getKey(), "", requestSeq);
                             } else {
@@ -1008,6 +1021,8 @@ public class SourceViewModel extends ViewModel {
                             detailResult.postValue(createFailedXml(sourceBean.getKey(), requestSeq));
                         }
                     });
+                }
+            });
         } else {
             detailResult.postValue(createFailedXml(resolvedKey, requestSeq));
         }
@@ -1081,7 +1096,7 @@ public class SourceViewModel extends ViewModel {
 
                         @Override
                         public void onSuccess(Response<String> response) {
-                            if (type == 0) {
+                            if (type == 0 && !looksLikeJson(response.body())) {
                                 String xml = response.body();
                                 xml(searchResult, xml, sourceBean.getKey(), searchToken);
                             } else {
@@ -1103,16 +1118,10 @@ public class SourceViewModel extends ViewModel {
                 public void run() {
             String extend=sourceBean.getExt();
             extend=getFixUrlDirect(extend);
-            String queryWd = searchWd;
-            try {
-                queryWd=URLEncoder.encode(queryWd, "UTF-8");
-            } catch (UnsupportedEncodingException e) {
-                e.printStackTrace();
-            }
-
+            // OkGo/OkHttp encodes query parameters once; do not pre-encode searchWd.
             GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
                     .tag("search")
-                    .params("wd", queryWd)
+                    .params("wd", searchWd)
                     .params("ac" ,"detail")
                     .params("quick" ,"false");
             // 当 extend 不为空且非空字符串时添加参数
@@ -1187,7 +1196,7 @@ public class SourceViewModel extends ViewModel {
 
                         @Override
                         public void onSuccess(Response<String> response) {
-                            if (type == 0) {
+                            if (type == 0 && !looksLikeJson(response.body())) {
                                 String xml = response.body();
                                 xml(quickSearchResult, xml, sourceBean.getKey(), searchToken);
                             } else {
@@ -1211,7 +1220,7 @@ public class SourceViewModel extends ViewModel {
             extend=getFixUrlDirect(extend);
 
             GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
-                    .tag("search")
+                    .tag("quick_search")
                     .params("wd", searchWd)
                     .params("ac" ,"detail")
                     .params("quick" ,"true");
@@ -1336,8 +1345,11 @@ public class SourceViewModel extends ViewModel {
                 postPlayResult(requestSeq, null);
             }
         } else if (type == 4) {
-            String extend=sourceBean.getExt();
-            extend=getFixUrl(extend);
+            final String rawExtend = sourceBean.getExt();
+            httpPrepareThreadPool.execute(new Runnable() {
+                @Override
+                public void run() {
+            String extend = getFixUrlDirect(rawExtend);
 
             GetRequest<String> request = OkGo.<String>get(sourceBean.getApi())
                     .tag("play")
@@ -1382,6 +1394,8 @@ public class SourceViewModel extends ViewModel {
                         postPlayResult(requestSeq, null);
                     }
                 });
+                }
+            });
         }else {
             postPlayResult(requestSeq, null);
         }
@@ -1618,7 +1632,7 @@ public class SourceViewModel extends ViewModel {
         });
 
         try {
-            return future.get(20, TimeUnit.SECONDS);
+            return future.get(8, TimeUnit.SECONDS);
         } catch (TimeoutException te) {
             te.printStackTrace();
             future.cancel(true);
@@ -1819,42 +1833,27 @@ public class SourceViewModel extends ViewModel {
                                             return;
                                         }
                                         if (sb.getType() == 4) {
-                                            OkGo.<String>get(sb.getApi())
-                                                    .tag("detail")
-                                                    .params("ac","detail")
-                                                    .params("ids", finalPushUrl)
-                                                    .execute(new AbsCallback<String>() {
-                                                        @Override
-                                                        public String convertResponse(okhttp3.Response response) throws Throwable {
-                                                            if (response.body() != null) {
-                                                                return response.body().string();
-                                                            } else {
-                                                                return "";
-                                                            }
-                                                        }
-
-                                                        @Override
-                                                        public void onSuccess(Response<String> response) {
-                                                            String res = response.body();
-                                                            if (!TextUtils.isEmpty(res)) {
-                                                                try {
-                                                                    AbsJson absJson = gson.fromJson(res, new TypeToken<AbsJson>() {
-                                                                    }.getType());
-                                                                    resData[0] = absJson.toAbsXml();
-                                                                    absXml(resData[0], sb.getKey());
-                                                                } catch (Exception e) {
-                                                                    e.printStackTrace();
-                                                                }
-                                                            }
-                                                            countDownLatch.countDown();
-                                                        }
-
-                                                        @Override
-                                                        public void onError(Response<String> response) {
-                                                            super.onError(response);
-                                                            countDownLatch.countDown();
-                                                        }
-                                                    });
+                                            okhttp3.Response resp = null;
+                                            try {
+                                                resp = OkGo.<String>get(sb.getApi())
+                                                        .tag("detail")
+                                                        .params("ac", "detail")
+                                                        .params("ids", finalPushUrl)
+                                                        .execute();
+                                                String res = (resp != null && resp.body() != null) ? resp.body().string() : "";
+                                                if (!TextUtils.isEmpty(res)) {
+                                                    AbsJson absJson = gson.fromJson(res, new TypeToken<AbsJson>() {}.getType());
+                                                    resData[0] = absJson.toAbsXml();
+                                                    absXml(resData[0], sb.getKey());
+                                                }
+                                            } catch (Throwable th) {
+                                                th.printStackTrace();
+                                            } finally {
+                                                if (resp != null) {
+                                                    try { resp.close(); } catch (Throwable ignored) {}
+                                                }
+                                                countDownLatch.countDown();
+                                            }
                                         } else {
                                             try {
                                                 Spider sp = ApiConfig.get().getCSP(sb);
@@ -1880,9 +1879,10 @@ public class SourceViewModel extends ViewModel {
                                 });
                                 try {
                                     countDownLatch.await(15, TimeUnit.SECONDS);
-                                    threadPool.shutdown();
                                 } catch (InterruptedException e) {
                                     e.printStackTrace();
+                                } finally {
+                                    threadPool.shutdownNow();
                                 }
                                 if (resData[0] != null) {
                                     AbsXml res = resData[0];
@@ -2008,8 +2008,18 @@ public class SourceViewModel extends ViewModel {
                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_QUICK_SEARCH_RESULT, data));
             } else if (result != null) {
                 if (result == detailResult) {
-                	data = checkPush(data);
-                    checkThunder(data,0);
+                    if (hasPushUrl(data)) {
+                        final AbsXml pendingData = data;
+                        httpPrepareThreadPool.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                AbsXml resolved = checkPush(pendingData);
+                                checkThunder(resolved, 0);
+                            }
+                        });
+                    } else {
+                        checkThunder(data, 0);
+                    }
                 }else {
                     result.postValue(data);
                 }
@@ -2064,8 +2074,18 @@ public class SourceViewModel extends ViewModel {
                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_QUICK_SEARCH_RESULT, data));
             } else if (result != null) {
                 if (result == detailResult) {
-                	data = checkPush(data);
-                    checkThunder(data,0);
+                    if (hasPushUrl(data)) {
+                        final AbsXml pendingData = data;
+                        httpPrepareThreadPool.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                AbsXml resolved = checkPush(pendingData);
+                                checkThunder(resolved, 0);
+                            }
+                        });
+                    } else {
+                        checkThunder(data, 0);
+                    }
                 }else {
                     result.postValue(data);
                 }
@@ -2079,6 +2099,31 @@ public class SourceViewModel extends ViewModel {
             }
             return null;
         }
+    }
+
+    private boolean looksLikeJson(String body) {
+        if (body == null) return false;
+        String trimmed = body.trim();
+        return trimmed.startsWith("{") || trimmed.startsWith("[");
+    }
+
+    private boolean hasPushUrl(AbsXml data) {
+        if (data == null || data.movie == null || data.movie.videoList == null || data.movie.videoList.isEmpty()) {
+            return false;
+        }
+        Movie.Video video = data.movie.videoList.get(0);
+        if (video == null || video.urlBean == null || video.urlBean.infoList == null) {
+            return false;
+        }
+        for (Movie.Video.UrlBean.UrlInfo info : video.urlBean.infoList) {
+            if (info == null || info.beanList == null) continue;
+            for (Movie.Video.UrlBean.UrlInfo.InfoBean bean : info.beanList) {
+                if (bean != null && bean.url != null && bean.url.startsWith("push://")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private String getFixUrlDirect(final String extend) {
