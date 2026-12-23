@@ -118,6 +118,18 @@ public class ControlManager {
         } while (RemoteServer.serverPort < 9999);
     }
 
+    public String getPairingPin() {
+        if (mServer == null || !mServer.isStarting()) {
+            return "";
+        }
+        return mServer.getPairingPin();
+    }
+
+    public void restartServer() {
+        stopServer();
+        startServer();
+    }
+
     public void stopServer() {
         if (mServer != null && mServer.isStarting()) {
             mServer.stop();

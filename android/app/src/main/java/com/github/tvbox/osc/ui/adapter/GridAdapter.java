@@ -66,15 +66,6 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
             imageView.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(width, height, radius));
             return;
         }
-        if (ImgUtil.isBase64Image(pic)) {
-            Bitmap bitmap = ImgUtil.decodeBase64ToBitmap(pic);
-            if (bitmap != null) {
-                imageView.setImageBitmap(bitmap);
-                return;
-            }
-            imageView.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(width, height, radius));
-            return;
-        }
         ImgUtil.load(pic, imageView, radius, width, height, label);
     }
 

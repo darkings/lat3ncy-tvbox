@@ -43,7 +43,7 @@ import java.util.Random;
 import me.jessyan.autosize.utils.AutoSizeUtils;
 
 public class ImgUtil {
-    private static final Map<String, Drawable> drawableCache = new HashMap<>();
+    private static final android.util.LruCache<String, Drawable> drawableCache = new android.util.LruCache<>(64);
 
     // ===== 域名级自动请求头规则 =====
     // key   : 域名后缀（小写，匹配 host 本身或其任意子域，如 "doubanio.com" 可命中 img2/img9.doubanio.com）
@@ -226,7 +226,8 @@ public class ImgUtil {
         if (cornerRadius <= 0) cornerRadius = 1;
         String key = text + "_" + width + "x" + height + "_" + (int) cornerRadius;
         text = text.substring(0, 1);
-        if (drawableCache.containsKey(key)) return drawableCache.get(key);
+        Drawable cached = drawableCache.get(key);
+        if (cached != null) return cached;
         int randomColor = getRandomColor();
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
@@ -252,7 +253,8 @@ public class ImgUtil {
         if (height <= 0) height = 240;
         if (cornerRadius <= 0) cornerRadius = 1;
         String key = "placeholder_" + width + "x" + height + "_" + (int) cornerRadius;
-        if (drawableCache.containsKey(key)) return drawableCache.get(key);
+        Drawable cachedPlaceholder = drawableCache.get(key);
+        if (cachedPlaceholder != null) return cachedPlaceholder;
 
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
@@ -281,7 +283,7 @@ public class ImgUtil {
     }
 
     public static void clearCache() {
-        drawableCache.clear();
+        drawableCache.evictAll();
     }
 
     public static void clearMemoryCache() {

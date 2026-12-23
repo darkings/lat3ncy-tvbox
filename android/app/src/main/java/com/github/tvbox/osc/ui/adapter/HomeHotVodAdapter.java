@@ -56,11 +56,6 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         String pic = rawPic == null ? "" : rawPic.trim();
         if (TextUtils.isEmpty(pic)) {
             imageView.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(width, height, radius));
-        } else if (ImgUtil.isBase64Image(pic)) {
-            Bitmap bitmap = ImgUtil.decodeBase64ToBitmap(pic);
-            imageView.setImageDrawable(bitmap == null
-                    ? ImgUtil.createImagePlaceholderDrawable(width, height, radius)
-                    : new android.graphics.drawable.BitmapDrawable(mContext.getResources(), bitmap));
         } else {
             ImgUtil.load(pic, imageView, radius, width, height, label);
         }

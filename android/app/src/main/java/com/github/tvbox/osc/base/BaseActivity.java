@@ -29,6 +29,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import me.jessyan.autosize.AutoSizeConfig;
 import me.jessyan.autosize.AutoSizeCompat;
@@ -45,6 +47,8 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
     private LoadService mLoadService;
 
     private static float screenRatio = -100.0f;
+    private int lastAutoSizeWidth = -1;
+    private int lastAutoSizeHeight = -1;
     private final Runnable refreshAutoSizeRunnable = new Runnable() {
         @Override
         public void run() {
@@ -149,7 +153,11 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
                     .setScreenWidth(dm.widthPixels)
                     .setScreenHeight(dm.heightPixels);
             AutoSizeCompat.autoConvertDensityOfCustomAdapt(super.getResources(), this);
-            getWindow().getDecorView().requestLayout();
+            if (dm.widthPixels != lastAutoSizeWidth || dm.heightPixels != lastAutoSizeHeight) {
+                lastAutoSizeWidth = dm.widthPixels;
+                lastAutoSizeHeight = dm.heightPixels;
+                getWindow().getDecorView().requestLayout();
+            }
         } catch (Throwable th) {
             th.printStackTrace();
         }
@@ -273,47 +281,70 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomAd
         return !(screenRatio >= 4.0f);
     }
 
-    protected static BitmapDrawable globalWp = null;
+    protected static volatile BitmapDrawable globalWp = null;
+    private static volatile boolean wallpaperChecked = false;
+    private static final ExecutorService WALLPAPER_EXECUTOR = Executors.newSingleThreadExecutor();
+
+    private void applyWallpaperDrawable() {
+        BitmapDrawable wp = globalWp;
+        if (wp != null) {
+            getWindow().setBackgroundDrawable(wp);
+        } else {
+            getWindow().setBackgroundDrawableResource(R.drawable.app_bg);
+        }
+    }
 
     public void changeWallpaper(boolean force) {
-        if (!force && globalWp != null) {
-            getWindow().setBackgroundDrawable(globalWp);
+        if (!force && wallpaperChecked) {
+            applyWallpaperDrawable();
             return;
         }
-        try {
-            File wp = new File(getFilesDir().getAbsolutePath() + "/wp");
-            if (wp.exists()) {
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(wp.getAbsolutePath(), opts);
-                // 从Options中获取图片的分辨率
-                int imageHeight = opts.outHeight;
-                int imageWidth = opts.outWidth;
-                int picHeight = 720;
-                int picWidth = 1080;
-                int scaleX = imageWidth / picWidth;
-                int scaleY = imageHeight / picHeight;
-                int scale = 1;
-                if (scaleX > scaleY && scaleY >= 1) {
-                    scale = scaleX;
+        final File wpFile = new File(getFilesDir().getAbsolutePath() + "/wp");
+        final Resources res = getResources();
+        WALLPAPER_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                BitmapDrawable decoded = null;
+                try {
+                    if (wpFile.exists()) {
+                        BitmapFactory.Options opts = new BitmapFactory.Options();
+                        opts.inJustDecodeBounds = true;
+                        BitmapFactory.decodeFile(wpFile.getAbsolutePath(), opts);
+                        int imageHeight = opts.outHeight;
+                        int imageWidth = opts.outWidth;
+                        int picHeight = 720;
+                        int picWidth = 1080;
+                        int scaleX = imageWidth / picWidth;
+                        int scaleY = imageHeight / picHeight;
+                        int scale = 1;
+                        if (scaleX > scaleY && scaleY >= 1) {
+                            scale = scaleX;
+                        }
+                        if (scaleX < scaleY && scaleX >= 1) {
+                            scale = scaleY;
+                        }
+                        opts.inJustDecodeBounds = false;
+                        opts.inSampleSize = scale;
+                        android.graphics.Bitmap bitmap = BitmapFactory.decodeFile(wpFile.getAbsolutePath(), opts);
+                        if (bitmap != null) {
+                            decoded = new BitmapDrawable(res, bitmap);
+                        }
+                    }
+                } catch (Throwable throwable) {
+                    throwable.printStackTrace();
                 }
-                if (scaleX < scaleY && scaleX >= 1) {
-                    scale = scaleY;
-                }
-                opts.inJustDecodeBounds = false;
-                // 采样率
-                opts.inSampleSize = scale;
-                globalWp = new BitmapDrawable(BitmapFactory.decodeFile(wp.getAbsolutePath(), opts));
-            } else {
-                globalWp = null;
+                globalWp = decoded;
+                wallpaperChecked = true;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed())) {
+                            return;
+                        }
+                        applyWallpaperDrawable();
+                    }
+                });
             }
-        } catch (Throwable throwable) {
-            throwable.printStackTrace();
-            globalWp = null;
-        }
-        if (globalWp != null)
-            getWindow().setBackgroundDrawable(globalWp);
-        else
-            getWindow().setBackgroundDrawableResource(R.drawable.app_bg);
+        });
     }
 }

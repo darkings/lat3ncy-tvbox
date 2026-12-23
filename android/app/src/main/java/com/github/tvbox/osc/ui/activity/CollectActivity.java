@@ -27,6 +27,8 @@ import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Collection screen with explicit TV edit mode and recoverable focus. */
 public class CollectActivity extends BaseActivity {
@@ -46,6 +48,7 @@ public class CollectActivity extends BaseActivity {
     private boolean editMode;
     private String lastFocusedKey;
     private int lastFocusedPosition;
+    private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected int getLayoutResID() {
@@ -66,7 +69,7 @@ public class CollectActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (collectAdapter != null) {
-            initData(false);
+            initData(getCurrentFocus() == null);
         }
     }
 
@@ -182,10 +185,29 @@ public class CollectActivity extends BaseActivity {
         });
     }
 
-    private void initData(boolean requestFocus) {
-        List<VodCollect> records = RoomDataManger.getAllVodCollect();
-        collectAdapter.setNewData(new ArrayList<>(records));
-        updateContentState(requestFocus);
+    private void initData(final boolean requestFocus) {
+        initData(requestFocus, null);
+    }
+
+    private void initData(final boolean requestFocus, final Runnable onLoaded) {
+        dbExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final List<VodCollect> records = RoomDataManger.getAllVodCollect();
+                final List<VodCollect> snapshot = records == null ? new ArrayList<>() : new ArrayList<>(records);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed() || collectAdapter == null) return;
+                        collectAdapter.setNewData(snapshot);
+                        updateContentState(requestFocus);
+                        if (onLoaded != null) {
+                            onLoaded.run();
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private void updateContentState(boolean requestFocus) {
@@ -219,7 +241,7 @@ public class CollectActivity extends BaseActivity {
         boolean hasData = !collectAdapter.getData().isEmpty();
         tvEdit.setVisibility(hasData && !editMode ? View.VISIBLE : View.GONE);
         tvDeleteSelected.setVisibility(hasData && editMode ? View.VISIBLE : View.GONE);
-        tvClear.setVisibility(hasData ? View.VISIBLE : View.GONE);
+        tvClear.setVisibility(hasData && editMode ? View.VISIBLE : View.GONE);
         tvDone.setVisibility(hasData && editMode ? View.VISIBLE : View.GONE);
         collectAdapter.setEditMode(editMode);
     }
@@ -294,13 +316,17 @@ public class CollectActivity extends BaseActivity {
                             RoomDataManger.deleteVodCollect(item.getId());
                         }
                         collectAdapter.clearSelection();
-                        initData(false);
-                        if (!collectAdapter.getData().isEmpty()) {
-                            editMode = true;
-                            collectAdapter.setEditMode(true);
-                            updateToolbar();
-                            focusCard(restoreKey, restorePosition);
-                        }
+                        initData(false, new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!collectAdapter.getData().isEmpty()) {
+                                    editMode = true;
+                                    collectAdapter.setEditMode(true);
+                                    updateToolbar();
+                                    focusCard(restoreKey, restorePosition);
+                                }
+                            }
+                        });
                     }
 
                     @Override
@@ -366,6 +392,7 @@ public class CollectActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        dbExecutor.shutdownNow();
         super.onDestroy();
         EventBus.getDefault().unregister(this);
         collectAdapter = null;

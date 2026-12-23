@@ -1065,52 +1065,51 @@ public class HomeActivity extends BaseActivity {
 
     byte topHide = 0;
 
+    private final Runnable pendingHomeSortReload = new Runnable() {
+        @Override
+        public void run() {
+            if (!isActivityUnavailable()) {
+                loadHomeSort(false);
+            }
+        }
+    };
+
     private void changeTop(boolean hide) {
-        ViewObj viewObj = new ViewObj(topLayout, (ViewGroup.MarginLayoutParams) topLayout.getLayoutParams());
-        AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.addListener(new Animator.AnimatorListener() {
-            @Override
-            public void onAnimationStart(Animator animation) {
-
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                topHide = (byte) (hide ? 1 : 0);
-            }
-
-            @Override
-            public void onAnimationCancel(Animator animation) {
-
-            }
-
-            @Override
-            public void onAnimationRepeat(Animator animation) {
-
-            }
-        });
+        if (topLayout == null) return;
+        topLayout.animate().cancel();
+        boolean reduce = com.github.tvbox.osc.util.MotionHelper.isReduceMotion();
+        long duration = reduce ? 0L : 200L;
+        float offset = topLayout.getHeight() > 0 ? -topLayout.getHeight() : -AutoSizeUtils.mm2px(this.mContext, 56.0f);
         if (hide && topHide == 0) {
-            animatorSet.playTogether(ObjectAnimator.ofObject(viewObj, "marginTop", new IntEvaluator(),
-                            AutoSizeUtils.mm2px(this.mContext, 10.0f),
-                            AutoSizeUtils.mm2px(this.mContext, 0.0f)),
-                    ObjectAnimator.ofObject(viewObj, "height", new IntEvaluator(),
-                            AutoSizeUtils.mm2px(this.mContext, 50.0f),
-                            AutoSizeUtils.mm2px(this.mContext, 1.0f)),
-                    ObjectAnimator.ofFloat(this.topLayout, "alpha", 1.0f, 0.0f));
-            animatorSet.setDuration(200);
-            animatorSet.start();
+            if (duration == 0L) {
+                topLayout.setTranslationY(offset);
+                topLayout.setAlpha(0.0f);
+                topHide = 1;
+            } else {
+                topLayout.animate()
+                        .translationY(offset)
+                        .alpha(0.0f)
+                        .setDuration(duration)
+                        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f))
+                        .withEndAction(() -> topHide = 1)
+                        .start();
+            }
             return;
         }
         if (!hide && topHide == 1) {
-            animatorSet.playTogether(ObjectAnimator.ofObject(viewObj, "marginTop", new IntEvaluator(),
-                            AutoSizeUtils.mm2px(this.mContext, 0.0f),
-                            AutoSizeUtils.mm2px(this.mContext, 10.0f)),
-                    ObjectAnimator.ofObject(viewObj, "height", new IntEvaluator(),
-                            AutoSizeUtils.mm2px(this.mContext, 1.0f),
-                            AutoSizeUtils.mm2px(this.mContext, 50.0f)),
-                    ObjectAnimator.ofFloat(this.topLayout, "alpha", 0.0f, 1.0f));
-            animatorSet.setDuration(200);
-            animatorSet.start();
+            if (duration == 0L) {
+                topLayout.setTranslationY(0.0f);
+                topLayout.setAlpha(1.0f);
+                topHide = 0;
+            } else {
+                topLayout.animate()
+                        .translationY(0.0f)
+                        .alpha(1.0f)
+                        .setDuration(duration)
+                        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f))
+                        .withEndAction(() -> topHide = 0)
+                        .start();
+            }
         }
     }
 
@@ -1234,7 +1233,8 @@ public class HomeActivity extends BaseActivity {
         if (target.getName() != null && !target.getName().isEmpty()) {
             setHomeTitle(target.getName());
         }
-        loadHomeSort(false);
+        mHandler.removeCallbacks(pendingHomeSortReload);
+        mHandler.postDelayed(pendingHomeSortReload, 250L);
         return true;
     }
 

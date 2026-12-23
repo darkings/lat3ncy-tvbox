@@ -31,6 +31,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.animation.PathInterpolatorCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -1543,21 +1544,36 @@ public class LivePlayActivity extends BaseActivity {
             if (mChannelGroupView.isScrolling() || mLiveChannelView.isScrolling() || mChannelGroupView.isComputingLayout() || mLiveChannelView.isComputingLayout()) {
                 mHandler.postDelayed(this, 100);
             } else {
+                tvLeftChannelListLayout.animate().cancel();
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) tvLeftChannelListLayout.getLayoutParams();
+                if (params.leftMargin != 0) {
+                    params.leftMargin = 0;
+                    tvLeftChannelListLayout.setLayoutParams(params);
+                }
+                int panelWidth = livePanelSlideWidth(tvLeftChannelListLayout, params);
                 tvLeftChannelListLayout.setVisibility(View.VISIBLE);
                 focusCurrentGroupInMenu();
-                ViewObj viewObj = new ViewObj(tvLeftChannelListLayout, (ViewGroup.MarginLayoutParams) tvLeftChannelListLayout.getLayoutParams());
-                ObjectAnimator animator = ObjectAnimator.ofObject(viewObj, "marginLeft", new IntEvaluator(), -tvLeftChannelListLayout.getLayoutParams().width, 0);
-                animator.setDuration(livePanelAnimationDuration());
-                animator.addListener(new AnimatorListenerAdapter() {
+                long duration = livePanelAnimationDuration();
+                Runnable finishAction = new Runnable() {
                     @Override
-                    public void onAnimationEnd(Animator animation) {
-                        super.onAnimationEnd(animation);
+                    public void run() {
                         focusCurrentGroupInMenu();
                         mHandler.removeCallbacks(mHideChannelListRun);
                         mHandler.postDelayed(mHideChannelListRun, postTimeout);
                     }
-                });
-                animator.start();
+                };
+                if (duration == 0L) {
+                    tvLeftChannelListLayout.setTranslationX(0f);
+                    finishAction.run();
+                } else {
+                    tvLeftChannelListLayout.setTranslationX(-panelWidth);
+                    tvLeftChannelListLayout.animate()
+                            .translationX(0f)
+                            .setDuration(duration)
+                            .setInterpolator(PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f))
+                            .withEndAction(finishAction)
+                            .start();
+                }
             }
         }
     };
@@ -1666,19 +1682,28 @@ public class LivePlayActivity extends BaseActivity {
     private Runnable mHideChannelListRun = new Runnable() {
         @Override
         public void run() {
-            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) tvLeftChannelListLayout.getLayoutParams();
             if (tvLeftChannelListLayout.getVisibility() == View.VISIBLE) {
-                ViewObj viewObj = new ViewObj(tvLeftChannelListLayout, params);
-                ObjectAnimator animator = ObjectAnimator.ofObject(viewObj, "marginLeft", new IntEvaluator(), 0, -tvLeftChannelListLayout.getLayoutParams().width);
-                animator.setDuration(livePanelAnimationDuration());
-                animator.addListener(new AnimatorListenerAdapter() {
+                tvLeftChannelListLayout.animate().cancel();
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) tvLeftChannelListLayout.getLayoutParams();
+                int panelWidth = livePanelSlideWidth(tvLeftChannelListLayout, params);
+                long duration = livePanelAnimationDuration();
+                Runnable finishAction = new Runnable() {
                     @Override
-                    public void onAnimationEnd(Animator animation) {
-                        super.onAnimationEnd(animation);
+                    public void run() {
                         tvLeftChannelListLayout.setVisibility(View.INVISIBLE);
                     }
-                });
-                animator.start();
+                };
+                if (duration == 0L) {
+                    tvLeftChannelListLayout.setTranslationX(-panelWidth);
+                    finishAction.run();
+                } else {
+                    tvLeftChannelListLayout.animate()
+                            .translationX(-panelWidth)
+                            .setDuration(duration)
+                            .setInterpolator(PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f))
+                            .withEndAction(finishAction)
+                            .start();
+                }
             }
         }
     };
@@ -2050,20 +2075,34 @@ public class LivePlayActivity extends BaseActivity {
                 RecyclerView.ViewHolder holder = mSettingGroupView.findViewHolderForAdapterPosition(settingGroupPosition < 0 ? 0 : settingGroupPosition);
                 if (holder != null)
                     holder.itemView.requestFocus();
-                tvRightSettingLayout.setVisibility(View.VISIBLE);
+                tvRightSettingLayout.animate().cancel();
                 ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) tvRightSettingLayout.getLayoutParams();
-                if (tvRightSettingLayout.getVisibility() == View.VISIBLE) {
-                    ViewObj viewObj = new ViewObj(tvRightSettingLayout, params);
-                    ObjectAnimator animator = ObjectAnimator.ofObject(viewObj, "marginRight", new IntEvaluator(), -tvRightSettingLayout.getLayoutParams().width, livePanelEdgeMargin());
-                    animator.setDuration(livePanelAnimationDuration());
-                    animator.addListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animation) {
-                            super.onAnimationEnd(animation);
-                            mHandler.postDelayed(mHideSettingLayoutRun, postTimeout);
-                        }
-                    });
-                    animator.start();
+                int edgeMargin = livePanelEdgeMargin();
+                if (params.rightMargin != edgeMargin) {
+                    params.rightMargin = edgeMargin;
+                    tvRightSettingLayout.setLayoutParams(params);
+                }
+                int panelWidth = livePanelSlideWidth(tvRightSettingLayout, params) + edgeMargin;
+                tvRightSettingLayout.setVisibility(View.VISIBLE);
+                long duration = livePanelAnimationDuration();
+                Runnable finishAction = new Runnable() {
+                    @Override
+                    public void run() {
+                        mHandler.removeCallbacks(mHideSettingLayoutRun);
+                        mHandler.postDelayed(mHideSettingLayoutRun, postTimeout);
+                    }
+                };
+                if (duration == 0L) {
+                    tvRightSettingLayout.setTranslationX(0f);
+                    finishAction.run();
+                } else {
+                    tvRightSettingLayout.setTranslationX(panelWidth);
+                    tvRightSettingLayout.animate()
+                            .translationX(0f)
+                            .setDuration(duration)
+                            .setInterpolator(PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f))
+                            .withEndAction(finishAction)
+                            .start();
                 }
             }
         }
@@ -2072,23 +2111,42 @@ public class LivePlayActivity extends BaseActivity {
     private Runnable mHideSettingLayoutRun = new Runnable() {
         @Override
         public void run() {
-            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) tvRightSettingLayout.getLayoutParams();
             if (tvRightSettingLayout.getVisibility() == View.VISIBLE) {
-                ViewObj viewObj = new ViewObj(tvRightSettingLayout, params);
-                ObjectAnimator animator = ObjectAnimator.ofObject(viewObj, "marginRight", new IntEvaluator(), params.rightMargin, -tvRightSettingLayout.getLayoutParams().width);
-                animator.setDuration(livePanelAnimationDuration());
-                animator.addListener(new AnimatorListenerAdapter() {
+                tvRightSettingLayout.animate().cancel();
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) tvRightSettingLayout.getLayoutParams();
+                int panelWidth = livePanelSlideWidth(tvRightSettingLayout, params) + livePanelEdgeMargin();
+                long duration = livePanelAnimationDuration();
+                Runnable finishAction = new Runnable() {
                     @Override
-                    public void onAnimationEnd(Animator animation) {
-                        super.onAnimationEnd(animation);
+                    public void run() {
                         tvRightSettingLayout.setVisibility(View.INVISIBLE);
                         liveSettingGroupAdapter.setSelectedGroupIndex(-1);
                     }
-                });
-                animator.start();
+                };
+                if (duration == 0L) {
+                    tvRightSettingLayout.setTranslationX(panelWidth);
+                    finishAction.run();
+                } else {
+                    tvRightSettingLayout.animate()
+                            .translationX(panelWidth)
+                            .setDuration(duration)
+                            .setInterpolator(PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f))
+                            .withEndAction(finishAction)
+                            .start();
+                }
             }
         }
     };
+
+    private int livePanelSlideWidth(View panel, ViewGroup.MarginLayoutParams params) {
+        if (panel != null && panel.getWidth() > 0) {
+            return panel.getWidth();
+        }
+        if (params != null && params.width > 0) {
+            return params.width;
+        }
+        return me.jessyan.autosize.utils.AutoSizeUtils.mm2px(this, 640);
+    }
 
     private int livePanelEdgeMargin() {
         return (int) (20 * getResources().getDisplayMetrics().density + 0.5f);

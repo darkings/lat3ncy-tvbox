@@ -1,7 +1,5 @@
 package com.github.tvbox.osc.ui.adapter;
 
-import android.app.Activity;
-import android.graphics.Color;
 import android.view.View;
 import android.widget.TextView;
 
@@ -20,9 +18,19 @@ import java.util.ArrayList;
  */
 public class SeriesAdapter extends BaseQuickAdapter<VodInfo.VodSeries, BaseViewHolder> {
     private V7GridLayoutManager mGridLayoutManager;
+    private int firstRowNextFocusUpId = R.id.mGridViewFlag;
+
     public SeriesAdapter(V7GridLayoutManager gridLayoutManager) {
         super(R.layout.item_series, new ArrayList<>());
         this.mGridLayoutManager = gridLayoutManager;
+    }
+
+    public void setFirstRowNextFocusUpId(int viewId) {
+        int nextId = viewId == 0 ? View.NO_ID : viewId;
+        if (this.firstRowNextFocusUpId != nextId) {
+            this.firstRowNextFocusUpId = nextId;
+            notifyDataSetChanged();
+        }
     }
 
     @Override
@@ -34,29 +42,12 @@ public class SeriesAdapter extends BaseQuickAdapter<VodInfo.VodSeries, BaseViewH
         stateRail.setVisibility(item.selected ? View.VISIBLE : View.INVISIBLE);
         helper.setText(R.id.tvSeries, item.name);
 
-        if (getData().size() == 1 && helper.getLayoutPosition() == 0) {
-            helper.itemView.setNextFocusUpId(R.id.mGridViewFlag);
-        }
-
-        View mSeriesGroupTv = ((Activity) helper.itemView.getContext()).findViewById(R.id.mSeriesGroupTv);
-        if (getData().size()>1 && mSeriesGroupTv != null && mSeriesGroupTv.getVisibility() == View.VISIBLE) {
-            int spanCount = mGridLayoutManager.getSpanCount();
-            int position = helper.getLayoutPosition();
-            if (position < spanCount) {
-                // 选集向上先回到线路；排序/分组行从线路向下进入，避免首行被截断在辅助行。
-                helper.itemView.setNextFocusUpId(R.id.mGridViewFlag);
-            }
-//            int totalCount = getData().size();
-//            int remainder = totalCount % spanCount;
-//            int lastRowStart = remainder == 0 ? totalCount - spanCount : totalCount - remainder;
-//
-//            if (position >= lastRowStart) {
-//                helper.itemView.setNextFocusDownId(R.id.tvPlay);
-//            }
-        }
-        View mGridViewQuality = ((Activity) helper.itemView.getContext()).findViewById(R.id.mGridViewQuality);
-        if (mGridViewQuality != null && mGridViewQuality.getVisibility() == View.VISIBLE && helper.getLayoutPosition() < mGridLayoutManager.getSpanCount()) {
-            helper.itemView.setNextFocusUpId(R.id.mGridViewQuality);
+        int spanCount = mGridLayoutManager != null ? Math.max(1, mGridLayoutManager.getSpanCount()) : 1;
+        int position = helper.getLayoutPosition();
+        if (position >= 0 && position < spanCount) {
+            helper.itemView.setNextFocusUpId(firstRowNextFocusUpId);
+        } else {
+            helper.itemView.setNextFocusUpId(View.NO_ID);
         }
     }
 }

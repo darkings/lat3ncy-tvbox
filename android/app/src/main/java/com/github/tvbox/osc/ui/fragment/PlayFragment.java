@@ -488,7 +488,7 @@ public class PlayFragment extends BaseLazyFragment {
     void selectMySubtitle() throws Exception {
         SubtitleDialog subtitleDialog = new SubtitleDialog(getActivity());
         int playerType = mVodPlayerCfg.getInt("pl");
-        if (mController.mSubtitleView.hasInternal && playerType == 1) {
+        if (mController.mSubtitleView.hasInternal && (playerType == 1 || playerType == 2)) {
             subtitleDialog.selectInternal.setVisibility(View.VISIBLE);
         } else {
             subtitleDialog.selectInternal.setVisibility(View.GONE);
@@ -634,11 +634,14 @@ public class PlayFragment extends BaseLazyFragment {
 
     void selectMyInternalSubtitle() {
         AbstractPlayer mediaPlayer = mVideoView.getMediaPlayer();
-        if (!(mediaPlayer instanceof IjkMediaPlayer)) {
+        TrackInfo trackInfo = null;
+        if (mediaPlayer instanceof IjkMediaPlayer) {
+            trackInfo = ((IjkMediaPlayer) mediaPlayer).getTrackInfo();
+        } else if (mediaPlayer instanceof ExoPlayer) {
+            trackInfo = ((ExoPlayer) mediaPlayer).getTrackInfo();
+        } else {
             return;
         }
-        TrackInfo trackInfo = null;
-        trackInfo = ((IjkMediaPlayer)mediaPlayer).getTrackInfo();
         if (trackInfo == null) {
             ToastUtil.error(mContext, "没有内置字幕");
             return;
@@ -654,19 +657,24 @@ public class PlayFragment extends BaseLazyFragment {
                     for (TrackInfoBean subtitle : bean) {
                         subtitle.selected = isSameTrack(subtitle, value);
                     }
-                    mediaPlayer.pause();
-                    long progress = mediaPlayer.getCurrentPosition();//保存当前进度，ijk 切换轨道 会有快进几秒
                     mController.mSubtitleView.destroy();
                     mController.mSubtitleView.clearSubtitleCache();
                     mController.mSubtitleView.isInternal = true;
-                    ((IjkMediaPlayer)mediaPlayer).setTrack(value.trackId);
-                    new Handler().postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            mediaPlayer.seekTo(progress);
-                            mediaPlayer.start();
-                        }
-                    }, 800);
+                    mController.mSubtitleView.setVisibility(View.VISIBLE);
+                    if (mediaPlayer instanceof IjkMediaPlayer) {
+                        mediaPlayer.pause();
+                        long progress = mediaPlayer.getCurrentPosition();//保存当前进度，ijk 切换轨道 会有快进几秒
+                        ((IjkMediaPlayer) mediaPlayer).setTrack(value.trackId);
+                        new Handler().postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                mediaPlayer.seekTo(progress);
+                                mediaPlayer.start();
+                            }
+                        }, 800);
+                    } else if (mediaPlayer instanceof ExoPlayer) {
+                        ((ExoPlayer) mediaPlayer).setTrack(value, "");
+                    }
                     dialog.dismiss();
                 } catch (Exception e) {
                     LOG.e("切换内置字幕出错");
@@ -888,8 +896,29 @@ public class PlayFragment extends BaseLazyFragment {
             });
         }
         if(mediaPlayer instanceof ExoPlayer){
+            ExoPlayer exoPlayer = (ExoPlayer) mediaPlayer;
+            trackInfo = exoPlayer.getTrackInfo();
+            if (trackInfo != null && trackInfo.getSubtitle().size() > 0) {
+                mController.mSubtitleView.hasInternal = true;
+            }
+            exoPlayer.setOnSubtitleCueListener(new ExoPlayer.OnSubtitleCueListener() {
+                @Override
+                public void onCueText(String text) {
+                    if (mController != null && mController.mSubtitleView != null && mController.mSubtitleView.isInternal) {
+                        com.github.tvbox.osc.subtitle.model.Subtitle subtitle = new com.github.tvbox.osc.subtitle.model.Subtitle();
+                        subtitle.content = text == null ? "" : text;
+                        mController.mSubtitleView.onSubtitleChanged(subtitle);
+                    }
+                }
+            });
             //加载上一次选中的
-            ((ExoPlayer) mediaPlayer).loadDefaultTrack(progressKey);
+            exoPlayer.loadDefaultTrack(progressKey);
+            mController.setMediaTrackSummary(
+                    exoPlayer.getVideoCodecLabel(),
+                    exoPlayer.getVideoFrameRate(),
+                    exoPlayer.getAudioTrackSummary());
+        } else {
+            mController.setMediaTrackSummary("", 0f, "");
         }
         mController.mSubtitleView.bindToMediaPlayer(mVideoView.getMediaPlayer());
         mController.mSubtitleView.setPlaySubtitleCacheKey(subtitleCacheKey);
@@ -908,15 +937,25 @@ public class PlayFragment extends BaseLazyFragment {
                         boolean hasCh =false;
                         for(TrackInfoBean subtitleTrackInfoBean : subtitleTrackList) {
                             String lowerLang = subtitleTrackInfoBean.language.toLowerCase();
-                            if (lowerLang.contains("zh") || lowerLang.contains("ch")) {
+                            if (lowerLang.contains("zh") || lowerLang.contains("ch") || lowerLang.contains("国语")) {
                                 hasCh=true;
                                 if (selectedIndex != subtitleTrackInfoBean.trackId) {
-                                    ((IjkMediaPlayer)(mVideoView.getMediaPlayer())).setTrack(subtitleTrackInfoBean.trackId);
+                                    if (mediaPlayer instanceof IjkMediaPlayer) {
+                                        ((IjkMediaPlayer) mediaPlayer).setTrack(subtitleTrackInfoBean.trackId);
+                                    } else if (mediaPlayer instanceof ExoPlayer) {
+                                        ((ExoPlayer) mediaPlayer).setTrack(subtitleTrackInfoBean, "");
+                                    }
                                     break;
                                 }
                             }
                         }
-                        if(!hasCh)((IjkMediaPlayer)(mVideoView.getMediaPlayer())).setTrack(subtitleTrackList.get(0).trackId);
+                        if(!hasCh) {
+                            if (mediaPlayer instanceof IjkMediaPlayer) {
+                                ((IjkMediaPlayer) mediaPlayer).setTrack(subtitleTrackList.get(0).trackId);
+                            } else if (mediaPlayer instanceof ExoPlayer) {
+                                ((ExoPlayer) mediaPlayer).setTrack(subtitleTrackList.get(0), "");
+                            }
+                        }
                     }
                 }
             }

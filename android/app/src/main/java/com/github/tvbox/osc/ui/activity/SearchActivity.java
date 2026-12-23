@@ -270,9 +270,29 @@ public class SearchActivity extends BaseActivity {
             @Override
             public void onClick(View v) {
                 FastClickCheckUtil.check(v);
-                HistoryHelper.clearSearchHistory();
-                refreshSearchHistoryWords();
-                ToastUtil.info(mContext, "已清空搜索历史");
+                ArrayList<String> his = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
+                if (his == null || his.isEmpty()) {
+                    ToastUtil.info(mContext, "暂无搜索历史");
+                    return;
+                }
+                new com.github.tvbox.osc.ui.dialog.ConfirmClearDialog(
+                        mContext,
+                        "清空搜索历史？",
+                        "清空后无法恢复",
+                        "清空",
+                        new com.github.tvbox.osc.ui.dialog.ConfirmClearDialog.Listener() {
+                            @Override
+                            public void onConfirm() {
+                                HistoryHelper.clearSearchHistory();
+                                refreshSearchHistoryWords();
+                                ToastUtil.info(mContext, "已清空搜索历史");
+                            }
+
+                            @Override
+                            public void onCancel() {
+                            }
+                        }
+                ).show();
             }
         });
         tvSearch.setOnClickListener(new View.OnClickListener() {

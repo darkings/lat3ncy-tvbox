@@ -374,6 +374,15 @@ public class VodController extends BaseController {
 
     @SuppressLint("SimpleDateFormat")
     private final SimpleDateFormat hudTimeFormat = new SimpleDateFormat("HH:mm");
+    private String mediaVideoCodec = "";
+    private float mediaVideoFps = 0f;
+    private String mediaAudioSummary = "";
+
+    public void setMediaTrackSummary(String videoCodec, float fps, String audioSummary) {
+        this.mediaVideoCodec = videoCodec == null ? "" : videoCodec.trim();
+        this.mediaVideoFps = fps > 0f ? fps : 0f;
+        this.mediaAudioSummary = audioSummary == null ? "" : audioSummary.trim();
+    }
 
     private final Runnable myRunnable2 = new Runnable() {
         @SuppressLint("SetTextI18n")
@@ -395,7 +404,11 @@ public class VodController extends BaseController {
             int[] mVideoSizes = mControlWrapper.getVideoSize();
             boolean hasVideoSize = mVideoSizes[0] > 0 && mVideoSizes[1] > 0;
             if (hasVideoSize) {
-                mVideoSize.setText(formatQualityBadge(mVideoSizes[0], mVideoSizes[1]));
+                String badge = formatQualityBadge(mVideoSizes[0], mVideoSizes[1], mediaVideoCodec, mediaVideoFps);
+                if (!mediaAudioSummary.isEmpty()) {
+                    badge = badge.substring(0, badge.length() - 2) + " · " + mediaAudioSummary + " ]";
+                }
+                mVideoSize.setText(badge);
             }
             updateTechnicalInfoVisibility(speedBps, hasVideoSize);
             setBufferSpeedVisible(videoPlayState == VideoView.STATE_PREPARING || videoPlayState == VideoView.STATE_BUFFERING);
@@ -409,18 +422,32 @@ public class VodController extends BaseController {
     };
 
     public static String formatQualityBadge(int width, int height) {
+        return formatQualityBadge(width, height, null, 0f);
+    }
+
+    public static String formatQualityBadge(int width, int height, String videoCodec, float fps) {
         int longEdge = Math.max(width, height);
         int shortEdge = Math.min(width, height);
+        StringBuilder sb = new StringBuilder("[ ");
         if (longEdge >= 3840 && shortEdge >= 1600) {
-            return "[ 4K · " + width + "×" + height + " ]";
+            sb.append("4K · ");
+        } else if (longEdge >= 1920 && shortEdge >= 720) {
+            sb.append("1080P · ");
+        } else if (longEdge >= 1280 && shortEdge >= 540) {
+            sb.append("720P · ");
         }
-        if (longEdge >= 1920 && shortEdge >= 720) {
-            return "[ 1080P · " + width + "×" + height + " ]";
+        if (videoCodec != null && !videoCodec.trim().isEmpty()) {
+            sb.append(videoCodec.trim().toUpperCase(java.util.Locale.US)).append(" · ");
         }
-        if (longEdge >= 1280 && shortEdge >= 540) {
-            return "[ 720P · " + width + "×" + height + " ]";
+        if (fps >= 1f) {
+            if (Math.abs(fps - Math.round(fps)) < 0.05f) {
+                sb.append(Math.round(fps)).append("fps · ");
+            } else {
+                sb.append(String.format(java.util.Locale.US, "%.1ffps · ", fps));
+            }
         }
-        return "[ " + width + "×" + height + " ]";
+        sb.append(width).append("×").append(height).append(" ]");
+        return sb.toString();
     }
     
     private void updateTechnicalInfoVisibility(String speedBps, boolean hasVideoSize) {
@@ -754,15 +781,6 @@ public class VodController extends BaseController {
             public void onClick(View view) {
                 setSecondaryMenuExpanded(!secondaryMenuExpanded);
             }
-        });
-        mMoreBtn.setOnKeyListener((view, keyCode, event) -> {
-            if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER && keyCode != KeyEvent.KEYCODE_ENTER) {
-                return false;
-            }
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                setSecondaryMenuExpanded(!secondaryMenuExpanded);
-            }
-            return true;
         });
         updateDanmuSearchUiBtn();
         backBtn.setOnClickListener(new OnClickListener() {
@@ -2110,8 +2128,14 @@ public class VodController extends BaseController {
                         return true;
                     }
                 }
-                View focusedView = mPlayBtnGroup.findFocus();
-                if (focusedView instanceof TextView) {
+                if (mPlayerTimeSkipBtn != null && mPlayerTimeSkipBtn.hasFocus()) {
+                    if (setMinPlayTimeChange("et", true)) {
+                        return true;
+                    }
+                }
+                View focusedView = mPlayBtnGroup == null ? null : mPlayBtnGroup.findFocus();
+                if (focusedView != null && mSeekBar != null && mSeekBar.getVisibility() == VISIBLE && mSeekBar.isEnabled()) {
+                    mSeekBar.requestFocus();
                     return true;
                 }
             }
@@ -2119,11 +2143,8 @@ public class VodController extends BaseController {
                 if(mPlayerTimeStartBtn.hasFocus()){
                     if(setMinPlayTimeChange("st",false))return true;
                 }
-            }
-            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-                if (isMoreButtonFocused()) {
-                    setSecondaryMenuExpanded(!secondaryMenuExpanded);
-                    return true;
+                if (mPlayerTimeSkipBtn != null && mPlayerTimeSkipBtn.hasFocus()) {
+                    if (setMinPlayTimeChange("et", false)) return true;
                 }
             }
             return super.onKeyDown(keyCode, event);

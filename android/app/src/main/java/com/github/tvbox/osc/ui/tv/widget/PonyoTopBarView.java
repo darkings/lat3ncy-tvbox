@@ -48,6 +48,7 @@ public class PonyoTopBarView extends View {
     private static final int COLUMNS = 8;
     private static final int ROWS = 15;
 
+    private static volatile Bitmap sharedAtlas;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect source = new Rect();
@@ -91,8 +92,12 @@ public class PonyoTopBarView extends View {
     public PonyoTopBarView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
         paint.setFilterBitmap(true);
-        atlas = BitmapFactory.decodeResource(getResources(), R.drawable.ponyo_remote_spritesheet);
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        Bitmap cached = sharedAtlas;
+        if (cached == null || cached.isRecycled()) {
+            cached = BitmapFactory.decodeResource(getResources(), R.drawable.ponyo_remote_spritesheet);
+            sharedAtlas = cached;
+        }
+        atlas = cached;
     }
 
     public void setBaseState(State newBaseState) {
@@ -202,7 +207,9 @@ public class PonyoTopBarView extends View {
         super.onWindowVisibilityChanged(visibility);
         running = visibility == VISIBLE && isAttachedToWindow();
         handler.removeCallbacks(tick);
-        if (running) handler.post(tick);
+        if (running && !reduceMotion && getVisibility() == VISIBLE) {
+            handler.post(tick);
+        }
     }
 
     @Override

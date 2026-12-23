@@ -57,20 +57,98 @@
             tools:text="1111111111111111111111111111111111111111111111111111" />
 
         <TextView
-            android:id="@+id/pushLocal"
+            android:id="@+id/tvPairingPin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/md3_space_2"
+            android:background="@drawable/g6_qr_surface"
+            android:paddingLeft="@dimen/md3_space_4"
+            android:paddingTop="@dimen/md3_space_1"
+            android:paddingRight="@dimen/md3_space_4"
+            android:paddingBottom="@dimen/md3_space_1"
+            android:textColor="@color/md3_primary"
+            android:textSize="@dimen/ts_22"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="远控配对码：123456"
+            tools:visibility="visible" />
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:layout_marginTop="@dimen/vs_20"
-            android:background="@drawable/button_search_primary"
-            android:contentDescription="推送剪贴板内容"
-            android:focusable="true"
             android:gravity="center"
-            android:minHeight="@dimen/md3_button_height"
-            android:minWidth="@dimen/md3_button_primary_min_width"
-            android:padding="@dimen/vs_10"
-            android:text="推送剪贴板内容"
-            android:textColor="@color/md3_on_primary"
-            android:textSize="@dimen/ts_24" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/pushLocal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginRight="@dimen/md3_space_3"
+                android:background="@drawable/button_search_primary"
+                android:contentDescription="推送剪贴板内容"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/md3_button_height"
+                android:minWidth="@dimen/md3_button_primary_min_width"
+                android:nextFocusRight="@id/btnCopyAddress"
+                android:padding="@dimen/vs_10"
+                android:text="推送剪贴板"
+                android:textColor="@color/md3_on_primary"
+                android:textSize="@dimen/ts_20" />
+
+            <TextView
+                android:id="@+id/btnCopyAddress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginRight="@dimen/md3_space_3"
+                android:background="@drawable/button_detail_secondary"
+                android:contentDescription="复制访问地址"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/md3_button_height"
+                android:minWidth="@dimen/md3_button_secondary_min_width"
+                android:nextFocusLeft="@id/pushLocal"
+                android:nextFocusRight="@id/btnRestartServer"
+                android:padding="@dimen/vs_10"
+                android:text="复制地址"
+                android:textColor="@color/md3_on_secondary_container"
+                android:textSize="@dimen/ts_20" />
+
+            <TextView
+                android:id="@+id/btnRestartServer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginRight="@dimen/md3_space_3"
+                android:background="@drawable/button_detail_secondary"
+                android:contentDescription="重启推送服务"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/md3_button_height"
+                android:minWidth="@dimen/md3_button_secondary_min_width"
+                android:nextFocusLeft="@id/btnCopyAddress"
+                android:nextFocusRight="@id/btnTogglePairing"
+                android:padding="@dimen/vs_10"
+                android:text="重启服务"
+                android:textColor="@color/md3_on_secondary_container"
+                android:textSize="@dimen/ts_20" />
+
+            <TextView
+                android:id="@+id/btnTogglePairing"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/button_detail_secondary"
+                android:contentDescription="切换配对码保护"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/md3_button_height"
+                android:minWidth="@dimen/md3_button_secondary_min_width"
+                android:nextFocusLeft="@id/btnRestartServer"
+                android:padding="@dimen/vs_10"
+                android:text="配对码：关"
+                android:textColor="@color/md3_on_secondary_container"
+                android:textSize="@dimen/ts_20" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

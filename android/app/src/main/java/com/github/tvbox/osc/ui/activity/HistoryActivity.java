@@ -30,6 +30,8 @@ import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** History screen with explicit TV edit mode and recoverable focus. */
 public class HistoryActivity extends BaseActivity {
@@ -49,6 +51,7 @@ public class HistoryActivity extends BaseActivity {
     private boolean editMode;
     private String lastFocusedKey;
     private int lastFocusedPosition;
+    private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected int getLayoutResID() {
@@ -167,17 +170,37 @@ public class HistoryActivity extends BaseActivity {
         });
     }
 
-    private void initData(boolean requestFocus) {
-        List<VodInfo> records = RoomDataManger.getAllVodRecord(100);
-        List<VodInfo> data = new ArrayList<>();
-        for (VodInfo info : records) {
-            if (info.playNote != null && !info.playNote.isEmpty()) {
-                info.note = "上次看到" + info.playNote;
+    private void initData(final boolean requestFocus) {
+        initData(requestFocus, null);
+    }
+
+    private void initData(final boolean requestFocus, final Runnable onLoaded) {
+        dbExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                List<VodInfo> records = RoomDataManger.getAllVodRecord(100);
+                final List<VodInfo> data = new ArrayList<>();
+                if (records != null) {
+                    for (VodInfo info : records) {
+                        if (info.playNote != null && !info.playNote.isEmpty()) {
+                            info.note = "上次看到" + info.playNote;
+                        }
+                        data.add(info);
+                    }
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed() || historyAdapter == null) return;
+                        historyAdapter.setNewData(data);
+                        updateContentState(requestFocus);
+                        if (onLoaded != null) {
+                            onLoaded.run();
+                        }
+                    }
+                });
             }
-            data.add(info);
-        }
-        historyAdapter.setNewData(data);
-        updateContentState(requestFocus);
+        });
     }
 
     private void updateContentState(boolean requestFocus) {
@@ -211,7 +234,7 @@ public class HistoryActivity extends BaseActivity {
         boolean hasData = !historyAdapter.getData().isEmpty();
         tvEdit.setVisibility(hasData && !editMode ? View.VISIBLE : View.GONE);
         tvDeleteSelected.setVisibility(hasData && editMode ? View.VISIBLE : View.GONE);
-        tvClear.setVisibility(hasData ? View.VISIBLE : View.GONE);
+        tvClear.setVisibility(hasData && editMode ? View.VISIBLE : View.GONE);
         tvDone.setVisibility(hasData && editMode ? View.VISIBLE : View.GONE);
         historyAdapter.setEditMode(editMode);
     }
@@ -286,13 +309,17 @@ public class HistoryActivity extends BaseActivity {
                             RoomDataManger.deleteVodRecord(item.sourceKey, item);
                         }
                         historyAdapter.clearSelection();
-                        initData(false);
-                        if (!historyAdapter.getData().isEmpty()) {
-                            editMode = true;
-                            historyAdapter.setEditMode(true);
-                            updateToolbar();
-                            focusCard(restoreKey, restorePosition);
-                        }
+                        initData(false, new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!historyAdapter.getData().isEmpty()) {
+                                    editMode = true;
+                                    historyAdapter.setEditMode(true);
+                                    updateToolbar();
+                                    focusCard(restoreKey, restorePosition);
+                                }
+                            }
+                        });
                     }
 
                     @Override
@@ -358,6 +385,7 @@ public class HistoryActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        dbExecutor.shutdownNow();
         super.onDestroy();
         EventBus.getDefault().unregister(this);
         historyAdapter = null;

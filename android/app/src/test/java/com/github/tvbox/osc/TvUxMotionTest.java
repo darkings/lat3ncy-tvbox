@@ -34,4 +34,12 @@ public class TvUxMotionTest {
         assertEquals(120_000L, VodController.clampSeekTarget(115_000L, 20_000L, 120_000L));
         assertEquals(45_000L, VodController.clampSeekTarget(30_000L, 15_000L, 120_000L));
     }
+
+    @Test
+    public void vodControllerFormatsQualityBadgeWithCodecAndFps() {
+        assertEquals("[ 4K · 3840×2160 ]", VodController.formatQualityBadge(3840, 2160));
+        assertEquals("[ 4K · HEVC · 60fps · 3840×2160 ]", VodController.formatQualityBadge(3840, 2160, "hevc", 59.97f));
+        assertEquals("[ 1080P · H.264 · 23.9fps · 1920×1080 ]", VodController.formatQualityBadge(1920, 1080, "H.264", 23.9f));
+        assertEquals("[ 720P · AV1 · 1280×720 ]", VodController.formatQualityBadge(1280, 720, "av1", 0f));
+    }
 }

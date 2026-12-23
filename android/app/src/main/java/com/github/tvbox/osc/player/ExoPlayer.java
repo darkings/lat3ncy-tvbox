@@ -13,6 +13,8 @@ import com.google.android.exoplayer2.RenderersFactory;
 import com.google.android.exoplayer2.Tracks;
 import com.google.android.exoplayer2.source.TrackGroup;
 import com.google.android.exoplayer2.source.TrackGroupArray;
+import com.google.android.exoplayer2.text.Cue;
+import com.google.android.exoplayer2.text.CueGroup;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 
@@ -24,7 +26,64 @@ import xyz.doikki.videoplayer.exo.ExoMediaPlayer;
 
 public class ExoPlayer extends ExoMediaPlayer {
 
+    public interface OnSubtitleCueListener {
+        void onCueText(String text);
+    }
+
     private static AudioTrackMemory memory;
+    private OnSubtitleCueListener subtitleCueListener;
+
+    public void setOnSubtitleCueListener(OnSubtitleCueListener listener) {
+        this.subtitleCueListener = listener;
+    }
+
+    @Override
+    public void onCues(CueGroup cueGroup) {
+        OnSubtitleCueListener listener = subtitleCueListener;
+        if (listener == null || cueGroup == null) return;
+        StringBuilder sb = new StringBuilder();
+        for (Cue cue : cueGroup.cues) {
+            if (cue != null && cue.text != null && cue.text.length() > 0) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(cue.text);
+            }
+        }
+        listener.onCueText(sb.toString());
+    }
+
+    public String getVideoCodecLabel() {
+        if (mInternalPlayer == null) return "";
+        Format fmt = mInternalPlayer.getVideoFormat();
+        if (fmt == null) return "";
+        String mime = fmt.sampleMimeType == null ? "" : fmt.sampleMimeType.toLowerCase();
+        String codecs = fmt.codecs == null ? "" : fmt.codecs.toLowerCase();
+        if (mime.contains("hevc") || codecs.contains("hvc1") || codecs.contains("hev1")) return "HEVC";
+        if (mime.contains("av01") || codecs.contains("av01")) return "AV1";
+        if (mime.contains("vp9") || codecs.contains("vp09")) return "VP9";
+        if (mime.contains("avc") || codecs.contains("avc1")) return "H.264";
+        if (mime.contains("dolby-vision") || codecs.contains("dvh")) return "DoVi";
+        return "";
+    }
+
+    public float getVideoFrameRate() {
+        if (mInternalPlayer == null) return 0f;
+        Format fmt = mInternalPlayer.getVideoFormat();
+        return (fmt != null && fmt.frameRate > 0f) ? fmt.frameRate : 0f;
+    }
+
+    public String getAudioTrackSummary() {
+        if (mInternalPlayer == null) return "";
+        Format fmt = mInternalPlayer.getAudioFormat();
+        if (fmt == null) return "";
+        String lang = getLanguage(fmt);
+        String ch = "";
+        if (fmt.channelCount == 6) ch = "5.1";
+        else if (fmt.channelCount == 8) ch = "7.1";
+        else if (fmt.channelCount == 2) ch = "2.0";
+        else if (fmt.channelCount == 1) ch = "1.0";
+        if (!lang.isEmpty() && !ch.isEmpty()) return lang + " " + ch;
+        return !lang.isEmpty() ? lang : ch;
+    }
 
     public ExoPlayer(Context context) {
         super(context);

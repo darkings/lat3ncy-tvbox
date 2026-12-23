@@ -147,6 +147,15 @@ public class DetailActivity extends BaseActivity {
      * 遥控器是先挪焦点（已换播），过一会儿再按 OK，这时应当进全屏。
      */
     private boolean flagSwitchedBySelection;
+    private final android.os.Handler flagDebounceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable pendingFlagPlayRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isFinishing() && !isDestroyed() && showPreview && playFragment != null && !fullWindows) {
+                jumpToPlay();
+            }
+        }
+    };
     private long flagSelectedAtMs;
     private boolean isReverse;
     private String preFlag="";
@@ -246,6 +255,7 @@ public class DetailActivity extends BaseActivity {
         mGridViewFlag = findViewById(R.id.mGridViewFlag);
         mGridViewFlag.setHasFixedSize(true);
         mGridViewFlag.setLayoutManager(new V7LinearLayoutManager(this.mContext, 0, false));
+        mGridViewFlag.setNextFocusUpId(showPreview ? R.id.previewPlayerBlock : R.id.tvPlay);
         seriesFlagAdapter = new SeriesFlagAdapter();
         mGridViewFlag.setAdapter(seriesFlagAdapter);
         mGridViewQuality = findViewById(R.id.mGridViewQuality);
@@ -483,13 +493,14 @@ public class DetailActivity extends BaseActivity {
                     }
                     refreshList();
                     // ===== 线路切换改造 =====
-                    // 切线路后预览小窗仍停留在旧线路的画面；这里让小窗立即换播新线路
+                    // 切线路后预览小窗仍停留在旧线路的画面；这里让小窗经 250ms 防抖后换播新线路
                     // 对应集（jumpToPlay 在 showPreview 下只 setData 小窗，不进全屏），
-                    // 用户可留在详情页对比不同线路，点"播放"或再点当前集才进全屏。
+                    // 用户可留在详情页快速扫视对比不同线路，点"播放"或再点当前集才进全屏。
                     if (showPreview && playFragment != null) {
-                        jumpToPlay();
+                        flagDebounceHandler.removeCallbacks(pendingFlagPlayRunnable);
+                        flagDebounceHandler.postDelayed(pendingFlagPlayRunnable, 250L);
                     }
-                    return true; // 线路已切换，小窗已换播
+                    return true; // 线路已切换，小窗已预约换播
                 }
                 seriesFlagFocus = itemView;
                 return false; // 点击的就是当前线路，未换播
@@ -524,8 +535,12 @@ public class DetailActivity extends BaseActivity {
                         && previewVodInfo != null && vodInfo != null
                         && TextUtils.equals(vodInfo.playFlag, previewVodInfo.playFlag)
                         && playFragment != null && playFragment.isPreviewPlaybackActive()) {
+                    flagDebounceHandler.removeCallbacks(pendingFlagPlayRunnable);
                     LOG.i("echo-flag-click sameFlag enterFull flag=" + vodInfo.playFlag);
                     enterFullPreview();
+                } else if (showPreview && playFragment != null) {
+                    flagDebounceHandler.removeCallbacks(pendingFlagPlayRunnable);
+                    jumpToPlay();
                 }
             }
         });
@@ -811,6 +826,7 @@ public class DetailActivity extends BaseActivity {
         qualityPosition = 0;
         boolean visible = showPreview && options.size() > 1;
         mGridViewQuality.setVisibility(visible ? View.VISIBLE : View.GONE);
+        seriesAdapter.setFirstRowNextFocusUpId(visible ? R.id.mGridViewQuality : R.id.mGridViewFlag);
         seriesFlagAdapter.notifyDataSetChanged();
         seriesAdapter.notifyDataSetChanged();
         qualityAdapter.setNewData(new ArrayList<>(qualityOptions));
@@ -1608,6 +1624,7 @@ public class DetailActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        flagDebounceHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
         try {
             if (searchExecutorService != null) {
