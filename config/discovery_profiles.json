@@ -55,6 +55,31 @@
    "queries": [
     "TVBox 综艺 archived:false"
    ]
+  },
+  "hd_4k": {
+   "enabled": true,
+   "target_lane": "general",
+   "queries": [
+    "TVBox 4K archived:false",
+    "drpy-node archived:false",
+    "fongmi tvbox archived:false"
+   ]
+  },
+  "cloud_4k": {
+   "enabled": true,
+   "target_lane": "general",
+   "queries": [
+    "TVBox 网盘 archived:false",
+    "TVBox 夸克 4K archived:false"
+   ]
+  },
+  "http_rules": {
+   "enabled": true,
+   "target_lane": "general",
+   "queries": [
+    "TVBox xbpq archived:false",
+    "zyfun 源 archived:false"
+   ]
   }
  }
 }

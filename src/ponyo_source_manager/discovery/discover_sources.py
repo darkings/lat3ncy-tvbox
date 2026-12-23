@@ -26,6 +26,7 @@ from ponyo_source_manager.core.common import (
     classify,
     compute_fingerprint,
 )
+from ponyo_source_manager.core.source_filters import is_adult_source, strip_github_proxy
 from ponyo_source_manager.discovery.path_resolver import collect_dependency_assets
 
 # 默认安全递归边界配置 (A20)
@@ -497,6 +498,8 @@ class DiscoveryEngine:
                 continue
             site_key = str(site.get("key", ""))
             site_name = site.get("name", "")
+            raw_api = strip_github_proxy(str(site.get("api", "")))
+            raw_ext = strip_github_proxy(str(site.get("ext", "")))
             fp, meta = compute_fingerprint(site)
             dependency_records = collect_dependency_assets(url, site, config_data)
 
@@ -506,7 +509,7 @@ class DiscoveryEngine:
                 "INSERT INTO candidate_version (upstream_id, fingerprint, site_key, name, api, ext, raw_json, discovered_at, validation_state) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'candidate')",
                 (upstream_id, fp, site_key, site_name,
-                 str(site.get("api", "")), str(site.get("ext", "")), raw_json, now)
+                 raw_api, raw_ext, raw_json, now)
             )
 
             if fp not in existing_fps:
@@ -514,7 +517,7 @@ class DiscoveryEngine:
                     "INSERT OR IGNORE INTO raw_source (import_batch, origin, site_key, name, type, api, ext, raw_json) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (f"batch-{batch_id}", url, site_key, site_name, site.get("type"),
-                     str(site.get("api", "")), str(site.get("ext", "")), raw_json)
+                     raw_api, raw_ext, raw_json)
                 )
                 if cur_raw.rowcount > 0:
                     raw_id = cur_raw.lastrowid
@@ -527,11 +530,17 @@ class DiscoveryEngine:
                          meta["jar_md5"], meta["spider_class"], category, json.dumps([], ensure_ascii=False))
                     )
 
-                    # 强设为 candidate 状态
-                    con.execute(
-                        "INSERT OR IGNORE INTO list_state (fingerprint, state, reason, updated_at) VALUES (?, 'candidate', ?, ?)",
-                        (fp, f"connector:{connector}", now)
-                    )
+                    if is_adult_source(site_name, raw_api, key=site_key):
+                        con.execute(
+                            "INSERT OR IGNORE INTO list_state (fingerprint, state, reason, updated_at) VALUES (?, 'deny', 'adult_prefilter', ?)",
+                            (fp, now)
+                        )
+                    else:
+                        # 强设为 candidate 状态
+                        con.execute(
+                            "INSERT OR IGNORE INTO list_state (fingerprint, state, reason, updated_at) VALUES (?, 'candidate', ?, ?)",
+                            (fp, f"connector:{connector}", now)
+                        )
                     existing_fps.add(fp)
                     stats["added"] += 1
                     stats["candidates"].append({"fp": fp, "name": site_name, "category": category})

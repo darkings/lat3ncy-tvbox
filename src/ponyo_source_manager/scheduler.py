@@ -399,6 +399,34 @@ def run_deep(
         recorder,
     )
 
+    results["http_spider_probe"] = _run_subprocess(
+        [
+            sys.executable,
+            "-m",
+            "ponyo_source_manager.probes.http_spider_probe",
+            "--db",
+            db_path,
+            "--report",
+            str(REPORT_DIR / "http-spider-report.json"),
+        ],
+        "http_spider_probe",
+        recorder,
+    )
+
+    results["cloud_probe"] = _run_subprocess(
+        [
+            sys.executable,
+            "-m",
+            "ponyo_source_manager.probes.cloud_probe",
+            "--db",
+            db_path,
+            "--report",
+            str(REPORT_DIR / "cloud-4k-report.json"),
+        ],
+        "cloud_probe",
+        recorder,
+    )
+
     return {"phase": "deep", "results": results}
 
 
