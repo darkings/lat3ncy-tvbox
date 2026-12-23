@@ -128,9 +128,11 @@ def _ffprobe_height(channel_url: str, timeout: int = 4) -> int:
     import subprocess as _sp
 
     try:
+        safe_url = net.check_public_url(channel_url, timeout=float(timeout))
         r = _sp.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0",
-             "-show_entries", "stream=width,height", "-of", "csv=p=0", channel_url],
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "http,https,tcp,tls,crypto",
+             "-select_streams", "v:0", "-show_entries", "stream=width,height",
+             "-of", "csv=p=0", "-i", safe_url],
             capture_output=True, text=True, timeout=timeout,
         )
         m = _re.search(r"(\d{3,4}),(\d{3,4})", r.stdout or "")
@@ -209,10 +211,10 @@ def parse_live_channels(content: str) -> dict[str, str]:
 def parse_live_channel_routes(content: str) -> dict[str, list[str]]:
     """解析频道到多线路 URL 列表（M3U 连续 URL 行 / TXT 多行同频道）。
 
-    任务5：归一化后去重——同一频道只保留第一条线路，后续重复条目被跳过。
+    按 (归一化频道名, URL) 去重，保留同一频道的多条不同备用线路以支持兜底切换。
     """
     routes: dict[str, list[str]] = {}
-    seen: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
     lines = content.splitlines()
     if content.strip().startswith("#EXTM3U"):
         current_name = None
@@ -223,9 +225,10 @@ def parse_live_channel_routes(content: str) -> dict[str, list[str]]:
                 current_name = parts[-1].strip()
             elif line.startswith(("http://", "https://")) and current_name:
                 norm = _normalize_channel_name(current_name)
-                if norm not in seen:
-                    seen.add(norm)
-                    routes[current_name] = [line]
+                pair = (norm, line)
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    routes.setdefault(current_name, []).append(line)
                     routes.setdefault(norm, []).append(line)
                 # 同一条目可有多条线路（如咪咕），下一条 #EXTINF 才切换频道
     else:
@@ -237,9 +240,10 @@ def parse_live_channel_routes(content: str) -> dict[str, list[str]]:
                 url = parts[1].strip()
                 if name and url.startswith(("http://", "https://")):
                     norm = _normalize_channel_name(name)
-                    if norm not in seen:
-                        seen.add(norm)
-                        routes[name] = [url]
+                    pair = (norm, url)
+                    if pair not in seen_pairs:
+                        seen_pairs.add(pair)
+                        routes.setdefault(name, []).append(url)
                         routes.setdefault(norm, []).append(url)
     # 去重保序
     return {k: list(dict.fromkeys(v)) for k, v in routes.items()}

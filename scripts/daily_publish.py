@@ -32,8 +32,8 @@ DB = SM_DIR / "data" / "sources.db"
 REMOTE_OUT = SM_DIR / "subscription" / "ponyo-temp.json"
 # 对外服务文件（api.ponyo.fun/ponyo.json，children-api 挂载目录，发布即时生效）
 SERVE_TARGET = SM_DIR / "subscription" / "ponyo.json"
-# 聚合直播 M3U 源文件（测速优先生成，随发布一并推到对外目录）
-AGG_M3U_SRC = SM_DIR / "src" / "subscription" / "aggregated-live.m3u"
+# 聚合直播 M3U（aggregate_live.py 已直接输出到对外目录；若旧位置存在则兼容拷贝）
+AGG_M3U_LEGACY_SRC = SM_DIR / "src" / "subscription" / "aggregated-live.m3u"
 AGG_M3U_SERVE = SM_DIR / "subscription" / "aggregated-live.m3u"
 # git 发布仓库文件（jsDelivr 备份地址）
 GIT_TARGET = PUBLISH_REPO / "subscription" / "ponyo.json"
@@ -154,9 +154,9 @@ def main() -> None:
     SERVE_TARGET.write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    # 同步聚合直播 M3U 到对外目录（api.ponyo.fun/aggregated-live.m3u 即时生效）
-    if AGG_M3U_SRC.is_file() and AGG_M3U_SRC.stat().st_size > 100:
-        shutil.copyfile(AGG_M3U_SRC, AGG_M3U_SERVE)
+    # 仅在对外目录缺失时从旧路径兜底同步聚合直播 M3U
+    if not AGG_M3U_SERVE.is_file() and AGG_M3U_LEGACY_SRC.is_file() and AGG_M3U_LEGACY_SRC.stat().st_size > 100:
+        shutil.copyfile(AGG_M3U_LEGACY_SRC, AGG_M3U_SERVE)
     GIT_TARGET.write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
     )

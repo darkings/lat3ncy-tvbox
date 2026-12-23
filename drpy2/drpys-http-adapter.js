@@ -9,6 +9,24 @@ function requiredString(value, name) {
   return value.trim();
 }
 
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+function allowedBaseOrigins() {
+  const raw = (process.env.DRPY2_BASE_URL || 'http://127.0.0.1:5757').trim();
+  const origins = new Set();
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      origins.add(parsed.origin.toLowerCase());
+    } catch (_) {
+      // ignore invalid entries
+    }
+  }
+  return origins;
+}
+
 function validateRule(rule) {
   const raw = requiredString(rule, 'rule');
   const url = new URL(raw);
@@ -20,6 +38,11 @@ function validateRule(rule) {
   }
   if (/^(example\.(com|org|net)|localhost)$/iu.test(url.hostname)) {
     throw new Error('placeholder or untrusted rule host rejected');
+  }
+  // 限制内网/回环访问仅允许配置的 DRPY2_BASE_URL 源站，防止 SSRF 探测任意本机端口或元数据地址
+  const isPrivateHost = /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[?::1\]?|ponyo-drpy)/iu.test(url.hostname);
+  if (isPrivateHost && !allowedBaseOrigins().has(url.origin.toLowerCase())) {
+    throw new Error(`untrusted private/loopback rule origin rejected: ${url.origin}`);
   }
   return url;
 }
@@ -69,6 +92,9 @@ async function requestJson(rule, params) {
   }
   if (!response.ok) throw new Error(`T4 HTTP ${response.status}`);
   const body = await response.text();
+  if (Buffer.byteLength(body, 'utf8') > MAX_RESPONSE_BYTES) {
+    throw new Error('T4 response exceeded maximum allowed size');
+  }
   let data;
   try {
     data = JSON.parse(body);

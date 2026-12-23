@@ -30,6 +30,8 @@ async function main() {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const {port} = server.address();
+  const prevBaseUrl = process.env.DRPY2_BASE_URL;
+  process.env.DRPY2_BASE_URL = `http://127.0.0.1:${port}`;
   const rule = `http://127.0.0.1:${port}/api/real-module`;
   try {
     const search = await adapter.execute({rule, action: 'search', params: {keyword: '测试'}});

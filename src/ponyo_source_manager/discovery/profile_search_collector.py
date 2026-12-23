@@ -247,9 +247,10 @@ class ProfileSearchCollector:
         def queue_priority(item: dict[str, Any]) -> tuple[int, str]:
             if not item.get("last_crawled_at"):
                 return (0, "")
+            # 成功仓库优先于失败仓库轮转；失败仓库降权到最后，防止永久坏仓饿死队列
             if item.get("crawl_status") == "failed":
-                return (1, str(item.get("last_crawled_at") or ""))
-            return (2, str(item.get("last_crawled_at") or ""))
+                return (2, str(item.get("last_crawled_at") or ""))
+            return (1, str(item.get("last_crawled_at") or ""))
 
         ordered = sorted(grouped.values(), key=queue_priority)
         for item in ordered:

@@ -2,7 +2,7 @@
  "schema_version": 1,
  "max_queries_per_run": 5,
  "repositories_per_query": 5,
- "max_repositories_per_run": 4,
+ "max_repositories_per_run": 10,
  "profiles": {
   "children": {
    "enabled": true,

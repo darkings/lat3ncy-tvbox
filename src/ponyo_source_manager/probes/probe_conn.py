@@ -15,10 +15,12 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
 from ponyo_source_manager.core.common import assert_no_proxy, iri_to_uri
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 from ponyo_source_manager.probes import coverage_scheduler
 
 _TIMESLOTS = {
@@ -147,7 +149,10 @@ def _probe_trusted_drpy_asset(url: str, *, now: str) -> dict:
 
 
 def current_timeslot() -> str:
-    hour = datetime.now().hour
+    try:
+        hour = datetime.now(ZoneInfo("Asia/Shanghai")).hour
+    except Exception:
+        hour = datetime.now().hour
     for (lo, hi), name in _TIMESLOTS.items():
         if lo <= hour < hi:
             return name
@@ -241,7 +246,7 @@ def run_probe(
     timeslot = timeslot or current_timeslot()
     # timeout 是 sqlite busy timeout：探测耗时长，写入时可能与其他阶段进程
     # （dedupe/maccms_media/scan_security）短暂争锁，默认 5s 会直接 locked 崩溃。
-    con = sqlite3.connect(str(db_path), timeout=60)
+    con = db_connect(db_path, timeout=60)
 
     groups = _group_urls(con, now=now)
     if fingerprints:
@@ -260,11 +265,13 @@ def run_probe(
     gap_fill_fps: set[str] = set()
     if source_budget and source_budget > 0:
         coverage = coverage_scheduler.load_coverage(con)
+        last_probed = coverage_scheduler.load_last_probed(con)
         plan = coverage_scheduler.plan_round(
             coverage,
             list(groups.keys()),
             timeslot,
             budget=source_budget,
+            last_probed=last_probed,
         )
         selected = set(plan["selected"])
         groups = {fp: urls for fp, urls in groups.items() if fp in selected}
@@ -296,10 +303,11 @@ def run_probe(
     skip_fail_urls: set[str] = set()
     rotated_reprobe: set[str] = set()
     if max_age_hours and max_age_hours > 0:
+        ok_cutoff = utc_cutoff_iso(hours=max_age_hours)
         skip_rows = con.execute(
             "SELECT DISTINCT target_url FROM conn_probe "
-            "WHERE ok=1 AND probed_at >= datetime('now', ?)",
-            (f"-{max_age_hours} hours",),
+            "WHERE ok=1 AND probed_at >= ?",
+            (ok_cutoff,),
         ).fetchall()
         recent_ok = {r[0] for r in skip_rows} & all_urls
         # 时段轮转：冷却窗口内成功的 URL 按 hash 分片，每轮重测 1/4。
@@ -313,10 +321,11 @@ def run_probe(
             else:
                 skip_ok_urls.add(url)
     if fail_cool_hours and fail_cool_hours > 0:
+        fail_cutoff = utc_cutoff_iso(hours=fail_cool_hours)
         fail_rows = con.execute(
             "SELECT DISTINCT target_url FROM conn_probe "
-            "WHERE ok=0 AND probed_at >= datetime('now', ?)",
-            (f"-{fail_cool_hours} hours",),
+            "WHERE ok=0 AND probed_at >= ?",
+            (fail_cutoff,),
         ).fetchall()
         skip_fail_urls = {r[0] for r in fail_rows} & all_urls
     skip_urls = (skip_ok_urls | skip_fail_urls) - rotated_reprobe
@@ -342,12 +351,19 @@ def run_probe(
 
     results: dict[str, dict] = {}
     rows_written = 0
-    written_urls: set[str] = set()
+    # 按 (fp, url) 去重而非仅按 url：确保共享同一 JAR/API 的多个指纹都能获得时段覆盖记录
+    written_pairs: set[tuple[str, str]] = set()
+    # 内部软截止时间（默认 1500s，远小于 scheduler 7200s 看门狗），到期优雅刷盘退出避免 SIGKILL
+    probe_deadline = time.monotonic() + float(
+        os.environ.get("PONYO_PROBE_DEADLINE_SECONDS", "1500")
+    )
 
     def _probe_host(host: str, urls: list[str]) -> dict[str, dict]:
         """探测单个 host 下的全部 URL（host 内串行，防目标限流）。"""
         local: dict[str, dict] = {}
         for url in urls:
+            if time.monotonic() >= probe_deadline:
+                break
             try:
                 if probe_fn is net.probe and _is_trusted_drpy_api(url):
                     local[url] = _probe_trusted_drpy(url, now=now)
@@ -376,9 +392,10 @@ def run_probe(
         nonlocal rows_written
         for fp, fp_urls in groups.items():
             for url in sorted(fp_urls):
-                if url not in results or url in written_urls:
+                pair = (fp, url)
+                if url not in results or pair in written_pairs:
                     continue
-                written_urls.add(url)
+                written_pairs.add(pair)
                 r = results[url]
                 con.execute(
                     "INSERT INTO conn_probe"
@@ -423,10 +440,11 @@ def run_probe(
     # 兜底：写入循环中未覆盖的结果（分组与探测集不一致时的残余）
     for fp, urls in groups.items():
         for url in sorted(urls):
+            pair = (fp, url)
             r = results.get(url)
-            if not r or url in written_urls:
+            if not r or pair in written_pairs:
                 continue
-            written_urls.add(url)
+            written_pairs.add(pair)
             con.execute(
                 "INSERT INTO conn_probe"
                 "(fingerprint,target_url,timeslot,dns_ok,tcp_ok,tls_ok,"

@@ -24,7 +24,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ponyo_source_manager.core import net
-from ponyo_source_manager.core.common import CODE_DIR, CONFIG_DIR, REPORT_DIR
+from ponyo_source_manager.core.common import CODE_DIR, CONFIG_DIR, PONYO_ROOT, REPORT_DIR
 from ponyo_source_manager.probes import playback
 from ponyo_source_manager.probes.live import (
     _classify_live_source,
@@ -642,6 +642,7 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
 
 
 def render_m3u(channels: list[dict], epg_url: str) -> str:
+    """输出标准 M3U：每条备用流均重复 #EXTINF，确保所有标准播放器都能识别备用线路。"""
     lines = [f'#EXTM3U x-tvg-url="{epg_url}"']
     for ch in channels:
         logo = f"https://logo.wyfc.qzz.io/{ch['logo_name']}.png"
@@ -649,14 +650,18 @@ def render_m3u(channels: list[dict], epg_url: str) -> str:
             f'#EXTINF:-1 tvg-name="{ch["channel"]}" tvg-logo="{logo}" '
             f'group-title="{ch["group"]}",{ch["channel"]}'
         )
-        lines.append(attr)
-        lines.extend(r["url"] for r in ch["routes"])
+        for r in ch["routes"]:
+            url = str(r.get("url") or "").strip()
+            if not url:
+                continue
+            lines.append(attr)
+            lines.append(url)
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--output", default=str(CODE_DIR.parent / "subscription" / "aggregated-live.m3u"))
+    p.add_argument("--output", default=str(PONYO_ROOT / "subscription" / "aggregated-live.m3u"))
     p.add_argument("--report", default=str(REPORT_DIR / "live-aggregate-report.json"))
     p.add_argument("--channels-file", default=None)
     p.add_argument("--max-keep", type=int, default=3)

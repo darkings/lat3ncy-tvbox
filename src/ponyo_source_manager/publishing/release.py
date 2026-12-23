@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ponyo_source_manager.core.common import PONYO_ROOT, classify
+from ponyo_source_manager.core.common import CONFIG_DIR, PONYO_ROOT, classify
 
 
 def _calc_sha256(content: bytes) -> str:
@@ -96,9 +96,7 @@ def validate_before_publish(sub_dir: Path) -> tuple[bool, list[str]]:
             cat_counts = {"影视": 0, "动漫": 0, "纪录": 0, "综艺": 0, "听书短剧": 0}
             forbidden_found = []
 
-            policy_path = (
-                PONYO_ROOT / "src" / "ponyo_source_manager" / "config" / "policy.json"
-            )
+            policy_path = CONFIG_DIR / "policy.json"
             policy = (
                 json.loads(policy_path.read_text(encoding="utf-8"))
                 if policy_path.exists()
@@ -140,9 +138,9 @@ def validate_before_publish(sub_dir: Path) -> tuple[bool, list[str]]:
             file_bytes = (sub_dir / fname).read_bytes()
             expected_hash = man_data.get("files", {}).get(fname, {}).get("sha256")
             actual_hash = _calc_sha256(file_bytes)
-            if expected_hash and expected_hash != actual_hash:
+            if not expected_hash or expected_hash != actual_hash:
                 errors.append(
-                    f"{fname} Hash 不匹配: expected {expected_hash}, got {actual_hash}"
+                    f"{fname} Hash 缺失或不匹配: expected {expected_hash!r}, got {actual_hash}"
                 )
 
     except Exception as e:
@@ -219,15 +217,16 @@ def publish_release(
         tmp_link = publish_dir / f"current_tmp_{staging_dir.name}"
 
         # 创建临时符号链接指向真正的版本目录
-        # 注意: 符号链接目标最好是相对路径，避免跨容器/主机路径问题
+        if tmp_link.is_symlink() or tmp_link.exists():
+            tmp_link.unlink()
         os.symlink(staging_dir.name, str(tmp_link))
 
         # os.replace 可以原子地将一个符号链接覆盖到另一个符号链接上
         os.replace(str(tmp_link), str(current_link))
 
-        # 清理过期的版本目录，只保留最近 7 个
+        # 清理过期的版本目录，只保留最近 7 个且永不删除 current 指向的目录
         try:
-            # 找到所有形如 20* 的版本目录
+            active_target = os.readlink(current_link) if current_link.is_symlink() else ""
             version_dirs = sorted(
                 [
                     d
@@ -237,6 +236,8 @@ def publish_release(
             )
             if len(version_dirs) > 7:
                 for old_dir in version_dirs[:-7]:
+                    if old_dir.name == active_target:
+                        continue
                     shutil.rmtree(old_dir, ignore_errors=True)
         except Exception as e:
             print(f"[Warning] Failed to cleanup old versions: {e}")

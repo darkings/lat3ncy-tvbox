@@ -275,9 +275,10 @@ def _save_cache(cache: dict[str, Any]) -> None:
 
 def _fetch_json(url: str, timeout: int = 5) -> dict[str, Any] | None:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8", "replace"))
+        from ponyo_source_manager.core import net
+
+        text = net.fetch_text(url, timeout=float(timeout), max_bytes=2_097_152)
+        return json.loads(text)
     except Exception:
         return None
 
@@ -681,6 +682,7 @@ def generate_all_subscriptions(
     # 分类归一化（所有采集站源）：检测成功写入签名缓存，失败按签名回退；
     # 源分类发生变动时缓存自动过期并标记 stale，随下一次探测自动刷新。
     cache = _load_cache()
+    pure_adult_apis: set[str] = set()
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {
             ex.submit(_detect_top_categories, str(s.get("api", "") or "")): s
@@ -691,6 +693,9 @@ def generate_all_subscriptions(
             s = futs[f]
             api = str(s.get("api", "") or "")
             cats = f.result()
+            if api in PURE_ADULT_APIS:
+                pure_adult_apis.add(api)
+                continue
             declared = s.get("class") or []
             sig = raw_signature(declared)
             entry = cache.get(api)
@@ -710,6 +715,9 @@ def generate_all_subscriptions(
             elif isinstance(entry, list):
                 s["categories"] = list(entry)
                 s["category_provenance"] = "cache-legacy"
+    if pure_adult_apis:
+        vod_sites = [s for s in vod_sites if str(s.get("api", "") or "") not in pure_adult_apis]
+        print(f"[adult-filter] 整源剔除纯色情采集站: {len(pure_adult_apis)} 个")
     _save_cache(cache)
     # 站点级分类覆盖（config/site-category-overrides.json）：官源等无法 ac=list 检测的源补少儿等分类
     _override_n = apply_site_category_overrides(vod_sites)
@@ -723,8 +731,21 @@ def generate_all_subscriptions(
     # 同站点去重：每站只保留最高分入口（正式版同样生效）
     vod_sites = _apply_site_dedup(vod_sites)[:29]
 
-    # 获取儿童聚合源 (1 个)
-    children_res = children_aggregate.aggregate_children_sources(db_path, now=now)
+    # 复用近期新鲜（<6h）的 children-report.json，避免与 scheduler 前序阶段重复跑 30 分钟被 SIGKILL
+    children_res = None
+    children_report = REPORT_DIR / "children-report.json"
+    if children_report.is_file():
+        try:
+            age_s = time.time() - children_report.stat().st_mtime
+            if age_s < 6 * 3600:
+                cached_children = json.loads(children_report.read_text(encoding="utf-8"))
+                tvbox_site = (cached_children.get("summary") or {}).get("tvbox_site")
+                if tvbox_site:
+                    children_res = cached_children.get("summary") or {}
+        except Exception:
+            children_res = None
+    if children_res is None:
+        children_res = children_aggregate.aggregate_children_sources(db_path, now=now)
     children_site = children_res.get("tvbox_site")
 
     # 29 个精选点播源 + 1 个儿童聚合源 = 30 个计数源

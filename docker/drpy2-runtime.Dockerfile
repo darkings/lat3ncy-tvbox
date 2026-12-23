@@ -14,6 +14,7 @@ RUN corepack enable \
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production TZ=Asia/Shanghai
-COPY --from=builder /app /app
+COPY --from=builder --chown=node:node /app /app
+USER node
 EXPOSE 5757
 CMD ["node", "index.js"]

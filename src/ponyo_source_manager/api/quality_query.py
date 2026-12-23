@@ -114,13 +114,14 @@ def query_quality(
             (fp, title_n),
         ).fetchall()
         if not rows:
-            # 宽松重试：标题含季/集等后缀时，尝试前缀匹配（content_title LIKE 'title%'）
+            # 宽松重试：标题含季/集等后缀时，尝试转义前缀匹配（防 LIKE 通配符注入）
+            escaped = title_n.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             rows = con.execute(
                 "SELECT quality_tier, width, height, video_codec, COUNT(*) AS cnt "
                 "FROM media_probe "
-                "WHERE fingerprint=? AND ffprobe_success=1 AND content_title LIKE ? "
+                "WHERE fingerprint=? AND ffprobe_success=1 AND content_title LIKE ? ESCAPE '\\' "
                 "GROUP BY quality_tier, width, height, video_codec",
-                (fp, title_n + "%"),
+                (fp, escaped + "%"),
             ).fetchall()
         if not rows:
             return {"tier": None}
