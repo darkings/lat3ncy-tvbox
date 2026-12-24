@@ -2,15 +2,6 @@
   "spider": "https://api.ponyo.fun/assets/jar/spider.jar;md5;f30709a53c0cddd1504477a50e6b7db2",
   "lives": [
     {
-      "name": "咪咕直播",
-      "type": 0,
-      "url": "https://develop202.github.io/migu_video/interface.txt",
-      "playerType": 2,
-      "ua": "okhttp/3.8.1",
-      "timeout": 20,
-      "epg": "http://epg.51zmt.top:8000/api/diyp/"
-    },
-    {
       "name": "聚合直播",
       "type": 0,
       "url": "https://api.ponyo.fun/aggregated-live.m3u",
@@ -51,27 +42,6 @@
       "category_provenance": "children_aggregate"
     },
     {
-      "key": "drpyS_奇珍异兽[官]",
-      "name": "奇珍异兽",
-      "type": 4,
-      "api": "http://127.0.0.1:5757/api/奇珍异兽[官]?pwd=ponyo-local-drpy",
-      "searchable": 2,
-      "filterable": 1,
-      "quickSearch": 0,
-      "title": "奇珍异兽[官]",
-      "lang": "ds",
-      "ext": "",
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "少儿",
-        "纪录片"
-      ],
-      "category_provenance": "default_drpy+site_override"
-    },
-    {
       "key": "玩偶",
       "name": "玩偶┃免扫",
       "type": 3,
@@ -104,26 +74,8 @@
       "category_provenance": "default_drpy"
     },
     {
-      "key": "jinying",
-      "name": "金鹰",
-      "type": 1,
-      "api": "http://jyzyapi.com/provide/vod/from/jinyingm3u8/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "categories": [
-        "电视剧",
-        "电影",
-        "动漫",
-        "综艺",
-        "体育",
-        "短剧",
-        "其他"
-      ],
-      "category_provenance": "detected"
-    },
-    {
       "key": "暴风",
-      "name": "暴风 |",
+      "name": "暴风",
       "type": 1,
       "api": "https://apibfzy.com/api.php/provide/vod/",
       "categories": [
@@ -135,7 +87,8 @@
         "体育",
         "短剧"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "detected",
+      "searchable": 1
     },
     {
       "key": "sbe0af2",
@@ -151,22 +104,6 @@
         "动漫",
         "短剧",
         "纪录片"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "muji",
-      "name": "母鸡",
-      "type": 1,
-      "api": "https://mujiziyuan07.com/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫"
       ],
       "category_provenance": "detected"
     },
@@ -205,6 +142,63 @@
       "category_provenance": "detected"
     },
     {
+      "key": "s_d8d52255b1",
+      "name": "金鹰",
+      "type": 1,
+      "api": "http://jyzyapi.com/provide/vod/from/jinyingm3u8/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filter": 1,
+      "categories": [
+        "电视剧",
+        "电影",
+        "动漫",
+        "综艺",
+        "体育",
+        "短剧",
+        "其他"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "key": "srcX7",
+      "name": "subozy",
+      "type": 1,
+      "api": "https://subocj.com/api.php/provide/vod/from/subm3u8/at/json",
+      "categories": [
+        "电影",
+        "电视剧",
+        "动漫",
+        "综艺",
+        "纪录片",
+        "体育",
+        "短剧",
+        "其他"
+      ],
+      "category_provenance": "detected",
+      "searchable": 1
+    },
+    {
+      "key": "tim_虎牙",
+      "name": "虎牙",
+      "type": 1,
+      "api": "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "timeout": 20,
+      "categories": [
+        "电视剧",
+        "电影",
+        "动漫",
+        "综艺",
+        "体育",
+        "短剧",
+        "其他"
+      ],
+      "category_provenance": "detected"
+    },
+    {
       "key": "最大资源",
       "name": "最大资源-刺桐",
       "type": 1,
@@ -220,23 +214,6 @@
         "纪录片",
         "体育",
         "其他",
-        "短剧"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "hgyx.vip",
-      "name": "HG",
-      "type": 1,
-      "api": "https://hong.hgyx.vip/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "影视片",
-        "影视剧",
-        "综艺",
-        "动漫",
         "短剧"
       ],
       "category_provenance": "detected"
@@ -260,31 +237,9 @@
       "category_provenance": "detected"
     },
     {
-      "key": "sel_huyaapi_com",
-      "name": "虎牙",
-      "type": 1,
-      "api": "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电视剧",
-        "电影",
-        "动漫",
-        "综艺",
-        "体育",
-        "短剧",
-        "其他"
-      ],
-      "ext": {
-        "t": "记录片:16,动画片:23,欧美动漫:26,AI漫剧:50,科幻片:12,动作片:9,喜剧片:11,剧情片:14,爱情片:10,恐怖片:13,战争片:15,电影:2,香港剧:4,台湾剧:28,欧美剧:3,电视剧:1,反转爽剧:47,古装仙侠:42,脑洞悬疑:48,现代都市:43,大陆综艺:38,港台综艺:40,日韩综艺:39,欧美综艺:41,综艺:27,预告片:31,足球:32,篮球:33,台球:34,韩剧:5,日剧:6,马泰剧:7,内地剧:20,中国动漫:24,日本动漫:25,其他赛事:35,穿越年代:44,言情总裁:45,重生民国:46"
-      },
-      "category_provenance": "detected"
-    },
-    {
       "key": "360zy",
       "name": "360",
-      "type": "cms",
+      "type": 1,
       "api": "https://360zyzz.com/api.php/provide/vod",
       "searchable": 1,
       "categories": [
@@ -337,38 +292,9 @@
       "category_provenance": "detected"
     },
     {
-      "key": "cms_huohu",
-      "name": "火狐",
-      "type": 1,
-      "api": "https://hhzyapi.com/api.php/provide/vod/?from=hhm3u8",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 0,
-      "changeable": 1,
-      "categories": [
-        "电视剧",
-        "电影",
-        "动漫",
-        "综艺",
-        "短剧",
-        "其他",
-        "体育"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "searchable": 1,
-      "search": 1,
-      "quickSearch": 1,
-      "api": "https://19q.cc/api.php/provide/vod",
-      "key": "19",
-      "type": 1,
-      "name": "19"
-    },
-    {
       "key": "yhzy.cc",
       "name": "樱花资源2",
-      "type": 0,
+      "type": 1,
       "api": "https://yhzy.cc/api.php/provide/vod/",
       "ext": "",
       "remark": "tvbox-suite: 直链m3u8 total=101526",
@@ -379,7 +305,8 @@
         "动漫",
         "纪录片"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "detected",
+      "searchable": 1
     },
     {
       "api": "http://www.zitv.cc/api.php/provide/vod/",
@@ -393,16 +320,24 @@
         "综艺",
         "短剧"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "detected",
+      "searchable": 1
     },
     {
-      "key": "lzzy2",
-      "name": "量子备用",
+      "key": "量子",
+      "name": "量子",
       "type": 1,
-      "api": "https://lzizy1.com/api.php/provide/vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
+      "api": "https://lzzyapi.com/api.php/provide/vod/",
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
+        "体育",
+        "短剧"
+      ],
+      "category_provenance": "detected",
+      "searchable": 1
     },
     {
       "key": "itv_06",
@@ -444,7 +379,7 @@
     {
       "key": "modudongmanzy",
       "name": "魔都动漫",
-      "type": "cms",
+      "type": 1,
       "api": "https://caiji.moduapi.cc/api.php/provide/vod",
       "searchable": 1,
       "categories": [
@@ -454,47 +389,6 @@
         "综艺",
         "体育",
         "短剧"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "didizy.com",
-      "name": "滴滴(直连)",
-      "type": 1,
-      "api": "https://api.ddapi.cc/api.php/provide/vod/",
-      "searchable": 1,
-      "filterable": 1,
-      "ext": null,
-      "_src": "9918.json",
-      "quickSearch": 1,
-      "categories": [
-        "国产专区",
-        "国产厂商",
-        "主播视讯",
-        "中文字幕",
-        "动漫",
-        "女同系列",
-        "男同系列"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "subocj_com",
-      "name": "速播",
-      "type": 1,
-      "api": "https://subocj.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "rating": 4.4,
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "纪录片",
-        "体育",
-        "短剧",
-        "其他"
       ],
       "category_provenance": "detected"
     },
@@ -512,7 +406,9 @@
         "短剧",
         "其他"
       ],
-      "category_provenance": "detected"
+      "category_provenance": "detected",
+      "type": 1,
+      "searchable": 1
     },
     {
       "key": "源33",

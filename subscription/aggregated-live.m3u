@@ -1,12 +1,8 @@
 #EXTM3U x-tvg-url="http://epg.51zmt.top:8000/api/diyp/"
-#EXTINF:-1 tvg-name="CCTV4" tvg-logo="https://logo.wyfc.qzz.io/cctv4.png" group-title="央视",CCTV4
-https://r.eu.cdn-redge.media/livehls/oeu/mt/live/cctv_4/live.livx/playlist.m3u8
+#EXTINF:-1 tvg-name="CCTV5P" tvg-logo="https://logo.wyfc.qzz.io/cctv5p.png" group-title="央视",CCTV5P
+http://223.78.65.165:9901/tsfile/live/0006_1.m3u8?key=txiptv&playlive=1&authid=0
 #EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://logo.wyfc.qzz.io/湖南卫视.png" group-title="卫视",湖南卫视
 http://8.138.7.223/tv/api.php?id=hnws4k
-#EXTINF:-1 tvg-name="湖南卫视" tvg-logo="https://logo.wyfc.qzz.io/湖南卫视.png" group-title="卫视",湖南卫视
-http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/Y2RuZXhfaWQ9YWxfaGxzX2xkdnQmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8
-#EXTINF:-1 tvg-name="江苏卫视" tvg-logo="https://logo.wyfc.qzz.io/江苏卫视.png" group-title="卫视",江苏卫视
-http://8.138.7.223/tv/jsws4k.php
 #EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://logo.wyfc.qzz.io/东方卫视.png" group-title="卫视",东方卫视
 http://bp-resource-dfl.bestv.cn/148/3/video.m3u8
 #EXTINF:-1 tvg-name="东方卫视" tvg-logo="https://logo.wyfc.qzz.io/东方卫视.png" group-title="卫视",东方卫视
@@ -15,8 +11,14 @@ http://bp-resource-dfl.bestv.cn/155/3/video.m3u8
 https://idclive.hljtv.com:4430/live/hljws_own.m3u8
 #EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://logo.wyfc.qzz.io/河北卫视.png" group-title="卫视",河北卫视
 http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8
-#EXTINF:-1 tvg-name="山西卫视" tvg-logo="https://logo.wyfc.qzz.io/山西卫视.png" group-title="卫视",山西卫视
-http://119.39.9.8:9901/tsfile/live/0118_1.m3u8
+#EXTINF:-1 tvg-name="河北卫视" tvg-logo="https://logo.wyfc.qzz.io/河北卫视.png" group-title="卫视",河北卫视
+https://event.pull.hebtv.com/live/live101.m3u8
+#EXTINF:-1 tvg-name="河南卫视" tvg-logo="https://logo.wyfc.qzz.io/河南卫视.png" group-title="卫视",河南卫视
+http://173.208.212.130:8181/720p/haws.m3u8
+#EXTINF:-1 tvg-name="东南卫视" tvg-logo="https://logo.wyfc.qzz.io/东南卫视.png" group-title="卫视",东南卫视
+http://live.zohi.tv/video/s10001-fztv-3/index.m3u8
+#EXTINF:-1 tvg-name="东南卫视" tvg-logo="https://logo.wyfc.qzz.io/东南卫视.png" group-title="卫视",东南卫视
+http://8.138.7.223/tv/fjtv1.php?id=dnws
 #EXTINF:-1 tvg-name="江西卫视" tvg-logo="https://logo.wyfc.qzz.io/江西卫视.png" group-title="卫视",江西卫视
 http://112.27.5.218:9901/tsfile/live/faacts/0138_1.m3u8?key=txiptv&playlive=1&authid=0
 #EXTINF:-1 tvg-name="哈哈炫动" tvg-logo="https://logo.wyfc.qzz.io/哈哈炫动.png" group-title="少儿",哈哈炫动
@@ -35,17 +37,7 @@ http://43.152.224.209/qctv.fengshows.cn/live/0701pcc72.flv
 http://43.152.224.209/qctv.fengshows.cn/live/0701pin72.flv
 #EXTINF:-1 tvg-name="凤凰香港" tvg-logo="https://logo.wyfc.qzz.io/凤凰香港.png" group-title="凤凰",凤凰香港
 http://43.152.224.209/qctv.fengshows.cn/live/0701phk72.flv
-#EXTINF:-1 tvg-name="广东新闻" tvg-logo="https://logo.wyfc.qzz.io/广东新闻.png" group-title="新闻",广东新闻
-http://119.32.12.17:2901/udp/224.1.100.5:11111
 #EXTINF:-1 tvg-name="四川新闻" tvg-logo="https://logo.wyfc.qzz.io/四川新闻.png" group-title="新闻",四川新闻
 http://wouu.net:9977/udp/239.93.0.47:5140
 #EXTINF:-1 tvg-name="上海都市" tvg-logo="https://logo.wyfc.qzz.io/上海都市.png" group-title="新闻",上海都市
 http://bp-livetytv.bestv.cn/ch/bestvdspd.m3u8
-#EXTINF:-1 tvg-name="CHC家庭影院" tvg-logo="https://logo.wyfc.qzz.io/chc家庭影院.png" group-title="电影",CHC家庭影院
-http://122.228.73.138:2380/hw1live.rxip.sc96655.com.huan.tv/live/jbtygqCHCjtyyH265_4000.m3u8
-#EXTINF:-1 tvg-name="CHC家庭影院" tvg-logo="https://logo.wyfc.qzz.io/chc家庭影院.png" group-title="电影",CHC家庭影院
-http://58.19.38.162:9901/tsfile/live/1006_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="CHC动作电影" tvg-logo="https://logo.wyfc.qzz.io/chc动作电影.png" group-title="电影",CHC动作电影
-http://58.19.38.162:9901/tsfile/live/1005_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="CHC动作电影" tvg-logo="https://logo.wyfc.qzz.io/chc动作电影.png" group-title="电影",CHC动作电影
-http://122.228.73.138:2380/hw1live.rxip.sc96655.com.huan.tv/live/wqCHCdzdyH265_4000.m3u8
