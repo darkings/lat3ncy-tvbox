@@ -232,3 +232,64 @@ def test_jx_parse_media_usable_direct(monkeypatch):
         ),
     )
     assert jx._media_usable("https://cdn.example.com/real.mp4")
+
+
+def test_aggregate_live_segment_realtime_gate(monkeypatch):
+    import urllib.request
+
+    agg = _load_script("aggregate_live")
+    playlist = (
+        "#EXTM3U\n"
+        "#EXT-X-VERSION:3\n"
+        "#EXT-X-TARGETDURATION:3\n"
+        "#EXTINF:3.0,\n"
+        "seg_1.ts\n"
+        "#EXTINF:3.0,\n"
+        "seg_2.ts\n"
+    )
+
+    class _FastResp:
+        def read(self, n=-1):
+            if not hasattr(self, "_done"):
+                self._done = True
+                return b"TSDATA" * 100
+            return b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=5: _FastResp())
+    ok, reason = agg._probe_segment_realtime_ok("https://live.example.com/pl.m3u8", playlist, timeout=6.0)
+    assert ok, f"expected fast segment to pass, got: {reason}"
+
+    class _SlowResp:
+        def __init__(self):
+            self.calls = 0
+
+        def read(self, n=-1):
+            self.calls += 1
+            if self.calls == 1:
+                return b"A" * 1024
+            return b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    ticks = iter([100.0, 103.5, 103.6, 200.0, 200.1])
+    monkeypatch.setattr(agg.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=5: _SlowResp())
+    ok_slow, reason_slow = agg._probe_segment_realtime_ok("https://live.example.com/pl.m3u8", playlist, timeout=6.0)
+    assert not ok_slow and "segment_too_slow" in reason_slow
+
+    def _timeout(req, timeout=5):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _timeout)
+    ok_to, reason_to = agg._probe_segment_realtime_ok("https://live.example.com/pl.m3u8", playlist, timeout=6.0)
+    assert not ok_to and "segment_timeout_or_error" in reason_to

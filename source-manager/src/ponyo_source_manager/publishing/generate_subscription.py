@@ -563,6 +563,9 @@ ADULT_HOSTS: set[str] = {
     "api.heiapi.cc",
     "heiapi.cc",
     "slapibf.com",
+    "api.ddapi.cc",
+    "ddapi.cc",
+    "didizy.com",
 }
 
 

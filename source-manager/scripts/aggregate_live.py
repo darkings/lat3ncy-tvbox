@@ -195,6 +195,21 @@ EXTRA_SOURCES = [
         "name": "zhoujie IPv4",
         "url": "https://live.zhoujie218.top/tv/iptv4.m3u",
     },
+    {
+        "key": "aptv_ipv4",
+        "name": "APTV IPv4",
+        "url": "https://cdn.jsdelivr.net/gh/Kimentanm/aptv@master/m3u/iptv.m3u",
+    },
+    {
+        "key": "guovin_iptv_api",
+        "name": "Guovin IPTV API",
+        "url": "https://gh-proxy.com/https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u",
+    },
+    {
+        "key": "vbskycn_iptv4",
+        "name": "vbskycn IPv4",
+        "url": "https://gh-proxy.com/https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u",
+    },
 ]
 
 
@@ -511,6 +526,78 @@ def _probe_stream_header(url: str, timeout: int = 5) -> tuple[bool, str]:
     return True, ""
 
 
+def _probe_segment_realtime_ok(
+    playlist_url: str,
+    playlist_text: str,
+    timeout: float = 6.0,
+) -> tuple[bool, str]:
+    """实测 HLS 直播最新媒体分片下载耗时，拦截“3s 切片需下 17-36s”的慢死卡顿源。"""
+    import urllib.parse
+    import urllib.request
+
+    text = str(playlist_text or "")
+    cur_url = str(playlist_url or "")
+    if "#EXTM3U" not in text:
+        return True, ""
+
+    # 支持主清单 -> 嵌套子 M3U8（最多展开 2 层）
+    for _ in range(2):
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        entries = [ln for ln in lines if not ln.startswith("#")]
+        if not entries:
+            return True, ""
+        if "#EXT-X-STREAM-INF" in text:
+            sub_url = urllib.parse.urljoin(cur_url, entries[0])
+            try:
+                sub_text = net.fetch_text(sub_url, timeout=int(min(5, timeout)), limiter=None) or ""
+            except Exception:
+                return True, ""
+            if not sub_text:
+                return True, ""
+            cur_url = sub_url
+            text = sub_text
+            continue
+        break
+
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    m_td = re.search(r"#EXT-X-TARGETDURATION:(\d+(?:\.\d+)?)", text)
+    if not m_td:
+        return True, ""
+    target_dur = float(m_td.group(1))
+    if target_dur <= 0:
+        return True, ""
+
+    media_segs = [ln for ln in lines if not ln.startswith("#")]
+    if not media_segs:
+        return True, ""
+    seg_url = urllib.parse.urljoin(cur_url, media_segs[-1])
+    if not seg_url.lower().startswith(("http://", "https://")):
+        return True, ""
+
+    budget = min(float(timeout), max(2.0, target_dur * 0.95))
+    req = urllib.request.Request(seg_url, headers={"User-Agent": "okhttp/3.8.1"})
+    t0 = time.monotonic()
+    try:
+        with urllib.request.urlopen(req, timeout=budget + 0.5) as resp:
+            total_bytes = 0
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if time.monotonic() - t0 > budget:
+                    return False, f"segment_too_slow:{time.monotonic() - t0:.2f}s>target{target_dur:.1f}s"
+    except Exception as exc:
+        return False, f"segment_timeout_or_error:{type(exc).__name__}"
+
+    elapsed = time.monotonic() - t0
+    if elapsed > target_dur * 0.95:
+        return False, f"segment_too_slow:{elapsed:.2f}s>target{target_dur:.1f}s"
+    if total_bytes <= 0:
+        return False, "segment_empty"
+    return True, ""
+
+
 def probe_route(url: str, extinf: str, timeout: int = 8,
                 ffprobe_timeout: int = 6,
                 max_latency_ms: int = 5000,
@@ -525,7 +612,7 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
     ok = res.get("success") == 1
     if host_tracker is not None:
         host_tracker.record(url, ok)
-    if ok and max_latency_ms > 0 and latency > max_latency_ms * 2:
+    if ok and max_latency_ms > 0 and latency > int(max_latency_ms * 1.5):
         return None
 
     # 拒绝伪装成 php/api 的静态 MP4 或非直播流（如 hnws4k 返回 video/mp4 ftypisom）
@@ -543,6 +630,9 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
             playlist_text = net.fetch_text(url, timeout=5, limiter=None) or ""
             if playlist_text:
                 if _is_stale_or_vod_playlist(playlist_text):
+                    return None
+                seg_ok, _seg_reason = _probe_segment_realtime_ok(url, playlist_text, timeout=6.0)
+                if not seg_ok:
                     return None
                 tier = parse_m3u8_resolution(playlist_text)
         except Exception:
@@ -568,6 +658,8 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
         }
 
     if is_trusted_host(url):
+        if max_latency_ms > 0 and latency > max_latency_ms:
+            return None
         # 参数选台中转(如 tl.php?id=xxx): 服务器 403 无法校验内容, 且实测存在
         # 后端丢 id 导致所有台同一画面的串台问题, 单独标 relay 排到 candidate 之后。
         relay = is_relay_select_url(url)

@@ -181,12 +181,13 @@ def plan_round(
     last_probed: dict[str, str] | None = None,
     priority_fps: set[str] | None = None,
     priority_tiers: dict[str, int] | None = None,
-    reserved_ratio: float = 0.30,
+    reserved_ratio: float = 0.50,
 ) -> dict:
     """为本轮挑选要探测的源。
 
-    桶内按 (last_probed_at IS NOT NULL, last_probed_at ASC, fingerprint ASC) 排序，
-    确保从未探测和最久未探测的源优先，防止 P0 中超过预算的死源永久饿死活源。
+    桶内优先选择已覆盖时段更多（如已覆盖 2 个时段、只差 1 个即可达标 MIN_SLOTS_REQUIRED=3）的源，
+    再按 (last_probed_at IS NOT NULL, last_probed_at ASC, fingerprint ASC) 公平轮转，
+    防止 P0 中超过预算的 0 时段死源永久饿死即将晋级的活跃源。
     传入 priority_fps 或 priority_tiers 时，固定预留 reserved_ratio 比例预算给
     allow 与活跃源，并按 tier（allow > 高分候选 > 功能通过 > 连通活跃）排序。
     """
@@ -203,8 +204,11 @@ def plan_round(
             return (1 if last_probed.get(fp) else 0, last_probed.get(fp) or "", fp)
         return (0, "", fp)
 
+    def fill_key(fp: str) -> tuple:
+        return (-len(covered.get(fp, set())), sort_key(fp))
+
     for prio in buckets:
-        buckets[prio].sort(key=sort_key)
+        buckets[prio].sort(key=fill_key if prio == PRIO_FILL_GAP else sort_key)
 
     selected: list[str] = []
     selected_set: set[str] = set()
@@ -217,6 +221,7 @@ def plan_round(
             key=lambda fp: (
                 priority_tiers.get(fp, 99) if priority_tiers else 0,
                 classify_priority(covered.get(fp, set()), timeslot),
+                -len(covered.get(fp, set())),
                 sort_key(fp),
             )
         )

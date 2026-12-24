@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -579,12 +580,22 @@ def run_scan(
     now=None,
     jar_only: bool = False,
     scope: str = "all",
+    fetch_deadline_seconds: float | None = None,
 ) -> dict:
     if assert_no_proxy():
         raise SystemExit("代理环境变量非空，安全扫描中止（需无代理）。")
     now = now or datetime.now(timezone.utc).isoformat()
+    if fetch_deadline_seconds is None:
+        env_dl = os.environ.get("PONYO_SCAN_FETCH_DEADLINE_SECONDS", "").strip()
+        if env_dl:
+            try:
+                fetch_deadline_seconds = float(env_dl)
+            except ValueError:
+                fetch_deadline_seconds = 1800.0
+        else:
+            fetch_deadline_seconds = 1800.0 if scope == "all" else SCAN_FETCH_DEADLINE_SECONDS
     # 扫描总预算从进入 run_scan 起算，给写库/出报告留出余量。
-    scan_deadline_monotonic = time.monotonic() + SCAN_FETCH_DEADLINE_SECONDS
+    scan_deadline_monotonic = time.monotonic() + float(fetch_deadline_seconds)
     rules = load_rules(rules_path)
     try:
         allow_hosts = set(json.loads(Path(allowlist_path).read_text(encoding="utf-8")))
@@ -1158,6 +1169,12 @@ def main() -> None:
         default="all",
         help="active: 仅扫描 allow/新增24h/近期活跃源；all: 全量扫描",
     )
+    p.add_argument(
+        "--fetch-deadline",
+        type=float,
+        default=None,
+        help="网络抓取阶段软截止秒数（预留写库与出报告时间）",
+    )
     a = p.parse_args()
     print(
         json.dumps(
@@ -1168,6 +1185,7 @@ def main() -> None:
                 a.report,
                 jar_only=a.jar_only,
                 scope=a.scope,
+                fetch_deadline_seconds=a.fetch_deadline,
             ),
             ensure_ascii=False,
         )
