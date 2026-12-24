@@ -28,6 +28,7 @@ _WEBDAV_HINT = re.compile(
 PURE_ADULT_HOST_SUBSTRINGS = (
     "apidanaizi",
     "shayuzy",
+    "shayuapi",
     "jkunzyapi",
     "slapibf",
     "dadiapi",

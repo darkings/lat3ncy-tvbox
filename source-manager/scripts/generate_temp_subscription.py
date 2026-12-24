@@ -440,7 +440,7 @@ def clean_name(name: str) -> str:
     n = _LATENCY_SUFFIX_RE.sub("", n)
     n = _COUNT_SUFFIX_RE.sub("", n)
     n = re.sub(r"┃", "-", n)
-    n = re.sub(r"\s+", " ", n).strip(" -·•")
+    n = re.sub(r"\s+", " ", n).strip(" -·•|｜")
     return n
 
 
@@ -636,6 +636,9 @@ BLOCKED_HOSTS = {
     "mujiziyuan.com",
     "hgyx.vip",
     "agentos-app.run",
+    "shayuapi.com",
+    "shayuzy.com",
+    "19q.cc",
 }
 
 # 已确认失效的 MacCMS 域名（飘零/速博/无忧/官采）

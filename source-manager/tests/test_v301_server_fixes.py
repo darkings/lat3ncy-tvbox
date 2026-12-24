@@ -32,8 +32,11 @@ def test_adult_and_blocked_hosts():
     assert is_adult_source("正常源", "https://xingba222.com/api.php/provide/vod/") is True
     assert is_adult_source("正常源", "https://jipinvip.com/api.php/provide/vod/") is True
     assert is_adult_source("正常源", "https://mujiziyuan07.com/api.php/provide/vod/") is True
+    assert is_adult_source("鲨鱼资源·直连", "http://shayuapi.com/api.php/provide/vod/") is True
 
     assert gts._is_blocked_host("https://xingba222.com/api.php/provide/vod/") is True
+    assert gts._is_blocked_host("http://shayuapi.com/api.php/provide/vod/") is True
+    assert gts._is_blocked_host("https://19q.cc/api.php/provide/vod") is True
     assert gts._is_blocked_host("https://sub.jipinvip.com/api.php/provide/vod/") is True
     assert gts._is_blocked_host("https://mujiziyuan00.com/api.php/provide/vod/") is True
     assert gts._is_blocked_host("https://hgyx.vip/api.php/provide/vod/") is True
