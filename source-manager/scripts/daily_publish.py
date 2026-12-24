@@ -102,9 +102,15 @@ def validate(data: dict) -> str:
     if not sites:
         raise RuntimeError("订阅为空")
     for s in sites:
-        jar = str(s.get("jar", "") or "")
+        name = s.get("name") or s.get("key")
+        jar = str(s.get("jar", "") or "").lower()
         if "127.0.0.1" in jar or "localhost" in jar:
-            raise RuntimeError(f"订阅含本机 jar: {s.get('name')}")
+            raise RuntimeError(f"订阅含本机 jar: {name}")
+        api = str(s.get("api", "") or "").lower()
+        if "127.0.0.1" in api or "localhost" in api or "[::1]" in api:
+            raise RuntimeError(f"订阅含本机不可达 api: {name} ({api})")
+        if not isinstance(s.get("type"), int) or isinstance(s.get("type"), bool):
+            raise RuntimeError(f"订阅含非法 type 字段: {name} ({s.get('type')!r})")
     tool = sum(1 for s in sites if s.get("key") in ("drpy_js_豆瓣", "配置中心", "本地"))
     vod = len(sites) - tool
     return f"总源 {len(sites)}（工具 {tool} + 点播 {vod}）"
