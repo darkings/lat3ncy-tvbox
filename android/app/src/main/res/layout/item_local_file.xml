@@ -17,7 +17,7 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:singleLine="true"
-        android:textColor="@color/md3_tertiary"
+        android:textColor="@color/ponyo_gold"
         android:textSize="@dimen/ts_22" />
 
     <TextView

@@ -2,14 +2,14 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
-    android:layout_height="@dimen/vs_44"
+    android:layout_height="@dimen/vs_34"
     android:background="@drawable/shape_detail_route"
     android:clickable="true"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:focusable="true"
-    android:paddingStart="@dimen/vs_16"
-    android:paddingEnd="@dimen/vs_16">
+    android:paddingStart="@dimen/vs_10"
+    android:paddingEnd="@dimen/vs_10">
 
     <LinearLayout
         android:layout_width="wrap_content"
@@ -29,8 +29,7 @@
             android:maxLines="1"
             android:singleLine="true"
             android:textColor="@color/cinema_secondary_btn_text"
-            android:textSize="@dimen/ts_18"
-            android:textStyle="bold"
+            android:textSize="@dimen/ts_14"
             tools:text="线路一" />
 
         <TextView
@@ -51,10 +50,10 @@
     <!-- Ponyo Coral active route underline -->
     <View
         android:id="@+id/stateRail"
-        android:layout_width="@dimen/vs_26"
-        android:layout_height="3dp"
+        android:layout_width="@dimen/vs_20"
+        android:layout_height="2dp"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="3dp"
+        android:layout_marginBottom="2dp"
         android:background="@drawable/state_rail_primary"
         android:visibility="invisible" />
 </FrameLayout>

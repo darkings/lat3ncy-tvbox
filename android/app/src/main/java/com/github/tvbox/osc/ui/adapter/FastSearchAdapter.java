@@ -21,11 +21,11 @@ import java.util.ArrayList;
 
 import me.jessyan.autosize.utils.AutoSizeUtils;
 
-/** Aggregated search results use the same poster card as normal search results. */
+/** 聚合搜索 5 列海报卡：底部黑渐变遮罩内嵌片名 + 来源名，左上角显示清晰度轻角标。 */
 public class FastSearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
     private static final String TAG = "FastSearchAdapter";
-    private static final int POSTER_WIDTH = 172;
-    private static final int POSTER_HEIGHT = 258;
+    private static final int POSTER_WIDTH = 224;
+    private static final int POSTER_HEIGHT = 336;
 
     public FastSearchAdapter() {
         super(R.layout.item_search, new ArrayList<>());
@@ -37,15 +37,30 @@ public class FastSearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
         SourceBean source = item == null ? null : ApiConfig.get().getSource(item.sourceKey);
         String sourceName = source == null ? "来源" : source.getName();
-        setOptional(helper.getView(R.id.tvSite), sourceName);
+
+        // 来源名下移至底部遮罩副标行，避免左上角与底部重复
+        TextView siteBadge = helper.getView(R.id.tvSite);
+        if (siteBadge != null) {
+            siteBadge.setText("");
+            siteBadge.setVisibility(View.GONE);
+        }
+
         PosterCardLayout.apply(helper.itemView, meta);
+        TextView noteView = helper.getView(R.id.tvNote);
+        if (noteView != null) {
+            noteView.setText(sourceName);
+            noteView.setVisibility(View.VISIBLE);
+        }
         helper.itemView.setSelected(false);
         helper.itemView.setContentDescription(meta.contentDescription + "，来源 " + sourceName);
 
-        // 右上角清晰度角标：当前源对该片的实测清晰度（异步查询，命中才显示）
-        QualityBadge.bind(helper.getView(R.id.tvQuality),
-                item == null ? "" : item.sourceKey,
-                item == null ? "" : item.name);
+        // 左上角清晰度角标：优先显示实测清晰度（异步查询，命中才显示）
+        TextView qualityView = helper.getView(R.id.tvQuality);
+        if (qualityView != null) {
+            QualityBadge.bind(qualityView,
+                    item == null ? "" : item.sourceKey,
+                    item == null ? "" : item.name);
+        }
 
         ImageView imageView = helper.getView(R.id.ivThumb);
         int width = AutoSizeUtils.mm2px(mContext, POSTER_WIDTH);
@@ -57,16 +72,6 @@ public class FastSearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         } else {
             Log.d(TAG, "empty image for item: " + meta.title);
             imageView.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(width, height, radius));
-        }
-    }
-
-    private static void setOptional(TextView view, String value) {
-        if (TextUtils.isEmpty(value)) {
-            view.setText("");
-            view.setVisibility(View.GONE);
-        } else {
-            view.setText(value);
-            view.setVisibility(View.VISIBLE);
         }
     }
 }

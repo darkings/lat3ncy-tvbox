@@ -1,245 +1,360 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Search Input page structurally aligned with p04_search_input.png; left column stretches flush to bottom -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/md3_surface"
+    android:background="@drawable/bg_cinema_library_bg"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:orientation="horizontal">
+    android:orientation="vertical"
+    android:paddingLeft="@dimen/vs_40"
+    android:paddingTop="@dimen/vs_24"
+    android:paddingRight="@dimen/vs_40"
+    android:paddingBottom="@dimen/vs_24">
 
+    <!-- Top Header: 全源搜索 + 默认并发全部 N 个可用源  |  [手机扫码输入] -->
     <LinearLayout
-        android:layout_width="@dimen/md3_search_panel_width"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="@dimen/md3_search_content_gap">
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="@dimen/vs_18"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/md3_search_action_gap"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
+            android:text="全源搜索"
+            android:textColor="@color/md3_on_surface"
+            android:textSize="@dimen/ts_22"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvSearchCheckboxBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/vs_30"
+            android:layout_marginStart="@dimen/vs_14"
+            android:background="@drawable/button_detail_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingLeft="@dimen/vs_12"
+            android:paddingRight="@dimen/vs_12"
+            android:text="默认并发全部可用源"
+            android:textColor="@color/cinema_secondary_btn_text"
+            android:textSize="@dimen/ts_13" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnRemoteSearch"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/vs_32"
+            android:background="@drawable/button_detail_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingLeft="@dimen/vs_16"
+            android:paddingRight="@dimen/vs_16"
+            android:text="手机扫码输入"
+            android:textColor="@color/cinema_secondary_btn_text"
+            android:textSize="@dimen/ts_13" />
+    </LinearLayout>
+
+    <!-- Main 2-column area: Left 44% fills full height top-to-bottom aligned with right trending posters -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <!-- Left column (44%): Dark translucent glass keypad panel spanning full height flush with right trending -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="@dimen/vs_28"
+            android:layout_weight="44"
+            android:background="@drawable/bg_search_keypad_panel"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingLeft="@dimen/vs_18"
+            android:paddingTop="@dimen/vs_18"
+            android:paddingRight="@dimen/vs_18"
+            android:paddingBottom="@dimen/vs_18">
 
             <TextView
-                android:id="@+id/tvSearchCheckboxBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/md3_search_section_height"
-                android:background="@drawable/shape_search_row"
-                android:focusable="true"
-                android:nextFocusDown="@id/etSearch"
-                android:gravity="center"
-                android:text="指定搜索源"
-                android:textColor="@color/md3_action_text"
-                android:textSize="@dimen/ts_20" />
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/vs_10"
+                android:text="拼音首字母检索 · 方向键输入"
+                android:textColor="#80FFFFFF"
+                android:textSize="@dimen/ts_12" />
 
             <EditText
                 android:id="@+id/etSearch"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/md3_button_height"
-                android:layout_marginTop="@dimen/md3_search_action_gap"
+                android:layout_height="@dimen/vs_50"
+                android:layout_marginBottom="@dimen/vs_14"
                 android:background="@drawable/input_search"
-                android:hint="请输入要搜索的内容"
+                android:hint="输入片名或拼音首字母"
+                android:imeOptions="actionSearch"
                 android:inputType="text"
-                android:imeOptions="actionDone"
                 android:maxLines="1"
-                android:nextFocusDown="@id/tvSearch"
+                android:nextFocusDown="@id/keyBoardRoot"
                 android:nextFocusUp="@id/tvSearchCheckboxBtn"
-                android:paddingLeft="@dimen/md3_space_3"
-                android:paddingRight="@dimen/md3_space_3"
+                android:paddingLeft="@dimen/vs_16"
+                android:paddingRight="@dimen/vs_16"
                 android:textColor="@color/md3_on_surface"
                 android:textColorHint="@color/md3_on_surface_variant"
-                android:textSize="@dimen/ts_20" />
+                android:textSize="@dimen/ts_15" />
 
+            <!-- 6x6 36-key keyboard with refined ~1.42:1 horizontal rounded rectangle keys -->
+            <com.github.tvbox.osc.ui.tv.widget.SearchKeyboard
+                android:id="@+id/keyBoardRoot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <!-- Bottom 3-button row flush with bottom edge aligned to right trending shelf: [退格] [清空] [搜索] -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/md3_button_height"
-                android:layout_marginTop="@dimen/md3_search_action_gap"
+                android:layout_height="@dimen/vs_44"
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/tvSearch"
+                    android:id="@+id/tvKeyBackspace"
                     android:layout_width="0dp"
-                    android:layout_height="@dimen/md3_button_height"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="@dimen/vs_10"
                     android:layout_weight="1"
-                    android:background="@drawable/button_search_primary"
+                    android:background="@drawable/button_search_secondary"
+                    android:clickable="true"
                     android:focusable="true"
-                    android:nextFocusDown="@id/keyBoardRoot"
-                    android:nextFocusRight="@id/tvClear"
-                    android:nextFocusUp="@id/etSearch"
                     android:gravity="center"
-                    android:text="搜索"
-                    android:textColor="@color/md3_primary_button_text"
-                    android:textSize="@dimen/ts_20" />
-
-                <Space
-                    android:layout_width="@dimen/md3_search_action_gap"
-                    android:layout_height="wrap_content" />
+                    android:includeFontPadding="false"
+                    android:nextFocusRight="@id/tvClear"
+                    android:nextFocusUp="@id/keyBoardRoot"
+                    android:text="退格"
+                    android:textColor="@color/cinema_secondary_btn_text"
+                    android:textSize="@dimen/ts_14" />
 
                 <TextView
                     android:id="@+id/tvClear"
                     android:layout_width="0dp"
-                    android:layout_height="@dimen/md3_button_height"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="@dimen/vs_10"
                     android:layout_weight="1"
                     android:background="@drawable/button_search_secondary"
+                    android:clickable="true"
                     android:focusable="true"
-                    android:nextFocusLeft="@id/tvSearch"
-                    android:nextFocusUp="@id/etSearch"
                     android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:nextFocusLeft="@id/tvKeyBackspace"
+                    android:nextFocusRight="@id/tvSearch"
+                    android:nextFocusUp="@id/keyBoardRoot"
                     android:text="清空"
                     android:textColor="@color/cinema_secondary_btn_text"
-                    android:textSize="@dimen/ts_20" />
+                    android:textSize="@dimen/ts_14" />
+
+                <TextView
+                    android:id="@+id/tvSearch"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/button_search_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:nextFocusLeft="@id/tvClear"
+                    android:nextFocusUp="@id/keyBoardRoot"
+                    android:text="搜索"
+                    android:textColor="@color/md3_primary_button_text"
+                    android:textSize="@dimen/ts_14" />
+            </LinearLayout>
+
+            <!-- Hidden legacy remote QR container kept for compatibility -->
+            <LinearLayout
+                android:id="@+id/remoteRoot"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvAddress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+
+                <ImageView
+                    android:id="@+id/ivQRCode"
+                    android:layout_width="1dp"
+                    android:layout_height="1dp" />
             </LinearLayout>
         </LinearLayout>
 
-        <com.github.tvbox.osc.ui.tv.widget.SearchKeyboard
-            android:id="@+id/keyBoardRoot"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+        <!-- Right column (56%): FrameLayout separates normal content from legacy LoadSir-wrapped llLayout -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="56"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
-        <LinearLayout
-            android:id="@+id/remoteRoot"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvAddress"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="@dimen/md3_search_content_gap"
-                android:gravity="center_horizontal"
-                android:lineSpacingMultiplier="1.4"
-                android:textColor="@color/md3_on_surface"
-                android:textSize="@dimen/ts_20" />
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/ivQRCode"
-                android:layout_width="@dimen/md3_search_qr_size"
-                android:layout_height="@dimen/md3_search_qr_size"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="@dimen/md3_search_qr_margin"
-                tools:ignore="InOrMmUsage" />
-        </LinearLayout>
-    </LinearLayout>
+                <!-- Hot Search section (strictly clipped to 2 rows x 4 cols) -->
+                <LinearLayout
+                    android:id="@+id/llWord"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/vs_14"
+                    android:clipChildren="true"
+                    android:clipToPadding="true"
+                    android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/llWord"
-        android:layout_width="@dimen/md3_search_word_panel_width"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingTop="@dimen/md3_search_content_gap"
-        android:paddingBottom="@dimen/md3_search_content_gap">
+                    <TextView
+                        android:id="@+id/wordSwitch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/vs_8"
+                        android:text="大家都在搜"
+                        android:textColor="@color/md3_on_surface_variant"
+                        android:textSize="@dimen/ts_13" />
 
-        <TextView
-            android:id="@+id/wordSwitch"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/md3_search_section_height"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="@dimen/md3_search_action_gap"
-            android:background="@drawable/shape_search_row"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="热词 | 历史"
-            android:textColor="@color/md3_action_text"
-            android:textSize="@dimen/ts_20"
-            android:textStyle="normal" />
+                    <com.owen.tvrecyclerview.widget.TvRecyclerView
+                        android:id="@+id/mGridViewWord"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipChildren="true"
+                        android:clipToPadding="true"
+                        app:tv_horizontalSpacingWithMargins="@dimen/vs_10"
+                        app:tv_selectedItemIsCentered="false"
+                        app:tv_verticalSpacingWithMargins="@dimen/vs_8" />
+                </LinearLayout>
 
-        <com.owen.tvrecyclerview.widget.TvRecyclerView
-            android:id="@+id/mGridViewWord"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            app:tv_horizontalSpacingWithMargins="@dimen/md3_search_grid_gap"
-            app:tv_selectedItemIsCentered="true"
-            app:tv_verticalSpacingWithMargins="@dimen/md3_search_word_gap" />
-    </LinearLayout>
+                <!-- Search History section -->
+                <LinearLayout
+                    android:id="@+id/llHistoryWord"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/vs_12"
+                    android:clipChildren="true"
+                    android:clipToPadding="true"
+                    android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/llHistoryWord"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginLeft="@dimen/md3_search_history_offset"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:orientation="vertical"
-        android:paddingTop="@dimen/md3_search_content_gap"
-        android:paddingBottom="@dimen/md3_search_content_gap"
-        android:visibility="gone">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/vs_8"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/md3_button_height"
-            android:gravity="top"
-            android:orientation="horizontal">
+                        <TextView
+                            android:id="@+id/tvHistoryTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="搜索历史"
+                            android:textColor="@color/md3_on_surface_variant"
+                            android:textSize="@dimen/ts_13" />
 
-            <TextView
-                android:id="@+id/tvHistoryTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/md3_search_section_height"
-                android:gravity="center_vertical"
-                android:letterSpacing="0.08"
-                android:text="历  史"
-                android:textColor="@color/md3_on_surface"
-                android:textSize="@dimen/ts_22"
-                android:textStyle="bold" />
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
 
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
+                        <ImageView
+                            android:id="@+id/tvHistoryClear"
+                            android:layout_width="@dimen/vs_30"
+                            android:layout_height="@dimen/vs_30"
+                            android:background="@drawable/shape_home_action_focus"
+                            android:focusable="true"
+                            android:padding="@dimen/vs_6"
+                            android:src="@drawable/icon_delete"
+                            app:tint="@color/md3_icon_tint" />
+                    </LinearLayout>
 
-            <ImageView
-                android:id="@+id/tvHistoryClear"
-                android:layout_width="@dimen/vs_38"
-                android:layout_height="@dimen/vs_38"
-                android:layout_marginRight="@dimen/md3_search_content_gap"
-                android:background="@drawable/shape_home_action_focus"
-                android:focusable="true"
-                android:padding="@dimen/vs_8"
-                android:src="@drawable/icon_delete"
-                app:tint="@color/md3_icon_tint" />
-        </LinearLayout>
+                    <GridLayout
+                        android:id="@+id/historyWordGrid"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:columnCount="4" />
+                </LinearLayout>
 
-        <GridLayout
-            android:id="@+id/historyWordGrid"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/md3_search_action_gap"
-            android:columnCount="3"
-            android:clipChildren="false"
-            android:clipToPadding="false" />
-    </LinearLayout>
+                <Space
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
 
-    <LinearLayout
-        android:id="@+id/llLayout"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginLeft="@dimen/md3_search_action_gap"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:paddingTop="@dimen/md3_search_action_gap"
-        android:paddingRight="@dimen/md3_search_content_gap"
-        android:paddingBottom="@dimen/md3_search_action_gap">
+                <!-- Trending Movies 4-column poster shelf flush with bottom edge -->
+                <LinearLayout
+                    android:id="@+id/llSearchTrending"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="vertical">
 
-        <com.owen.tvrecyclerview.widget.TvRecyclerView
-            android:id="@+id/mGridView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:paddingLeft="@dimen/vs_30"
-            android:paddingTop="@dimen/vs_20"
-            android:paddingRight="@dimen/vs_16"
-            android:paddingBottom="@dimen/vs_16"
-            android:visibility="invisible"
-            app:tv_horizontalSpacingWithMargins="@dimen/md3_search_grid_gap"
-            app:tv_selectedItemIsCentered="true"
-            app:tv_verticalSpacingWithMargins="@dimen/md3_search_grid_gap" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/vs_10"
+                        android:text="热门影片"
+                        android:textColor="@color/md3_on_surface_variant"
+                        android:textSize="@dimen/ts_13" />
+
+                    <com.owen.tvrecyclerview.widget.TvRecyclerView
+                        android:id="@+id/rvSearchHotPosters"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/vs_234"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        app:tv_horizontalSpacingWithMargins="@dimen/vs_14"
+                        app:tv_selectedItemIsCentered="false" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Legacy non-aggregate results container overlaid cleanly so LoadLayout never pushes trending up -->
+            <LinearLayout
+                android:id="@+id/llLayout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.owen.tvrecyclerview.widget.TvRecyclerView
+                    android:id="@+id/mGridView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:visibility="invisible"
+                    app:tv_horizontalSpacingWithMargins="@dimen/md3_search_grid_gap"
+                    app:tv_selectedItemIsCentered="true"
+                    app:tv_verticalSpacingWithMargins="@dimen/md3_search_grid_gap" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

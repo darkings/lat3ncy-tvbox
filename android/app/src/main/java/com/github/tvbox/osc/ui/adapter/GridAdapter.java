@@ -19,8 +19,8 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** Grid cards use the shared 2:3 poster contract; list mode stays a text-row variant. */
 public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 172;
-    private static final int POSTER_HEIGHT = 258;
+    private static final int POSTER_WIDTH = 184;
+    private static final int POSTER_HEIGHT = 276;
     private static final int POSTER_RADIUS_DP = 14;
 
     private boolean mShowList;

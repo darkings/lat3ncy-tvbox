@@ -101,8 +101,8 @@ public class ExoPlayer extends ExoMediaPlayer {
         super.setLiveMode(isLive);
         if (isLive) {
             setLoadControl(new DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(10_000, 30_000, 2_000, 4_000)
-                    .setTargetBufferBytes(48 * 1024 * 1024)
+                    .setBufferDurationsMs(6_000, 20_000, 1_200, 2_000)
+                    .setTargetBufferBytes(32 * 1024 * 1024)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .setBackBuffer(0, false)
                     .build());

@@ -24,8 +24,8 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** Search result adapter: lite mode uses a structured result row; normal mode is a shared poster card. */
 public class SearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 172;
-    private static final int POSTER_HEIGHT = 258;
+    private static final int POSTER_WIDTH = 184;
+    private static final int POSTER_HEIGHT = 276;
 
     public SearchAdapter() {
         super(Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0
@@ -48,8 +48,18 @@ public class SearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder>
             return;
         }
 
-        setOptional(helper.getView(R.id.tvSite), sourceName);
+        // 来源名下移至海报内部底部渐变遮罩副标行
+        TextView siteBadge = helper.getView(R.id.tvSite);
+        if (siteBadge != null) {
+            siteBadge.setText("");
+            siteBadge.setVisibility(View.GONE);
+        }
         PosterCardLayout.apply(helper.itemView, meta);
+        TextView noteView = helper.getView(R.id.tvNote);
+        if (noteView != null) {
+            noteView.setText(sourceName);
+            noteView.setVisibility(View.VISIBLE);
+        }
         helper.itemView.setSelected(false);
         helper.itemView.setContentDescription(meta.contentDescription + "，来源 " + sourceName);
 

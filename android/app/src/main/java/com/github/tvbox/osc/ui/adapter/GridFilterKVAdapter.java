@@ -52,7 +52,7 @@ public class GridFilterKVAdapter extends BaseQuickAdapter<String, BaseViewHolder
         value.setBackgroundResource(isSelected
                 ? R.drawable.md3_filter_value_selected : R.drawable.md3_filter_value);
         value.setTextColor(ContextCompat.getColor(helper.itemView.getContext(),
-                isSelected ? R.color.md3_on_primary : R.color.md3_on_surface));
+                isSelected ? R.color.md3_primary : R.color.md3_on_surface));
         value.getPaint().setFakeBoldText(isSelected);
     }
 }

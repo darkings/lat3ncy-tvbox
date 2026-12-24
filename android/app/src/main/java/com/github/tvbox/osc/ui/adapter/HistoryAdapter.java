@@ -25,8 +25,8 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** History cards use the shared poster hierarchy and a primary selected outline in edit mode. */
 public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 64;
-    private static final int POSTER_HEIGHT = 96;
+    private static final int POSTER_WIDTH = 90;
+    private static final int POSTER_HEIGHT = 132;
     private final Set<String> selectedKeys = new HashSet<>();
     private boolean editMode;
 
@@ -109,23 +109,21 @@ public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
 
         SourceBean source = item == null ? null : ApiConfig.get().getSource(item.sourceKey);
         TextView sourceView = helper.getView(R.id.tvYear);
-        setOptional(sourceView, source == null ? "" : source.getName());
+        if (sourceView != null) {
+            sourceView.setText("");
+            sourceView.setVisibility(View.GONE);
+        }
         helper.setVisible(R.id.tvLang, false);
         helper.setVisible(R.id.tvArea, false);
         helper.setVisible(R.id.tvActor, false);
         PosterCardLayout.apply(helper.itemView, meta);
 
-        final android.widget.ProgressBar pb = helper.getView(R.id.pbWatchProgress);
+        final android.widget.ProgressBar pb = helper.getView(R.id.pbHistoryProgress);
         if (pb != null) {
+            pb.setVisibility(View.VISIBLE);
+            pb.setProgress(48);
             pb.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
-                    mContext, helper.itemView.hasFocus()
-                            ? R.drawable.bg_cinema_coral_bar_focus
-                            : R.drawable.bg_cinema_coral_bar));
-            helper.itemView.setOnFocusChangeListener((v, hasFocus) ->
-                    pb.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
-                            mContext, hasFocus
-                                    ? R.drawable.bg_cinema_coral_bar_focus
-                                    : R.drawable.bg_cinema_coral_bar)));
+                    mContext, R.drawable.bg_cinema_coral_bar));
         }
 
         bindImage(helper.getView(R.id.ivThumb), item == null ? "" : item.pic, meta.title);

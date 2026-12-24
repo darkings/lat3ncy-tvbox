@@ -85,7 +85,7 @@ public class SelectDialogAdapter<T> extends ListAdapter<T, SelectDialogAdapter.S
         String name = dialogInterface.getDisplay(value);
         TextView view = holder.itemView.findViewById(R.id.tvName);
         if (position == select) {
-view.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.md3_tertiary));
+view.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.md3_primary));
             view .setTypeface(Typeface.defaultFromStyle(Typeface.BOLD));
         }else {
 view.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.md3_on_surface));

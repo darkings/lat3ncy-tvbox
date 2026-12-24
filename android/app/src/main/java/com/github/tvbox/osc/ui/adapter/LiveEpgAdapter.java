@@ -49,7 +49,7 @@ public class LiveEpgAdapter extends BaseQuickAdapter<Epginfo, BaseViewHolder> {
         int onSurfaceColor = ContextCompat.getColor(mContext, R.color.md3_on_surface);
         int primaryColor = ContextCompat.getColor(mContext, R.color.md3_primary);
         int onPrimaryColor = ContextCompat.getColor(mContext, R.color.md3_on_primary);
-        int onTertiaryColor = ContextCompat.getColor(mContext, R.color.md3_on_tertiary);
+        int onTertiaryColor = ContextCompat.getColor(mContext, R.color.md3_primary);
         boolean selected = value.index == selectedEpgIndex;
         holder.itemView.setSelected(selected);
         holder.<View>getView(R.id.stateRail).setVisibility(selected ? View.VISIBLE : View.INVISIBLE);

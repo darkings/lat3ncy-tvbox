@@ -3,9 +3,8 @@
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="14dp" />
-            <solid android:color="@color/md3_focus_fill" />
-            <stroke android:width="2dp" android:color="@color/cinema_focus_halo" />
-        </shape>
+            <solid android:color="#38F1A494" />
+</shape>
     </item>
     <item>
         <shape android:shape="rectangle">

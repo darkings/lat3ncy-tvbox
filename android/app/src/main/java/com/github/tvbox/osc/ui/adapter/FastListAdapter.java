@@ -11,33 +11,18 @@ import com.github.tvbox.osc.R;
 
 import java.util.ArrayList;
 
-/**
- * 快速搜索左侧源列表。
- * 直接复用设置页左边栏 item_setting_menu：等宽行、浅焦点底、左侧 stateRail。
- */
+/** 顶部横向源筛选胶囊适配器（对齐原型 p05_search_results.png）。 */
 public class FastListAdapter extends BaseQuickAdapter<String, BaseViewHolder> {
     private String selectedName = "\u5168\u90e8";
 
     public FastListAdapter() {
-        // 不再用搜索芯片布局，和设置页左侧菜单同一套 item
-        super(R.layout.item_setting_menu, new ArrayList<>());
+        super(R.layout.item_fast_source_pill, new ArrayList<>());
     }
 
     @Override
     protected void convert(BaseViewHolder helper, String item) {
         helper.setText(R.id.tvName, item);
-        View itemView = helper.itemView;
-        // 子 TextView 不抢焦点，避免嵌套焦点把 DPAD 右移带偏
-        if (itemView instanceof ViewGroup) {
-            ((ViewGroup) itemView).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        }
-        TextView textView = helper.getView(R.id.tvName);
-        if (textView != null) {
-            textView.setFocusable(false);
-            textView.setDuplicateParentStateEnabled(true);
-            textView.setEllipsize(TextUtils.TruncateAt.END);
-        }
-        updateSelection(itemView, item);
+        updateSelection(helper.itemView, item);
     }
 
     public void setSelectedName(String selectedName) {
@@ -58,17 +43,7 @@ public class FastListAdapter extends BaseQuickAdapter<String, BaseViewHolder> {
     private void updateSelection(View itemView, String item) {
         if (itemView == null) return;
         boolean selected = TextUtils.equals(item, selectedName);
-        // TvRecyclerView 会把 selected 绑到焦点上，当前筛选源改用 activated，焦点离开后指示条还在
         itemView.setActivated(selected);
-        TextView textView = itemView.findViewById(R.id.tvName);
-        View rail = itemView.findViewById(R.id.stateRail);
-        if (textView != null) {
-            // setting_menu_text 认 selected：未聚焦的当前源仍显示主色
-            textView.setSelected(selected);
-            textView.setActivated(selected);
-        }
-        if (rail != null) {
-            rail.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
-        }
+        itemView.setSelected(selected);
     }
 }

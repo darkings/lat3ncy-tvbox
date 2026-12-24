@@ -274,11 +274,13 @@ public class ImgUtil {
         Drawable icon = App.getInstance().getResources().getDrawable(
                 com.github.tvbox.osc.R.drawable.icon_img_placeholder);
         if (icon != null) {
+            icon = icon.mutate();
+            icon.setAlpha(60); // subtle dim cinema placeholder instead of harsh gray block
             int iconWidth = icon.getIntrinsicWidth();
             int iconHeight = icon.getIntrinsicHeight();
-            if (iconWidth <= 0) iconWidth = Math.min(width, height) / 4;
-            if (iconHeight <= 0) iconHeight = Math.min(width, height) / 4;
-            int maxIconSize = Math.max(1, Math.min(width, height) / 4);
+            if (iconWidth <= 0) iconWidth = Math.min(width, height) / 6;
+            if (iconHeight <= 0) iconHeight = Math.min(width, height) / 6;
+            int maxIconSize = Math.max(1, Math.min(width, height) / 6);
             float scale = Math.min(1f, Math.min((float) maxIconSize / iconWidth,
                     (float) maxIconSize / iconHeight));
             iconWidth = Math.max(1, Math.round(iconWidth * scale));

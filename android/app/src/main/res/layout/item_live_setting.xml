@@ -4,35 +4,56 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="center"
-    android:layout_marginStart="6dp"
+    android:layout_marginStart="4dp"
     android:layout_marginTop="2dp"
-    android:layout_marginEnd="6dp"
+    android:layout_marginEnd="4dp"
     android:layout_marginBottom="2dp"
     android:background="@drawable/shape_live_focus"
     android:focusable="true"
     android:focusableInTouchMode="false">
 
-    <TextView
-        android:id="@+id/tvSettingItemName"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/md3_button_height"
+        android:layout_height="@dimen/vs_44"
         android:duplicateParentState="true"
-        android:ellipsize="marquee"
-        android:gravity="start|center_vertical"
-        android:marqueeRepeatLimit="marquee_forever"
-        android:paddingStart="20dp"
-        android:paddingEnd="16dp"
-        android:singleLine="true"
-        android:textColor="@color/cinema_secondary_btn_text"
-        android:textSize="@dimen/ts_18"
-        tools:text="咪咕线路 1" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="14dp">
+
+        <TextView
+            android:id="@+id/tvSettingItemName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:duplicateParentState="true"
+            android:ellipsize="marquee"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:singleLine="true"
+            android:textColor="@color/cinema_secondary_btn_text"
+            android:textSize="@dimen/ts_16"
+            tools:text="源 1 · 高清直连" />
+
+        <TextView
+            android:id="@+id/tvSettingItemCurrent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:duplicateParentState="true"
+            android:text="当前"
+            android:textColor="@color/md3_primary"
+            android:textSize="@dimen/ts_12"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:visibility="visible" />
+    </LinearLayout>
 
     <View
         android:id="@+id/stateRail"
         android:layout_width="3dp"
-        android:layout_height="22dp"
+        android:layout_height="20dp"
         android:layout_gravity="start|center_vertical"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="4dp"
         android:background="@drawable/state_rail_primary"
         android:visibility="invisible" />
 </FrameLayout>

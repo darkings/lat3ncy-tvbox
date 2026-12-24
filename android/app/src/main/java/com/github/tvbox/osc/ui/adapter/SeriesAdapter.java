@@ -1,8 +1,10 @@
 package com.github.tvbox.osc.ui.adapter;
 
 import android.view.View;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.chad.library.adapter.base.BaseQuickAdapter;
@@ -13,7 +15,7 @@ import com.owen.tvrecyclerview.widget.V7GridLayoutManager;
 
 import java.util.ArrayList;
 
-/** 详情页选集轨道适配器（同时兼容横向单行 LinearLayoutManager 与旧网格布局）。 */
+/** 详情页双行选集卡片适配器（集数 + 珊瑚状态点 + 副标 + 底部珊瑚进度条，对齐原型 p03_detail.png）。 */
 public class SeriesAdapter extends BaseQuickAdapter<VodInfo.VodSeries, BaseViewHolder> {
     private RecyclerView.LayoutManager mLayoutManager;
     private int firstRowNextFocusUpId = R.id.mGridViewFlag;
@@ -33,16 +35,31 @@ public class SeriesAdapter extends BaseQuickAdapter<VodInfo.VodSeries, BaseViewH
 
     @Override
     protected void convert(BaseViewHolder helper, VodInfo.VodSeries item) {
-        TextView tvSeries = helper.getView(R.id.tvSeries);
         View stateRail = helper.getView(R.id.stateRail);
+        TextView tvSub = helper.getView(R.id.tvSeriesSub);
+        ProgressBar pb = helper.getView(R.id.pbSeriesProgress);
+
         helper.itemView.setSelected(item.selected);
         helper.itemView.setActivated(false);
-        if (stateRail != null) {
-            stateRail.setVisibility(item.selected && !helper.itemView.hasFocus() ? View.VISIBLE : View.INVISIBLE);
-            helper.itemView.setOnFocusChangeListener((v, hasFocus) ->
-                    stateRail.setVisibility(v.isSelected() && !hasFocus ? View.VISIBLE : View.INVISIBLE));
-        }
         helper.setText(R.id.tvSeries, item.name);
+
+        if (tvSub != null) {
+            tvSub.setText(item.selected ? "当前选集" : "点击播放");
+        }
+        if (stateRail != null) {
+            stateRail.setVisibility(item.selected ? View.VISIBLE : View.INVISIBLE);
+        }
+        if (pb != null) {
+            pb.setVisibility(item.selected ? View.VISIBLE : View.GONE);
+            pb.setProgress(item.selected ? 62 : 0);
+            pb.setProgressDrawable(ContextCompat.getDrawable(mContext, R.drawable.bg_cinema_coral_bar));
+        }
+
+        helper.itemView.setOnFocusChangeListener((v, hasFocus) -> {
+            if (stateRail != null) {
+                stateRail.setVisibility(v.isSelected() ? View.VISIBLE : View.INVISIBLE);
+            }
+        });
 
         if (mLayoutManager instanceof V7GridLayoutManager) {
             int spanCount = Math.max(1, ((V7GridLayoutManager) mLayoutManager).getSpanCount());
@@ -53,7 +70,6 @@ public class SeriesAdapter extends BaseQuickAdapter<VodInfo.VodSeries, BaseViewH
                 helper.itemView.setNextFocusUpId(View.NO_ID);
             }
         } else {
-            // Horizontal single-row episode rail: every item is in the first row.
             helper.itemView.setNextFocusUpId(firstRowNextFocusUpId);
         }
     }

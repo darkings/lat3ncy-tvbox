@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
-    android:layout_height="@dimen/vs_36"
-    android:background="@drawable/shape_detail_route"
+    android:layout_height="@dimen/vs_30"
+    android:background="@drawable/shape_detail_group"
     android:clickable="true"
     android:focusable="true"
-    android:minWidth="@dimen/vs_90"
-    android:paddingStart="@dimen/vs_14"
-    android:paddingEnd="@dimen/vs_14">
+    android:minWidth="@dimen/vs_72"
+    android:paddingStart="@dimen/vs_12"
+    android:paddingEnd="@dimen/vs_12">
 
     <TextView
         android:id="@+id/tvSeriesFlag"
@@ -17,10 +17,11 @@
         android:duplicateParentState="true"
         android:ellipsize="end"
         android:gravity="center"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:singleLine="true"
         android:textColor="@color/cinema_secondary_btn_text"
-        android:textSize="@dimen/ts_16" />
+        android:textSize="@dimen/ts_13" />
 
     <TextView
         android:id="@+id/tvSeriesFlagMeta"
@@ -30,10 +31,7 @@
 
     <View
         android:id="@+id/stateRail"
-        android:layout_width="@dimen/vs_20"
-        android:layout_height="3dp"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/state_rail_primary"
-        android:visibility="invisible" />
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
 </FrameLayout>

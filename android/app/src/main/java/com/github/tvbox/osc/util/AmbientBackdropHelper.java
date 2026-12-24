@@ -221,8 +221,8 @@ public final class AmbientBackdropHelper {
             return;
         }
         int rgb = argb & 0x00FFFFFF;
-        int center = 0x78000000 | rgb; // ~47% alpha
-        int mid = 0x24000000 | rgb;    // ~14% alpha
+        int center = 0xA2000000 | rgb; // ~63% alpha for rich cinema glow
+        int mid = 0x3C000000 | rgb;    // ~24% alpha
         int edge = 0x00000000 | rgb;
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -230,7 +230,7 @@ public final class AmbientBackdropHelper {
         gd.setShape(GradientDrawable.OVAL);
         gd.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         gd.setGradientCenter(0.5f, 0.5f);
-        gd.setGradientRadius(Math.min(w, h) * 0.40f);
+        gd.setGradientRadius(Math.min(w, h) * 0.48f);
         auraView.setBackground(gd);
     }
 

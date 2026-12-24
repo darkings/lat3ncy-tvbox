@@ -68,7 +68,7 @@ public class ButtonAdapter<T> extends ListAdapter<T, ButtonAdapter.SelectViewHol
         TextView item = holder.itemView.findViewById(R.id.tvName);
         item.setText(dialogInterface.getDisplay(value));
         if (position == select) {
-item.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.md3_tertiary));
+item.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.md3_primary));
             item.setTypeface(Typeface.defaultFromStyle(Typeface.BOLD));
         } else {
 item.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.md3_on_surface));

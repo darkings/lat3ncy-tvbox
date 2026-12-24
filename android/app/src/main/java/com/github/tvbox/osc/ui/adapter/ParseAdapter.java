@@ -21,7 +21,7 @@ public class ParseAdapter extends BaseQuickAdapter<ParseBean, BaseViewHolder> {
         TextView tvParse = helper.getView(R.id.tvParse);
         tvParse.setVisibility(View.VISIBLE);
         if (item.isDefault()) {
-            tvParse.setTextColor(mContext.getResources().getColor(R.color.md3_tertiary));
+            tvParse.setTextColor(mContext.getResources().getColor(R.color.md3_primary));
         } else {
             tvParse.setTextColor(mContext.getResources().getColor(R.color.md3_on_surface));
         }

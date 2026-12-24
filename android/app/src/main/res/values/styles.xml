@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme · MD3 "Warm Sea" dark mapping -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+    <!-- Base application theme · Ponyo v8 Obsidian & Coral dark mapping -->
+    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
         <!-- MD3 roles -->
         <item name="colorPrimary">@color/md3_primary</item>
         <item name="colorPrimaryDark">@color/md3_surface</item>
-        <item name="colorAccent">@color/md3_tertiary</item>
+        <item name="colorAccent">@color/md3_primary</item>
+        <item name="colorControlNormal">@color/md3_on_surface_variant</item>
+        <item name="colorControlActivated">@color/md3_primary</item>
         <item name="android:colorAccent">@color/md3_primary</item>
         <item name="android:colorControlHighlight">@color/md3_focus_fill_soft</item>
         <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>

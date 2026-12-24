@@ -10,7 +10,7 @@ import com.github.tvbox.osc.bean.MovieSort;
 
 import java.util.ArrayList;
 
-/** 首页真实来源分类的 TV 横向导航适配器（底珊瑚下划线 + 暖白唯一焦点）。 */
+/** 首页导航适配器：遵循唯一焦点法则（聚焦=暖白胶囊黑字；已选未聚焦=纯白字+珊瑚细线）。 */
 public class SortAdapter extends BaseQuickAdapter<MovieSort.SortData, BaseViewHolder> {
     public SortAdapter() {
         super(R.layout.item_home_sort, new ArrayList<>());
@@ -19,13 +19,19 @@ public class SortAdapter extends BaseQuickAdapter<MovieSort.SortData, BaseViewHo
     @Override
     protected void convert(BaseViewHolder helper, MovieSort.SortData item) {
         TextView title = helper.getView(R.id.tvTitle);
+        boolean focused = helper.itemView.isFocused();
+        boolean selected = item.select;
+        boolean active = selected || focused;
         title.setText(item.name);
-        title.getPaint().setFakeBoldText(item.select);
+        title.getPaint().setFakeBoldText(selected);
+        title.setTextColor(active
+                ? mContext.getResources().getColor(R.color.md3_on_surface)
+                : 0x9EFFFFFF);
         View bar = helper.getView(R.id.sortSelectedBar);
         if (bar != null) {
-            bar.setVisibility(item.select && !helper.itemView.isFocused() ? View.VISIBLE : View.INVISIBLE);
+            bar.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
         }
-        helper.itemView.setSelected(item.select);
+        helper.itemView.setSelected(selected);
     }
 
     /** 更新当前分类的已选态，不抢占 RecyclerView 焦点。 */

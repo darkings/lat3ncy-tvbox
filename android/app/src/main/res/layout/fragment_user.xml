@@ -8,19 +8,58 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
-    <!-- Offscreen-blurred full-bleed ambient backdrop (zero live RenderEffect!) -->
+    <!-- Kept hidden so left canvas stays pure #0A0A0C obsidian with zero seam against hero feather -->
     <ImageView
         android:id="@+id/ivHomeBackdrop"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0.52"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:contentDescription="@null"
-        android:scaleType="centerCrop" />
+        android:visibility="gone" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/bg_cinema_scrim_hero" />
+    <!-- A1 Feathered Hero Backdrop Canvas (upper-right 72% width x 540mm height, zero hard edges) -->
+    <FrameLayout
+        android:layout_width="@dimen/vs_920"
+        android:layout_height="@dimen/vs_540"
+        android:layout_gravity="top|end">
+
+        <ImageView
+            android:id="@+id/ivHeroPoster"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.88"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:id="@+id/heroPosterAura"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.42" />
+
+        <View
+            android:layout_width="@dimen/vs_620"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:background="@drawable/bg_hero_feather_left" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/vs_240"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_hero_feather_bottom" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/vs_128"
+            android:layout_gravity="top"
+            android:background="@drawable/bg_hero_feather_top" />
+
+        <View
+            android:layout_width="@dimen/vs_72"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/bg_hero_feather_right" />
+    </FrameLayout>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/homeScroll"
@@ -37,240 +76,222 @@
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical"
-            android:paddingLeft="@dimen/vs_36"
-            android:paddingTop="@dimen/vs_76"
-            android:paddingRight="@dimen/vs_36"
             android:paddingBottom="@dimen/vs_28">
 
-            <!-- Balanced Cinema Hero strictly matching prototype: generous 198x297 poster + full-bleed backdrop -->
-            <LinearLayout
+            <!-- Upper A1 Hero Editorial Stage (348mm tall; spacious 3-tier vertical rhythm) -->
+            <FrameLayout
                 android:id="@+id/heroSection"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/vs_20"
+                android:layout_height="@dimen/vs_348"
                 android:clipChildren="false"
                 android:clipToPadding="false"
-                android:gravity="center_vertical"
-                android:minHeight="@dimen/vs_330"
-                android:orientation="horizontal">
+                android:paddingTop="@dimen/vs_56">
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="@dimen/vs_620"
                     android:layout_height="wrap_content"
-                    android:layout_marginRight="@dimen/vs_28"
-                    android:layout_weight="58"
+                    android:layout_gravity="start|center_vertical"
+                    android:layout_marginLeft="@dimen/vs_40"
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="vertical">
 
+                    <!-- Legacy eyebrow kept hidden to avoid crowding -->
                     <TextView
                         android:id="@+id/tvHeroEyebrow"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="@dimen/vs_6"
-                        android:letterSpacing="0.08"
-                        android:maxLines="1"
-                        android:text="今日精选"
-                        android:textColor="@color/ponyo_gold"
-                        android:textSize="@dimen/ts_16"
-                        android:textStyle="bold" />
+                        android:visibility="gone" />
 
-                    <TextView
-                        android:id="@+id/tvHeroTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="@dimen/vs_8"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:shadowColor="#73000000"
-                        android:shadowDy="6"
-                        android:shadowRadius="20"
-                        android:text="正在加载精选片单…"
-                        android:textColor="@color/md3_on_surface"
-                        android:textSize="@dimen/ts_40"
-                        android:textStyle="bold" />
-
+                    <!-- Tier 1: Gold rating + spaced metadata (14mm breathing gap below) -->
                     <TextView
                         android:id="@+id/tvHeroMeta"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="@dimen/vs_8"
+                        android:layout_marginBottom="@dimen/vs_14"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:textColor="@color/md3_on_surface_variant"
-                        android:textSize="@dimen/ts_18"
-                        tools:text="★ 8.7  ·  豆瓣热播" />
+                        android:shadowColor="#B3000000"
+                        android:shadowDy="2"
+                        android:shadowRadius="8"
+                        android:textColor="#D8D2CE"
+                        android:textSize="@dimen/ts_13"
+                        tools:text="★ 8.7     2026  ·  电影" />
 
+                    <!-- Tier 2: Bold Hero Title standing freely (20mm breathing gap below) -->
+                    <TextView
+                        android:id="@+id/tvHeroTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/vs_20"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:shadowColor="#B3000000"
+                        android:shadowDy="4"
+                        android:shadowRadius="18"
+                        android:text="正在加载精选片单…"
+                        android:textColor="#FFFFFF"
+                        android:textSize="@dimen/ts_46"
+                        android:textStyle="bold" />
+
+                    <!-- Tier 3: Real director/cast/synopsis with generous line height (hidden if empty) -->
                     <TextView
                         android:id="@+id/tvHeroDesc"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="@dimen/vs_14"
                         android:ellipsize="end"
-                        android:lineSpacingMultiplier="1.3"
+                        android:lineSpacingMultiplier="1.65"
                         android:maxLines="2"
-                        android:text="轻按方向键浏览推荐影片，确定键直达播放或详情。"
-                        android:textColor="@color/md3_on_surface_variant"
-                        android:textSize="@dimen/ts_16" />
+                        android:shadowColor="#B3000000"
+                        android:shadowDy="2"
+                        android:shadowRadius="10"
+                        android:textColor="#C8F6F3F1"
+                        android:textSize="@dimen/ts_14"
+                        android:visibility="gone"
+                        tools:text="导演：韩寒  ·  主演：冯绍峰 / 陈柏霖 / 钟汉良"
+                        tools:visibility="visible" />
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:clipChildren="false"
-                        android:clipToPadding="false"
-                        android:orientation="horizontal">
+                    <!-- Hidden legacy CTA IDs kept for compatibility -->
+                    <TextView
+                        android:id="@+id/btnHeroPlay"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:focusable="false"
+                        android:visibility="gone" />
 
-                        <TextView
-                            android:id="@+id/btnHeroPlay"
-                            android:layout_width="wrap_content"
-                            android:layout_height="@dimen/vs_42"
-                            android:layout_marginRight="@dimen/vs_12"
-                            android:background="@drawable/button_detail_play"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:minWidth="@dimen/vs_130"
-                            android:nextFocusDown="@id/rvContinueList"
-                            android:nextFocusRight="@id/btnHeroDetail"
-                            android:nextFocusUp="@id/mGridView"
-                            android:paddingLeft="@dimen/vs_22"
-                            android:paddingRight="@dimen/vs_22"
-                            android:text="▶ 立即播放"
-                            android:textColor="@color/md3_primary_button_text"
-                            android:textSize="@dimen/ts_18"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnHeroDetail"
-                            android:layout_width="wrap_content"
-                            android:layout_height="@dimen/vs_42"
-                            android:background="@drawable/button_detail_secondary"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:minWidth="@dimen/vs_120"
-                            android:nextFocusDown="@id/rvContinueList"
-                            android:nextFocusLeft="@id/btnHeroPlay"
-                            android:nextFocusUp="@id/mGridView"
-                            android:paddingLeft="@dimen/vs_20"
-                            android:paddingRight="@dimen/vs_20"
-                            android:text="查看详情"
-                            android:textColor="@color/cinema_secondary_btn_text"
-                            android:textSize="@dimen/ts_18" />
-                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/btnHeroDetail"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:focusable="false"
+                        android:visibility="gone" />
                 </LinearLayout>
+            </FrameLayout>
 
-                <!-- Right generous uncropped 2:3 poster (198x297, strictly larger than 172x258 shelf cards) -->
-                <FrameLayout
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/vs_320"
-                    android:layout_weight="42"
-                    android:clipChildren="false"
-                    android:clipToPadding="false">
-
-                    <View
-                        android:id="@+id/heroPosterAura"
-                        android:layout_width="@dimen/vs_320"
-                        android:layout_height="@dimen/vs_320"
-                        android:layout_gravity="center" />
-
-                    <ImageView
-                        android:id="@+id/ivHeroPoster"
-                        android:layout_width="@dimen/vs_198"
-                        android:layout_height="@dimen/vs_297"
-                        android:layout_gravity="center"
-                        android:background="@drawable/ponyo_poster_surface"
-                        android:clipToOutline="true"
-                        android:contentDescription="@null"
-                        android:elevation="12dp"
-                        android:scaleType="centerCrop" />
-                </FrameLayout>
-            </LinearLayout>
-
-            <!-- Separated Shelf 1: Continue Watching (horizontal poster-left cards; auto-hidden if empty) -->
+            <!-- Hidden legacy continue shelf kept for compatibility -->
             <LinearLayout
                 android:id="@+id/continueSection"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/vs_12"
-                android:clipChildren="false"
-                android:clipToPadding="false"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:orientation="vertical"
-                android:visibility="gone"
-                tools:visibility="visible">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="@dimen/vs_10"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <View
-                        android:layout_width="3dp"
-                        android:layout_height="@dimen/vs_16"
-                        android:layout_marginRight="@dimen/vs_8"
-                        android:background="@drawable/state_rail_primary" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="继续观看"
-                        android:textColor="@color/md3_on_surface"
-                        android:textSize="@dimen/ts_20"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="精选推荐 ▼"
-                        android:textColor="@color/md3_on_surface_variant"
-                        android:textSize="@dimen/ts_14" />
-                </LinearLayout>
+                android:visibility="gone">
 
                 <com.owen.tvrecyclerview.widget.TvRecyclerView
                     android:id="@+id/rvContinueList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:paddingTop="@dimen/vs_6"
-                    android:paddingBottom="@dimen/vs_8"
-                    app:tv_horizontalSpacingWithMargins="@dimen/vs_20"
-                    app:tv_selectedItemIsCentered="false" />
+                    android:layout_width="0dp"
+                    android:layout_height="0dp" />
             </LinearLayout>
 
-            <!-- Separated Shelf 2: Featured Recommendations (clean 2:3 posters, title & rating below) -->
+            <!-- Lower Full 6-Column Featured Poster Shelf (fits completely on first 720mm screen!) -->
             <LinearLayout
                 android:id="@+id/featuredSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginLeft="@dimen/vs_36"
+                android:layout_marginRight="@dimen/vs_36"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:orientation="vertical">
 
+                <!-- Header Row with generous 18mm gap above posters so focus lift NEVER collides -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="@dimen/vs_10"
+                    android:layout_marginLeft="@dimen/vs_4"
+                    android:layout_marginRight="@dimen/vs_4"
+                    android:layout_marginBottom="@dimen/vs_18"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
-
-                    <View
-                        android:layout_width="3dp"
-                        android:layout_height="@dimen/vs_16"
-                        android:layout_marginRight="@dimen/vs_8"
-                        android:background="@drawable/state_rail_primary" />
 
                     <TextView
                         android:id="@+id/tvFeaturedHeading"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="精选推荐"
-                        android:textColor="@color/md3_on_surface"
-                        android:textSize="@dimen/ts_20"
-                        android:textStyle="bold" />
+                        android:textColor="#F0FFFFFF"
+                        android:textSize="@dimen/ts_15" />
+
+                    <TextView
+                        android:id="@+id/tvFeaturedIndex"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/vs_12"
+                        android:fontFamily="monospace"
+                        android:textColor="#78FFFFFF"
+                        android:textSize="@dimen/ts_12"
+                        tools:text="01 / 25" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <!-- Spacious single-line Continue Watching pill (zero floating black box in Hero!) -->
+                    <LinearLayout
+                        android:id="@+id/btnHomeContinuePill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/vs_32"
+                        android:background="@drawable/bg_home_continue_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:nextFocusDown="@id/tvHotList"
+                        android:nextFocusUp="@id/mGridView"
+                        android:orientation="horizontal"
+                        android:paddingLeft="@dimen/vs_14"
+                        android:paddingRight="@dimen/vs_14"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/vs_6"
+                            android:includeFontPadding="false"
+                            android:text="▶"
+                            android:textColor="@color/md3_primary"
+                            android:textSize="@dimen/ts_10" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="继续观看"
+                            android:textColor="#99FFFFFF"
+                            android:textSize="@dimen/ts_12" />
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="12dp"
+                            android:layout_marginLeft="@dimen/vs_10"
+                            android:layout_marginRight="@dimen/vs_10"
+                            android:background="#2EFFFFFF" />
+
+                        <TextView
+                            android:id="@+id/tvHomeContinueText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:maxWidth="@dimen/vs_200"
+                            android:singleLine="true"
+                            android:textColor="#FFFBF8"
+                            android:textSize="@dimen/ts_12"
+                            tools:text="梦响年代 · 第01集" />
+
+                        <ProgressBar
+                            android:id="@+id/pbHomeContinue"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="@dimen/vs_42"
+                            android:layout_height="2.5dp"
+                            android:layout_marginStart="@dimen/vs_10"
+                            android:max="100"
+                            android:progress="48"
+                            android:progressDrawable="@drawable/bg_cinema_coral_bar" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <com.owen.tvrecyclerview.widget.TvRecyclerView
@@ -279,11 +300,11 @@
                     android:layout_height="wrap_content"
                     android:clipChildren="false"
                     android:clipToPadding="false"
-                    android:paddingTop="@dimen/vs_10"
-                    android:paddingBottom="@dimen/vs_16"
+                    android:paddingTop="@dimen/vs_6"
+                    android:paddingBottom="@dimen/vs_20"
                     app:tv_horizontalSpacingWithMargins="@dimen/vs_20"
                     app:tv_selectedItemIsCentered="false"
-                    app:tv_verticalSpacingWithMargins="@dimen/vs_20" />
+                    app:tv_verticalSpacingWithMargins="@dimen/vs_18" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

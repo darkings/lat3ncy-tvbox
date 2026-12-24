@@ -1373,14 +1373,14 @@ public class VodController extends BaseController {
         //屏显
         int disPlay = Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE);
         updateTechnicalInfoVisibility(mPlayLoadNetSpeedRightTop.getText().toString(), mVideoSize.getVisibility() == VISIBLE);
-        mScreenDisplay.setTextColor(disPlay==VISIBLE?getResources().getColor(R.color.md3_tertiary): getResources().getColor(R.color.md3_video_control_text));
+        mScreenDisplay.setTextColor(disPlay==VISIBLE?getResources().getColor(R.color.md3_primary): getResources().getColor(R.color.md3_video_control_text));
         mScreenDisplay.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View view) {
                 int disPlay =(Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == VISIBLE) ? GONE : VISIBLE;
                 Hawk.put(HawkConfig.SCREEN_DISPLAY, disPlay);
                 updateTechnicalInfoVisibility(mPlayLoadNetSpeedRightTop.getText().toString(), mVideoSize.getVisibility() == VISIBLE);
-                mScreenDisplay.setTextColor(disPlay==VISIBLE?getResources().getColor(R.color.md3_tertiary): getResources().getColor(R.color.md3_video_control_text));
+                mScreenDisplay.setTextColor(disPlay==VISIBLE?getResources().getColor(R.color.md3_primary): getResources().getColor(R.color.md3_video_control_text));
                 hideBottom();
             }
         });
@@ -2068,6 +2068,9 @@ public class VodController extends BaseController {
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                 if (isInPlayback) {
+                    if (isLongPressSeekHandled) {
+                        return true;
+                    }
                     // 提示显示期间：长按左键回到片头，短按正常快退避免误丢观看进度
                     if (isSeekStartTipShowing() && event.getRepeatCount() >= 4) {
                         isLongPressSeekHandled = true;
@@ -2607,6 +2610,7 @@ public class VodController extends BaseController {
     }
 
     public void evaluateScript(SourceBean sourceBean,String url, WebView web_view, XWalkView xWalk_view){
+        if (sourceBean == null || sourceBean.getClickSelector() == null) return;
         String clickSelector = sourceBean.getClickSelector().trim();
         clickSelector=clickSelector.isEmpty()?VideoParseRuler.getHostScript(url):clickSelector;
         if (!clickSelector.isEmpty()) {
@@ -2663,10 +2667,10 @@ public class VodController extends BaseController {
             activeSize = dp(context, 16);
             strokeWidth = dp(context, 2);
             fillPaint.setStyle(Paint.Style.FILL);
-            fillPaint.setColor(context.getResources().getColor(R.color.md3_video_control_text));
+            fillPaint.setColor(context.getResources().getColor(R.color.md3_primary));
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStrokeWidth(strokeWidth);
-            strokePaint.setColor(context.getResources().getColor(R.color.md3_primary_bright));
+            strokePaint.setColor(0x660A0A0C);
         }
 
         @Override

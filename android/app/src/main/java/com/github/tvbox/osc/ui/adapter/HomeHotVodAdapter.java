@@ -21,17 +21,34 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** 首页「精选推荐」干净 2:3 竖海报卡（无底部黑条遮图，标题与副标位于海报下方）。 */
 public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 172;
-    private static final int POSTER_HEIGHT = 258;
+    private static final int POSTER_WIDTH = 184;
+    private static final int POSTER_HEIGHT = 276;
     private static final int POSTER_RADIUS_DP = 14;
+    private final int posterWidthMm;
+    private final int posterHeightMm;
 
     public HomeHotVodAdapter(ImgUtil.Style style, String tvRate) {
-        super(R.layout.item_user_hot_vod, new ArrayList<>());
+        this(R.layout.item_user_hot_vod, POSTER_WIDTH, POSTER_HEIGHT);
+    }
+
+    public HomeHotVodAdapter(int layoutResId, int widthMm, int heightMm) {
+        super(layoutResId, new ArrayList<>());
+        this.posterWidthMm = widthMm;
+        this.posterHeightMm = heightMm;
     }
 
     @Override
     protected void convert(BaseViewHolder helper, Movie.Video item) {
         com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
+        View focusBar = helper.getView(R.id.posterFocusBar);
+        View frame = helper.getView(R.id.mItemFrame);
+        if (focusBar != null) {
+            boolean focused = helper.itemView.hasFocus();
+            focusBar.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
+            if (frame != null) {
+                frame.setAlpha(focused ? 1.0f : 0.84f);
+            }
+        }
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
 
         FrameLayout deleteLayer = helper.getView(R.id.delFrameLayout);
@@ -70,8 +87,8 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         }
 
         bindImage(helper.getView(R.id.ivThumb), item == null ? "" : item.pic,
-                AutoSizeUtils.mm2px(mContext, POSTER_WIDTH),
-                AutoSizeUtils.mm2px(mContext, POSTER_HEIGHT), meta.title);
+                AutoSizeUtils.mm2px(mContext, posterWidthMm),
+                AutoSizeUtils.mm2px(mContext, posterHeightMm), meta.title);
     }
 
     private void bindImage(ImageView imageView, String rawPic, int width, int height, String label) {

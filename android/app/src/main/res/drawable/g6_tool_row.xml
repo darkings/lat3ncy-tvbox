@@ -3,10 +3,7 @@
     <item android:state_focused="true">
         <shape>
             <corners android:radius="@dimen/md3_corner_md" />
-            <solid android:color="@color/md3_focus_fill" />
-            <stroke
-                android:width="@dimen/md3_focus_stroke_width"
-                android:color="@color/md3_primary_bright" />
+            <solid android:color="#33F1A494" />
         </shape>
     </item>
     <item>

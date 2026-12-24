@@ -27,9 +27,9 @@ public class SeriesFlagAdapter extends BaseQuickAdapter<VodInfo.VodSeriesFlag, B
         TextView tvMeta = helper.getView(R.id.tvSeriesFlagMeta);
         View stateRail = helper.getView(R.id.stateRail);
         helper.itemView.setSelected(item.selected);
-        stateRail.setVisibility(item.selected && !helper.itemView.hasFocus() ? View.VISIBLE : View.INVISIBLE);
+        stateRail.setVisibility(item.selected || helper.itemView.hasFocus() ? View.VISIBLE : View.INVISIBLE);
         helper.itemView.setOnFocusChangeListener((v, hasFocus) ->
-                stateRail.setVisibility(v.isSelected() && !hasFocus ? View.VISIBLE : View.INVISIBLE));
+                stateRail.setVisibility(v.isSelected() || hasFocus ? View.VISIBLE : View.INVISIBLE));
         helper.setText(R.id.tvSeriesFlag, item.displayName == null || item.displayName.isEmpty() ? item.name : item.displayName);
         if (tvMeta != null) {
             tvMeta.setText(item.statusText == null || item.statusText.isEmpty() ? "线路" : item.statusText);
@@ -38,15 +38,22 @@ public class SeriesFlagAdapter extends BaseQuickAdapter<VodInfo.VodSeriesFlag, B
         View mGridViewQuality = ((Activity) helper.itemView.getContext()).findViewById(R.id.mGridViewQuality);
         if (mSeriesGroupTv != null && mSeriesGroupTv.getVisibility() == View.VISIBLE) {
             helper.itemView.setNextFocusDownId(R.id.mSeriesSortTv);
+            helper.itemView.setNextFocusRightId(View.NO_ID);
         } else if (mGridViewQuality != null && mGridViewQuality.getVisibility() == View.VISIBLE) {
             helper.itemView.setNextFocusDownId(R.id.mGridViewQuality);
-        }else {
+            helper.itemView.setNextFocusRightId(helper.getLayoutPosition() == getData().size() - 1 ? helper.itemView.getId() : View.NO_ID);
+        } else {
             helper.itemView.setNextFocusDownId(R.id.mGridView);
+            helper.itemView.setNextFocusRightId(helper.getLayoutPosition() == getData().size() - 1 ? helper.itemView.getId() : View.NO_ID);
         }
         if (helper.getLayoutPosition() == getData().size() - 1) {
             helper.itemView.setId(View.generateViewId());
-            helper.itemView.setNextFocusRightId(helper.itemView.getId());
-        }else {
+            if (mSeriesGroupTv == null || mSeriesGroupTv.getVisibility() != View.VISIBLE) {
+                helper.itemView.setNextFocusRightId(helper.itemView.getId());
+            } else {
+                helper.itemView.setNextFocusRightId(R.id.mSeriesGroupView);
+            }
+        } else {
             helper.itemView.setNextFocusRightId(View.NO_ID);
         }
     }

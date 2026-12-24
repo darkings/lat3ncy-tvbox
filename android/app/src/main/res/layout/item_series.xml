@@ -1,44 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="wrap_content"
-    android:layout_height="@dimen/vs_48"
-    android:minWidth="@dimen/vs_110"
+    android:layout_width="@dimen/vs_156"
+    android:layout_height="@dimen/vs_68"
     android:background="@drawable/shape_detail_episode"
     android:clickable="true"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:focusable="true"
-    android:paddingStart="@dimen/vs_14"
-    android:paddingEnd="@dimen/vs_18">
+    android:focusable="true">
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center"
         android:duplicateParentState="true"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingStart="@dimen/vs_14"
+        android:paddingEnd="@dimen/vs_14"
+        android:paddingBottom="@dimen/vs_4">
 
-        <View
-            android:id="@+id/stateRail"
-            android:layout_width="3dp"
-            android:layout_height="@dimen/vs_18"
-            android:layout_marginEnd="@dimen/vs_8"
-            android:background="@drawable/state_rail_primary"
-            android:visibility="invisible" />
-
-        <TextView
-            android:id="@+id/tvSeries"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:duplicateParentState="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvSeries"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="@color/text_detail_episode"
+                android:textSize="@dimen/ts_14"
+                tools:text="第 08 集" />
+
+            <!-- Pulsing-style coral dot indicator on currently playing / selected episode -->
+            <View
+                android:id="@+id/stateRail"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginStart="@dimen/vs_6"
+                android:background="@drawable/bg_cinema_live_dot"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvSeriesSub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:duplicateParentState="true"
             android:ellipsize="end"
-            android:gravity="center"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:singleLine="true"
-            android:textColor="@color/text_detail_episode"
-            android:textSize="@dimen/ts_18"
-            tools:text="第 12 集" />
+            android:text="点击播放"
+            android:textColor="@color/cinema_subtitle_on_card"
+            android:textSize="@dimen/ts_11"
+            tools:text="正在播放" />
     </LinearLayout>
+
+    <!-- Bottom edge coral progress hairline (matches p03_detail.png) -->
+    <ProgressBar
+        android:id="@+id/pbSeriesProgress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
+        android:max="100"
+        android:progress="0"
+        android:progressDrawable="@drawable/bg_cinema_coral_bar"
+        android:visibility="gone" />
 </FrameLayout>

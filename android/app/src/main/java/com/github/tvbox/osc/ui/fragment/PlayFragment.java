@@ -387,9 +387,9 @@ public class PlayFragment extends BaseLazyFragment {
 
             @Override
             public boolean errReplay() {
-                // 错误态由控制器 tv_error_panel 统一呈现（错误文案+重试/换线/返回详情），
-                // 隐藏旧版居中 tip，避免与错误面板重叠；
-                // 返回是否已被自动重试/换线接管，控制器据此决定是否弹出错误面板
+                // 收到播放器真实 STATE_ERROR 时必须重置 playbackStarted，
+                // 防止播中 CDN 403/断流/解码异常被早退吞掉导致永久黑屏无错误面板
+                playbackStarted = false;
                 boolean handled = errorWithRetry("视频播放出错", false);
                 hideTipOnUiThread();
                 return handled;
@@ -594,9 +594,9 @@ public class PlayFragment extends BaseLazyFragment {
     @SuppressLint("UseCompatLoadingForColorStateLists")
     void setSubtitleViewTextStyle(int style) {
         if (style == 0) {
-            mController.mSubtitleView.setTextColor(getContext().getResources().getColorStateList(R.color.color_FFFFFF));
+            mController.mSubtitleView.setTextColor(getContext().getResources().getColor(R.color.md3_on_surface));
         } else if (style == 1) {
-            mController.mSubtitleView.setTextColor(getContext().getResources().getColorStateList(R.color.color_FFB6C1));
+            mController.mSubtitleView.setTextColor(getContext().getResources().getColor(R.color.ponyo_gold));
         }
     }
 
@@ -1561,8 +1561,10 @@ public class PlayFragment extends BaseLazyFragment {
         // 查找下一条未尝试过的线路
         String nextFlag = null;
         int nextIndex = 0;
-        for (int i = startLineIndex; i < lineFlags.size(); i++) {
-            String flag = lineFlags.get(i);
+        int lineCount = lineFlags.size();
+        // 从当前线路下一条开始回绕遍历全部线路，确保不会漏掉排在前面的可用线路
+        for (int offset = 1; offset <= lineCount; offset++) {
+            String flag = lineFlags.get((startLineIndex - 1 + offset + lineCount) % lineCount);
             List<VodInfo.VodSeries> seriesList = VodPlayData.getSeriesList(mVodInfo, flag);
             if (!triedLineFlags.contains(flag) && seriesList != null && !seriesList.isEmpty()) {
                 nextFlag = flag;
@@ -3032,11 +3034,14 @@ public class PlayFragment extends BaseLazyFragment {
                     if (loadFoundCount.incrementAndGet() == 1) {
                         stopLoadWebView(false);
                         SuperParse.stopJsonJx();
-                        url = loadFoundVideoUrls.poll();
-                        mHandler.removeMessages(MSG_PARSE_TIMEOUT);
-                        String cookie = CookieManager.getInstance().getCookie(url);
-                        if(!TextUtils.isEmpty(cookie))headers.put("Cookie", " " + cookie);//携带cookie
-                        playUrl(url, headers);
+                        final String foundUrl = loadFoundVideoUrls.poll();
+                        if (!TextUtils.isEmpty(foundUrl)) {
+                            mHandler.removeMessages(MSG_PARSE_TIMEOUT);
+                            String cookie = CookieManager.getInstance().getCookie(foundUrl);
+                            if (!TextUtils.isEmpty(cookie)) headers.put("Cookie", " " + cookie);
+                            final HashMap<String, String> foundHeaders = new HashMap<>(headers);
+                            mHandler.post(() -> playUrl(foundUrl, foundHeaders));
+                        }
                     }
                 }
             }

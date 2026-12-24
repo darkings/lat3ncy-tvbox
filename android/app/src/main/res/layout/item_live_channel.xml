@@ -3,61 +3,127 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="6dp"
+    android:layout_marginStart="4dp"
     android:layout_marginTop="2dp"
-    android:layout_marginEnd="6dp"
+    android:layout_marginEnd="4dp"
     android:layout_marginBottom="2dp"
     android:background="@drawable/shape_live_focus"
     android:focusable="true"
-    android:focusableInTouchMode="false">
+    android:focusableInTouchMode="false"
+    android:minHeight="@dimen/vs_60">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
         android:duplicateParentState="true"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingEnd="12dp">
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp">
 
-        <TextView
-            android:id="@+id/tvChannelNum"
-            android:layout_width="42dp"
-            android:layout_height="@dimen/md3_button_height"
-            android:duplicateParentState="true"
-            android:ellipsize="marquee"
-            android:gravity="center"
-            android:marqueeRepeatLimit="marquee_forever"
-            android:singleLine="true"
-            android:textColor="@color/live_channel_num_text"
-            android:textSize="@dimen/ts_16"
-            android:textStyle="bold"
-            tools:text="01" />
-
-        <TextView
-            android:id="@+id/tvChannelName"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="@dimen/md3_button_height"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:duplicateParentState="true"
-            android:ellipsize="marquee"
-            android:gravity="center_vertical"
-            android:marqueeRepeatLimit="marquee_forever"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:singleLine="true"
-            android:textColor="@color/cinema_secondary_btn_text"
-            android:textSize="@dimen/ts_18"
-            tools:text="CCTV-1 综合" />
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:duplicateParentState="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvChannelNum"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:duplicateParentState="true"
+                    android:includeFontPadding="false"
+                    android:minWidth="26dp"
+                    android:singleLine="true"
+                    android:textColor="@color/live_channel_num_text"
+                    android:textSize="@dimen/ts_14"
+                    android:textStyle="bold"
+                    tools:text="01" />
+
+                <TextView
+                    android:id="@+id/tvChannelName"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:duplicateParentState="true"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/cinema_secondary_btn_text"
+                    android:textSize="@dimen/ts_16"
+                    android:textStyle="bold"
+                    tools:text="CCTV-1 综合" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvChannelSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="34dp"
+                android:layout_marginTop="3dp"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="直播中 · 点击切换"
+                android:textColor="@color/md3_on_surface_variant"
+                android:textSize="@dimen/ts_12"
+                tools:text="新闻联播 19:00-19:30" />
+        </LinearLayout>
+
+        <!-- 3-bar equalizer indicator for active playing channel (matches p08_live_channels.png) -->
+        <LinearLayout
+            android:id="@+id/llChannelEq"
+            android:layout_width="wrap_content"
+            android:layout_height="14dp"
+            android:layout_marginStart="8dp"
+            android:gravity="bottom"
+            android:orientation="horizontal"
+            android:visibility="invisible"
+            tools:visibility="visible">
+
+            <View
+                android:id="@+id/eqBar1"
+                android:layout_width="2.5dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="2dp"
+                android:background="@color/md3_primary" />
+
+            <View
+                android:id="@+id/eqBar2"
+                android:layout_width="2.5dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="2dp"
+                android:background="@color/md3_primary" />
+
+            <View
+                android:id="@+id/eqBar3"
+                android:layout_width="2.5dp"
+                android:layout_height="6dp"
+                android:background="@color/md3_primary" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Ponyo Coral 3dp active playing vertical rail -->
     <View
         android:id="@+id/stateRail"
         android:layout_width="3dp"
-        android:layout_height="22dp"
+        android:layout_height="24dp"
         android:layout_gravity="start|center_vertical"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="4dp"
         android:background="@drawable/state_rail_primary"
         android:visibility="invisible" />
 </FrameLayout>

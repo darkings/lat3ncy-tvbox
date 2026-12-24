@@ -4,34 +4,72 @@
     <dimen name="vs_18">18mm</dimen>
     <dimen name="vs_42">42mm</dimen>
     <dimen name="vs_46">46mm</dimen>
+    <dimen name="vs_52">52mm</dimen>
+    <dimen name="vs_62">62mm</dimen>
+    <dimen name="vs_66">66mm</dimen>
+    <dimen name="vs_68">68mm</dimen>
+    <dimen name="vs_72">72mm</dimen>
+    <dimen name="vs_74">74mm</dimen>
     <dimen name="vs_84">84mm</dimen>
+    <dimen name="vs_88">88mm</dimen>
+    <dimen name="vs_92">92mm</dimen>
+    <dimen name="vs_96">96mm</dimen>
+    <dimen name="vs_98">98mm</dimen>
     <dimen name="vs_110">110mm</dimen>
+    <dimen name="vs_114">114mm</dimen>
+    <dimen name="vs_132">132mm</dimen>
+    <dimen name="vs_136">136mm</dimen>
     <dimen name="vs_144">144mm</dimen>
+    <dimen name="vs_148">148mm</dimen>
+    <dimen name="vs_156">156mm</dimen>
     <dimen name="vs_164">164mm</dimen>
     <dimen name="vs_198">198mm</dimen>
     <dimen name="vs_210">210mm</dimen>
     <dimen name="vs_216">216mm</dimen>
     <dimen name="vs_222">222mm</dimen>
+    <dimen name="vs_226">226mm</dimen>
+    <dimen name="vs_234">234mm</dimen>
+    <dimen name="vs_236">236mm</dimen>
     <dimen name="vs_246">246mm</dimen>
     <dimen name="vs_260">260mm</dimen>
     <dimen name="vs_264">264mm</dimen>
     <dimen name="vs_290">290mm</dimen>
     <dimen name="vs_297">297mm</dimen>
     <dimen name="vs_315">315mm</dimen>
+    <dimen name="vs_324">324mm</dimen>
+    <dimen name="vs_339">339mm</dimen>
+    <dimen name="vs_348">348mm</dimen>
     <dimen name="vs_386">386mm</dimen>
+    <dimen name="vs_456">456mm</dimen>
+    <dimen name="vs_460">460mm</dimen>
+    <dimen name="vs_540">540mm</dimen>
+    <dimen name="vs_560">560mm</dimen>
+    <dimen name="vs_620">620mm</dimen>
+    <dimen name="vs_920">920mm</dimen>
+    <dimen name="ts_11">11mm</dimen>
     <dimen name="ts_12">12mm</dimen>
     <dimen name="ts_13">13mm</dimen>
+    <dimen name="ts_15">15mm</dimen>
+    <dimen name="ts_17">17mm</dimen>
     <dimen name="ts_32">32mm</dimen>
+    <dimen name="ts_44">44mm</dimen>
+    <dimen name="ts_46">46mm</dimen>
 
-    <!-- 90/10 Cinema poster grid sizes (fits 6 crisp columns cleanly on 1280mm canvas) -->
-    <dimen name="cinema_poster_w">172mm</dimen>
-    <dimen name="cinema_poster_h">258mm</dimen>
-    <dimen name="cinema_poster_w_5">204mm</dimen>
-    <dimen name="cinema_poster_h_5">306mm</dimen>
+    <!-- 90/10 Cinema poster grid sizes (strictly 2:3; 6 cols * 184 + 5 * 20 = 1204 fits 1208mm) -->
+    <dimen name="cinema_poster_w">184mm</dimen>
+    <dimen name="cinema_poster_h">276mm</dimen>
+    <!-- 5-column search result poster (5 * 224 + 4 * 22 = 1208mm) -->
+    <dimen name="cinema_poster_w_5">224mm</dimen>
+    <dimen name="cinema_poster_h_5">336mm</dimen>
 
-    <!-- Continue Watching / History horizontal card (3 equal cols filling 1208mm width) -->
+    <!-- Continue Watching card on Home (slightly fuller 2:3 mini poster) -->
     <dimen name="cinema_continue_w">386mm</dimen>
-    <dimen name="cinema_continue_h">88mm</dimen>
-    <dimen name="cinema_continue_thumb_w">48mm</dimen>
-    <dimen name="cinema_continue_thumb_h">72mm</dimen>
+    <dimen name="cinema_continue_h">114mm</dimen>
+    <dimen name="cinema_continue_thumb_w">66mm</dimen>
+    <dimen name="cinema_continue_thumb_h">98mm</dimen>
+
+    <!-- History page horizontal card (1.5x wider 90x132mm poster) -->
+    <dimen name="cinema_history_card_h">148mm</dimen>
+    <dimen name="cinema_history_thumb_w">90mm</dimen>
+    <dimen name="cinema_history_thumb_h">132mm</dimen>
 </resources>

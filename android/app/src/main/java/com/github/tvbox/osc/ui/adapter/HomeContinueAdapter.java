@@ -48,21 +48,13 @@ public class HomeContinueAdapter extends BaseQuickAdapter<Movie.Video, BaseViewH
                 }
             }
             pb.setProgress(progress);
-            final ProgressBar pbRef = pb;
-            pbRef.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
-                    mContext, helper.itemView.hasFocus()
-                            ? R.drawable.bg_cinema_coral_bar_focus
-                            : R.drawable.bg_cinema_coral_bar));
-            helper.itemView.setOnFocusChangeListener((v, hasFocus) ->
-                    pbRef.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
-                            mContext, hasFocus
-                                    ? R.drawable.bg_cinema_coral_bar_focus
-                                    : R.drawable.bg_cinema_coral_bar)));
+            pb.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
+                    mContext, R.drawable.bg_cinema_coral_bar));
         }
 
         ImageView thumb = helper.getView(R.id.ivContinueThumb);
-        int w = AutoSizeUtils.mm2px(mContext, 48);
-        int h = AutoSizeUtils.mm2px(mContext, 72);
+        int w = AutoSizeUtils.mm2px(mContext, 66);
+        int h = AutoSizeUtils.mm2px(mContext, 98);
         int r = AutoSizeUtils.dp2px(mContext, 10);
         String pic = item == null || item.pic == null ? "" : item.pic.trim();
         if (TextUtils.isEmpty(pic)) {
