@@ -330,23 +330,9 @@ public class OkGoHelper {
             }
         }
 
-        //简单判断减少开销
+        // 委托给静态校验方法（支持完整 IPv4 0..255 与 IPv6 前缀冒号地址）
         private boolean isValidIpAddress(String str) {
-            if (str.indexOf('.') > 0) return isValidIPv4(str);
-            return str.indexOf(':') > 0;
-        }
-
-        private boolean isValidIPv4(String str) {
-            String[] parts = str.split("\\.");
-            if (parts.length != 4) return false;
-            for (String part : parts) {
-                try {
-                    Integer.parseInt(part);
-                } catch (NumberFormatException e) {
-                    return false;
-                }
-            }
-            return true;
+            return OkGoHelper.isValidIpAddress(str);
         }
     }
 

@@ -30,7 +30,7 @@ public class IjkPlayer extends AbstractPlayer implements IMediaPlayer.OnErrorLis
     private final Context mAppContext;
 
     public IjkPlayer(Context context) {
-        mAppContext = context;
+        mAppContext = context == null ? null : context.getApplicationContext();
     }
 
     @Override
@@ -146,17 +146,21 @@ public class IjkPlayer extends AbstractPlayer implements IMediaPlayer.OnErrorLis
 
     @Override
     public void release() {
-        mMediaPlayer.setOnErrorListener(null);
-        mMediaPlayer.setOnCompletionListener(null);
-        mMediaPlayer.setOnInfoListener(null);
-        mMediaPlayer.setOnBufferingUpdateListener(null);
-        mMediaPlayer.setOnPreparedListener(null);
-        mMediaPlayer.setOnVideoSizeChangedListener(null);
+        final IjkMediaPlayer mp = mMediaPlayer;
+        if (mp == null) return;
+        mp.setOnErrorListener(null);
+        mp.setOnCompletionListener(null);
+        mp.setOnInfoListener(null);
+        mp.setOnBufferingUpdateListener(null);
+        mp.setOnPreparedListener(null);
+        mp.setOnVideoSizeChangedListener(null);
+        mp.setOnTimedTextListener(null);
+        mp.setOnNativeInvokeListener(null);
         new Thread() {
             @Override
             public void run() {
                 try {
-                    mMediaPlayer.release();
+                    mp.release();
                 } catch (Exception e) {
                     e.printStackTrace();
                 }

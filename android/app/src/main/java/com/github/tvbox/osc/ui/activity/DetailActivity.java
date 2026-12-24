@@ -105,6 +105,8 @@ public class DetailActivity extends BaseActivity {
     private ImageView ivDetailBackdrop;
     private View detailPosterAura;
     private TextView tvDetailEyebrow;
+    private TextView tvDetailTopSource;
+    private TextView tvPlayProgressHint;
     private TextView tvName;
     private TextView tvYear;
     private TextView tvSite;
@@ -217,6 +219,8 @@ public class DetailActivity extends BaseActivity {
         ivDetailBackdrop = findViewById(R.id.ivDetailBackdrop);
         detailPosterAura = findViewById(R.id.detailPosterAura);
         tvDetailEyebrow = findViewById(R.id.tvDetailEyebrow);
+        tvDetailTopSource = findViewById(R.id.tvDetailTopSource);
+        tvPlayProgressHint = findViewById(R.id.tvPlayProgressHint);
         applyThumbPreviewStyle();
         tvName = findViewById(R.id.tvName);
         tvYear = findViewById(R.id.tvYear);
@@ -402,28 +406,32 @@ public class DetailActivity extends BaseActivity {
                 }
                 final String sk = sourceKey;
                 final VodInfo target = vodInfo;
-                dbExecutor.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        final boolean collected = RoomDataManger.isVodCollect(sk, target.id);
-                        if (!collected) {
-                            RoomDataManger.insertVodCollect(sk, target);
-                        } else {
-                            RoomDataManger.deleteVodCollect(sk, target);
-                        }
-                        runOnUiThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (isFinishing() || isDestroyed()) return;
-                                ToastUtil.info(DetailActivity.this, !collected ? "已加入收藏夹" : "已移除收藏夹");
-                                if (tvCollect != null) {
-                                    tvCollect.setText(!collected ? "★ 已收藏" : "☆ 收藏");
-                                }
-                                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
+                if (dbExecutor.isShutdown()) return;
+                try {
+                    dbExecutor.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            final boolean collected = RoomDataManger.isVodCollect(sk, target.id);
+                            if (!collected) {
+                                RoomDataManger.insertVodCollect(sk, target);
+                            } else {
+                                RoomDataManger.deleteVodCollect(sk, target);
                             }
-                        });
-                    }
-                });
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    ToastUtil.info(DetailActivity.this, !collected ? "已加入收藏夹" : "已移除收藏夹");
+                                    if (tvCollect != null) {
+                                        tvCollect.setText(!collected ? "★ 已收藏" : "☆ 收藏");
+                                    }
+                                    EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
+                                }
+                            });
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                }
             }
         });
         tvSeriesSort.setOnClickListener(new View.OnClickListener() {
@@ -727,9 +735,8 @@ public class DetailActivity extends BaseActivity {
         if (vodInfo != null && !getCurrentSeriesList().isEmpty()) {
             preFlag = vodInfo.playFlag;
             Bundle bundle = new Bundle();
-            //保存历史
-            insertVod(firstsourceKey, vodInfo);
-        //   insertVod(sourceKey, vodInfo);
+            //保存历史（写入与 vodInfo.id 对应的当前真实 sourceKey，修复快搜切源后历史错乱）
+            insertVod(sourceKey, vodInfo);
             bundle.putString("sourceKey", sourceKey);
             // 每次起播都整份快照。切线路/切源只改 playFlag 却复用旧 previewVodInfo 时，
             // 旧 id/name/sourceKey 会留在 PlayFragment 里，看起来就像源没切成功。
@@ -891,12 +898,26 @@ public class DetailActivity extends BaseActivity {
                 describe = shown.toString().replaceFirst("^简介\\s*[·•]\\s*", "").trim();
             }
         }
-        if (TextUtils.isEmpty(describe)) {
+        StringBuilder full = new StringBuilder();
+        if (!TextUtils.isEmpty(describe)) {
+            full.append(describe);
+        }
+        if (mVideo != null) {
+            String dir = cleanMetaToken(mVideo.director);
+            String act = cleanMetaToken(mVideo.actor);
+            if (!TextUtils.isEmpty(dir) || !TextUtils.isEmpty(act)) {
+                if (full.length() > 0) full.append("\n\n");
+                if (!TextUtils.isEmpty(dir)) full.append("导演：").append(dir);
+                if (!TextUtils.isEmpty(dir) && !TextUtils.isEmpty(act)) full.append("\n");
+                if (!TextUtils.isEmpty(act)) full.append("主演：").append(act);
+            }
+        }
+        if (full.length() == 0) {
             ToastUtil.error(this, "暂无简介");
             return;
         }
         DescDialog dialog = new DescDialog(this);
-        dialog.setDescribe(describe);
+        dialog.setDescribe(full.toString());
         dialog.show();
     }
 
@@ -1031,10 +1052,30 @@ public class DetailActivity extends BaseActivity {
                                     targetVodInfo.playerCfg = "";
                                     targetVodInfo.reverseSort = false;
                                 }
-                                tvPlay.setText(vodInfoRecord != null ? "▶ 继续播放" : "▶ 播放");
+                                if (vodInfoRecord != null) {
+                                    String resumeLabel = TextUtils.isEmpty(vodInfoRecord.playNote)
+                                            ? "▶ 继续播放"
+                                            : ("▶ 继续播放 " + vodInfoRecord.playNote);
+                                    tvPlay.setText(resumeLabel);
+                                    if (tvPlayProgressHint != null) {
+                                        tvPlayProgressHint.setText(TextUtils.isEmpty(vodInfoRecord.playNote)
+                                                ? "" : ("上次看到 " + vodInfoRecord.playNote));
+                                        tvPlayProgressHint.setVisibility(TextUtils.isEmpty(vodInfoRecord.playNote)
+                                                ? View.GONE : View.VISIBLE);
+                                    }
+                                } else {
+                                    tvPlay.setText("▶ 立即播放");
+                                    if (tvPlayProgressHint != null) {
+                                        tvPlayProgressHint.setVisibility(View.GONE);
+                                    }
+                                }
                                 updateSourceSummary();
                                 if (targetVodInfo.reverseSort) {
                                     targetVodInfo.reverse();
+                                }
+                                isReverse = targetVodInfo.reverseSort;
+                                if (tvSeriesSort != null) {
+                                    tvSeriesSort.setText(isReverse ? "倒序" : "正序");
                                 }
                                 if (targetVodInfo.seriesMap != null && !targetVodInfo.seriesMap.isEmpty()
                                         && (targetVodInfo.playFlag == null || !targetVodInfo.seriesMap.containsKey(targetVodInfo.playFlag))) {
@@ -1089,15 +1130,29 @@ public class DetailActivity extends BaseActivity {
         tvName.setText(mVideo.name);
         String srcName = VodPlayData.getSourceName(firstsourceKey);
         String cleanType = cleanMetaToken(mVideo.type);
+        if (tvDetailTopSource != null) {
+            String topSource = TextUtils.isEmpty(cleanType) ? srcName : (srcName + " · " + cleanType);
+            tvDetailTopSource.setText(topSource);
+        }
         if (tvDetailEyebrow != null) {
-            String eyebrow = TextUtils.isEmpty(cleanType) ? srcName : (srcName + "  ·  " + cleanType);
-            tvDetailEyebrow.setText(eyebrow);
+            java.util.List<String> eyebrowParts = new java.util.ArrayList<>();
+            if (mVideo.year >= 1900 && mVideo.year <= 2100) {
+                eyebrowParts.add(String.valueOf(mVideo.year));
+            }
+            String cleanNote = cleanMetaToken(mVideo.note);
+            if (!TextUtils.isEmpty(cleanNote) && !cleanNote.equals(cleanType)) {
+                eyebrowParts.add(cleanNote);
+            }
+            String eyebrow = TextUtils.join("  ·  ", eyebrowParts);
+            if (TextUtils.isEmpty(eyebrow)) {
+                tvDetailEyebrow.setVisibility(View.GONE);
+            } else {
+                tvDetailEyebrow.setText(eyebrow);
+                tvDetailEyebrow.setVisibility(View.VISIBLE);
+            }
         }
-        // Eyebrow 已显示 源名 · 分类，此处不再重复源名，仅保留整洁的 · 分隔元数据
+        // Top header 已显示 源名 · 分类，eyebrow 显示 年份 · 备注，下方显示地区/语言
         java.util.List<String> metaParts = new java.util.ArrayList<>();
-        if (mVideo.year >= 1900 && mVideo.year <= 2100) {
-            metaParts.add(String.valueOf(mVideo.year));
-        }
         String cleanArea = cleanMetaToken(mVideo.area);
         if (!TextUtils.isEmpty(cleanArea) && !cleanArea.equals(cleanType)) {
             metaParts.add(cleanArea);
@@ -1248,19 +1303,23 @@ public class DetailActivity extends BaseActivity {
         }
         final String sk = sourceKey;
         final String vid = vodInfo.id;
-        dbExecutor.execute(new Runnable() {
-            @Override
-            public void run() {
-                final boolean collected = RoomDataManger.isVodCollect(sk, vid);
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (isFinishing() || isDestroyed() || tvCollect == null) return;
-                        tvCollect.setText(collected ? "★ 已收藏" : "☆ 收藏");
-                    }
-                });
-            }
-        });
+        if (dbExecutor.isShutdown()) return;
+        try {
+            dbExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final boolean collected = RoomDataManger.isVodCollect(sk, vid);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isDestroyed() || tvCollect == null) return;
+                            tvCollect.setText(collected ? "★ 已收藏" : "☆ 收藏");
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
     }
 
     private void showDetailError() {
@@ -1388,28 +1447,32 @@ public class DetailActivity extends BaseActivity {
                     syncPlayingVodInfo((VodInfo) event.obj);
                 } else if (event.obj instanceof Integer) {
                     int index = (int) event.obj;
-                    List<VodInfo.VodSeries> playingList = getCurrentSeriesList();
+                    List<VodInfo.VodSeries> adapterData = seriesAdapter.getData();
+                    if (vodInfo == null || adapterData == null || index < 0 || index >= adapterData.size()) {
+                        return;
+                    }
                     int prevSelected = -1;
-                    for (int j = 0; j < playingList.size(); j++) {
-                        if (seriesAdapter.getData().get(j).selected) {
+                    for (int j = 0; j < adapterData.size(); j++) {
+                        if (adapterData.get(j).selected) {
                             prevSelected = j;
-                            seriesAdapter.getData().get(j).selected = false;
+                            adapterData.get(j).selected = false;
                         }
                     }
                     if (prevSelected >= 0 && prevSelected != index) {
                         seriesAdapter.notifyItemChanged(prevSelected);
                     }
-                    seriesAdapter.getData().get(index).selected = true;
+                    adapterData.get(index).selected = true;
                     seriesAdapter.notifyItemChanged(index);
-                    if(!isFirstLoad)mGridView.setSelection(index);
+                    if (!isFirstLoad) mGridView.setSelection(index);
                     vodInfo.playIndex = index;
-                    //保存历史
-                    insertVod(firstsourceKey, vodInfo);
+                    //保存历史（使用真实 sourceKey）
+                    insertVod(sourceKey, vodInfo);
                     isFirstLoad = false;
                 } else if (event.obj instanceof JSONObject) {
+                    if (vodInfo == null) return;
                     vodInfo.playerCfg = event.obj.toString();
-                    //保存历史
-                    insertVod(firstsourceKey, vodInfo);
+                    //保存历史（使用真实 sourceKey）
+                    insertVod(sourceKey, vodInfo);
                 }
 
             }
@@ -1628,7 +1691,7 @@ public class DetailActivity extends BaseActivity {
             mGridView.setSelection(newIndex);
         }
 
-        insertVod(firstsourceKey, vodInfo);
+        insertVod(sourceKey, vodInfo);
         isFirstLoad = false;
     }
 
@@ -1728,20 +1791,23 @@ public class DetailActivity extends BaseActivity {
         }
         final String sk = sourceKey;
         final VodInfo record = vodInfo;
-        dbExecutor.execute(new Runnable() {
-            @Override
-            public void run() {
-                RoomDataManger.insertVodRecord(sk, record);
-                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HISTORY_REFRESH));
-            }
-        });
+        if (dbExecutor.isShutdown()) return;
+        try {
+            dbExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    RoomDataManger.insertVodRecord(sk, record);
+                    EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HISTORY_REFRESH));
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
     }
 
     @Override
     protected void onDestroy() {
         flagDebounceHandler.removeCallbacksAndMessages(null);
         dbExecutor.shutdownNow();
-        super.onDestroy();
         try {
             if (searchExecutorService != null) {
                 searchExecutorService.shutdownNow();
@@ -1753,8 +1819,10 @@ public class DetailActivity extends BaseActivity {
         OkGo.getInstance().cancelTag("fenci");
         OkGo.getInstance().cancelTag("detail");
         OkGo.getInstance().cancelTag("quick_search");
+        // 必须在 super.onDestroy() 之前移除 PlayFragment，避免 FragmentManager has been destroyed 崩溃
         releasePlayFragment();
         EventBus.getDefault().unregister(this);
+        super.onDestroy();
     }
 
     @Override
@@ -1956,16 +2024,22 @@ public class DetailActivity extends BaseActivity {
         // 改 LayoutParams 本身就会让 SurfaceView 走 destroy→create。
         // 再新建一层 RenderView 会把 IJK 硬解解绑，小窗↔全屏出现绿屏。
         llPlayerFragmentContainerBlock.setVisibility(!fullWindows && showPreview ? View.VISIBLE : View.GONE);
-        mGridView.setVisibility(fullWindows ? View.GONE : View.VISIBLE);
-        mGridViewFlag.setVisibility(fullWindows ? View.GONE : View.VISIBLE);
         if (fullWindows) {
+            mGridView.setVisibility(View.GONE);
+            mGridViewFlag.setVisibility(View.GONE);
             tvSeriesGroup.setVisibility(View.GONE);
         } else {
             List<VodInfo.VodSeries> list = vodInfo == null || vodInfo.seriesMap == null || TextUtils.isEmpty(vodInfo.playFlag) ? null : vodInfo.seriesMap.get(vodInfo.playFlag);
+            boolean singleMovie = list != null && list.size() == 1;
+            mGridView.setVisibility(singleMovie ? View.GONE : View.VISIBLE);
+            mGridViewFlag.setVisibility(View.VISIBLE);
             tvSeriesGroup.setVisibility(list != null && list.size() > 1 ? View.VISIBLE : View.GONE);
             seriesFlagAdapter.notifyDataSetChanged();
-            if (showPreview) mGridView.requestFocus();
-            else {
+            if (singleMovie && tvPlay != null) {
+                tvPlay.requestFocus();
+            } else if (showPreview) {
+                mGridView.requestFocus();
+            } else {
                 if (playFragment != null) playFragment.pauseForHidden();
                 mGridView.requestFocus();
             }
@@ -1991,7 +2065,12 @@ public class DetailActivity extends BaseActivity {
 
     void releasePlayFragment() {
         if (playFragment == null) return;
-        getSupportFragmentManager().beginTransaction().remove(playFragment).commitNowAllowingStateLoss();
+        try {
+            if (!getSupportFragmentManager().isDestroyed()) {
+                getSupportFragmentManager().beginTransaction().remove(playFragment).commitNowAllowingStateLoss();
+            }
+        } catch (Throwable ignored) {
+        }
         playFragment = null;
     }
 

@@ -137,6 +137,9 @@ public class LivePlayActivity extends BaseActivity {
     private TextView tvTime;
     private TextView tvNetSpeed;
     private TextView tvResolution;
+    private TextView tvLiveChannelCount;
+    private TextView tvLiveIslandSourceBadge;
+    private TextView tvLiveBannerSource;
     private LinearLayout tvLeftChannelListLayout;
     private TvRecyclerView mChannelGroupView;
     private TvRecyclerView mLiveChannelView;
@@ -311,6 +314,9 @@ public class LivePlayActivity extends BaseActivity {
         tvTime = findViewById(R.id.tvTime);
         tvNetSpeed = findViewById(R.id.tvNetSpeed);
         tvResolution = findViewById(R.id.tvResolution);
+        tvLiveChannelCount = findViewById(R.id.tvLiveChannelCount);
+        tvLiveIslandSourceBadge = findViewById(R.id.tvLiveIslandSourceBadge);
+        tvLiveBannerSource = findViewById(R.id.tv_live_banner_source);
 
         //EPG  findViewById  by 龍
         tip_chname = (TextView)  findViewById(R.id.tv_channel_bar_name);//底部名称
@@ -323,6 +329,7 @@ public class LivePlayActivity extends BaseActivity {
         ll_epg = (RelativeLayout) findViewById(R.id.ll_epg);
 //        tv_right_top_tipnetspeed = (TextView)findViewById(R.id.tv_right_top_tipnetspeed);
         tv_right_top_channel_name = (TextView)findViewById(R.id.tv_right_top_channel_name);
+        if (tv_right_top_channel_name != null) tv_right_top_channel_name.setVisibility(View.GONE);
         tv_right_top_epg_name = (TextView)findViewById(R.id.tv_right_top_epg_name);
 //        tv_right_top_type = (TextView)findViewById(R.id.tv_right_top_type);
         iv_circle_bg = findViewById(R.id.iv_circle_bg);
@@ -1148,7 +1155,9 @@ public class LivePlayActivity extends BaseActivity {
             } else {
                 ((TextView) findViewById(R.id.tv_source)).setText("[线路" + (channel_Name.getSourceIndex() + 1) + "/" + channel_Name.getSourceNum() + "]");
             }
-            tv_right_top_channel_name.setText(channel_Name.getChannelName());
+            if (tv_right_top_channel_name != null) {
+            tv_right_top_channel_name.setVisibility(View.GONE);
+        }
             tv_right_top_epg_name.setText(channel_Name.getChannelName());
         }
     }
@@ -2302,7 +2311,7 @@ public class LivePlayActivity extends BaseActivity {
         if (params != null && params.width > 0) {
             return params.width;
         }
-        return me.jessyan.autosize.utils.AutoSizeUtils.mm2px(this, 640);
+        return me.jessyan.autosize.utils.AutoSizeUtils.mm2px(this, 420);
     }
 
     private int livePanelEdgeMargin() {
@@ -2711,6 +2720,7 @@ public class LivePlayActivity extends BaseActivity {
                             mHandler.removeCallbacks(mUpdateResolutionInfoRun);
                             mHandler.post(mUpdateResolutionInfoRun);
                         }
+                        mHandler.removeCallbacks(mFirstFrameTimeoutRun);
                         if (liveHasStarted) {
                             currentLiveChangeSourceTimes = 0;
                             liveAutoSwitchChannelCount = 0;
@@ -2732,6 +2742,7 @@ public class LivePlayActivity extends BaseActivity {
                         currentLiveChangeSourceTimes = 0;
                         liveAutoSwitchChannelCount = 0;
                         allowLiveSwitchPlayer = true;
+                        mHandler.removeCallbacks(mFirstFrameTimeoutRun);
                         if (!liveHasStarted) {
                             LOG.i("echo-live-started url:" + (currentLiveChannelItem != null ? currentLiveChannelItem.getUrl() : "null"));
                         }
@@ -2862,7 +2873,7 @@ public class LivePlayActivity extends BaseActivity {
     private final Runnable mFirstFrameTimeoutRun = new Runnable() {
         @Override
         public void run() {
-            if (!isCurrentLiveChannelValid()) return;
+            if (!isCurrentLiveChannelValid() || liveHasStarted) return;
             LOG.i("echo-live-first-frame-timeout url:" + currentLiveChannelItem.getUrl());
             mHandler.post(mConnectTimeoutChangeSourceRun);
         }
@@ -3588,7 +3599,10 @@ public class LivePlayActivity extends BaseActivity {
                     mHandler.post(new Runnable() {
                         @Override
                         public void run() {
-                            setEmptyLiveChannelList();
+                            if (isFinishing() || isDestroyed()) return;
+                            if (!tryFallbackToNextLiveSource()) {
+                                showLiveConfigError("直播源加载失败：" + errMsg);
+                            }
                         }
                     });
                 }
@@ -3704,6 +3718,7 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void loadCurrentSourceList() {
+        if (liveSettingGroupList == null || liveSettingGroupList.isEmpty()) return;
         ArrayList<LiveSettingItem> liveSettingItemList = new ArrayList<>();
         if (currentLiveChannelItem != null && currentLiveChannelItem.getChannelSourceNames() != null) {
             ArrayList<String> currentSourceNames = currentLiveChannelItem.getChannelSourceNames();
@@ -3776,11 +3791,9 @@ public class LivePlayActivity extends BaseActivity {
 
     private void updateResolutionText(int width, int height) {
         resolutionInfoPending = false;
-        tvResolution.setText("[ " + width + "x" + height + " ]");
-        tvResolution.setVisibility(View.VISIBLE);
-        mHandler.removeCallbacks(mHideResolutionInfoRun);
-        if (!Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false)) {
-            mHandler.postDelayed(mHideResolutionInfoRun, RESOLUTION_INFO_HIDE_DELAY);
+        if (tvResolution != null) {
+            tvResolution.setText("");
+            tvResolution.setVisibility(View.GONE);
         }
     }
 
@@ -3793,33 +3806,23 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     void showTime() {
-        if (Hawk.get(HawkConfig.LIVE_SHOW_TIME, false)) {
-            mHandler.post(mUpdateTimeRun);
-            tvTime.setVisibility(View.VISIBLE);
-        } else {
-            mHandler.removeCallbacks(mUpdateTimeRun);
-            tvTime.setVisibility(View.GONE);
-        }
+        mHandler.post(mUpdateTimeRun);
+        if (tvTime != null) tvTime.setVisibility(View.VISIBLE);
     }
 
     private Runnable mUpdateTimeRun = new Runnable() {
         @Override
         public void run() {
             Date day=new Date();
-            @SuppressLint("SimpleDateFormat") SimpleDateFormat df = new SimpleDateFormat("hh:mm a");
-            tvTime.setText(df.format(day));
-            mHandler.postDelayed(this, 1000);
+            @SuppressLint("SimpleDateFormat") SimpleDateFormat df = new SimpleDateFormat("HH:mm");
+            if (tvTime != null) tvTime.setText(df.format(day));
+            mHandler.postDelayed(this, 10000);
         }
     };
 
     private void showNetSpeed() {
-        if (Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, true)) {
-            // 开启: 启动每秒刷新, 可见性由 mUpdateNetSpeedRun 按速度值动态控制
-            mHandler.post(mUpdateNetSpeedRun);
-        } else {
-            mHandler.removeCallbacks(mUpdateNetSpeedRun);
-            tvNetSpeed.setVisibility(View.GONE);
-        }
+        mHandler.removeCallbacks(mUpdateNetSpeedRun);
+        if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
     }
 
     private Runnable mUpdateNetSpeedRun = new Runnable() {
@@ -3875,7 +3878,18 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void loadChannelGroupData(int groupIndex) {
-        liveChannelItemAdapter.setNewData(getLiveChannels(groupIndex));
+        List<LiveChannelItem> list = getLiveChannels(groupIndex);
+        liveChannelItemAdapter.setNewData(list);
+        if (tvLiveChannelCount != null) {
+            tvLiveChannelCount.setText("共 " + (list == null ? 0 : list.size()) + " 台");
+        }
+        String srcName = currentLiveApiHistoryName();
+        if (tvLiveIslandSourceBadge != null && !TextUtils.isEmpty(srcName)) {
+            tvLiveIslandSourceBadge.setText(srcName);
+        }
+        if (tvLiveBannerSource != null && !TextUtils.isEmpty(srcName)) {
+            tvLiveBannerSource.setText(srcName);
+        }
         if (groupIndex == currentChannelGroupIndex) {
             if (currentLiveChannelIndex > -1)
                 mLiveChannelView.scrollToPosition(currentLiveChannelIndex);
@@ -3884,6 +3898,32 @@ public class LivePlayActivity extends BaseActivity {
         else {
             mLiveChannelView.scrollToPosition(0);
             liveChannelItemAdapter.setSelectedChannelIndex(-1);
+        }
+    }
+
+    private String currentLiveApiHistoryName() {
+        try {
+            String curUrl = Hawk.get(HawkConfig.LIVE_API_URL, "");
+            com.google.gson.JsonArray liveGroups = Hawk.get(HawkConfig.LIVE_GROUP_LIST, new com.google.gson.JsonArray());
+            if (liveGroups != null && liveGroups.size() > 0 && !TextUtils.isEmpty(curUrl)) {
+                for (int i = 0; i < liveGroups.size(); i++) {
+                    com.google.gson.JsonElement el = liveGroups.get(i);
+                    if (el != null && el.isJsonObject()) {
+                        com.google.gson.JsonObject obj = el.getAsJsonObject();
+                        if (obj.has("url") && curUrl.equals(obj.get("url").getAsString()) && obj.has("name")) {
+                            String n = obj.get("name").getAsString().trim();
+                            if (!TextUtils.isEmpty(n)) return n;
+                        }
+                    }
+                }
+            }
+            if (!TextUtils.isEmpty(curUrl)) {
+                if (curUrl.contains("migu")) return "咪咕直播";
+                if (curUrl.contains("aggregated")) return "聚合直播";
+            }
+            return "聚合直播";
+        } catch (Throwable ignored) {
+            return "聚合直播";
         }
     }
 

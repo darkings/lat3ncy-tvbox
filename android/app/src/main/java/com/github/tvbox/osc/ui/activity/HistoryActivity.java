@@ -67,6 +67,15 @@ public class HistoryActivity extends BaseActivity {
     private void initView() {
         EventBus.getDefault().register(this);
         tvEdit = findViewById(R.id.tvEdit);
+        View tabCollect = findViewById(R.id.tabLibraryCollect);
+        if (tabCollect != null) {
+            tabCollect.setOnClickListener(v -> {
+                Intent intent = new Intent(HistoryActivity.this, CollectActivity.class);
+                startActivity(intent);
+                overridePendingTransition(0, 0);
+                finish();
+            });
+        }
         tvDeleteSelected = findViewById(R.id.tvDeleteSelected);
         tvClear = findViewById(R.id.tvClear);
         tvDone = findViewById(R.id.tvDone);
@@ -423,9 +432,9 @@ public class HistoryActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        EventBus.getDefault().unregister(this);
         dbExecutor.shutdownNow();
         super.onDestroy();
-        EventBus.getDefault().unregister(this);
         historyAdapter = null;
     }
 

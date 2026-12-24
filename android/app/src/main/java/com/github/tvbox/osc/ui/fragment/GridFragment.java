@@ -70,6 +70,7 @@ public class GridFragment extends BaseLazyFragment {
     private SourceViewModel sourceViewModel;
     private GridAdapter gridAdapter;
     private int page = 1;
+    private int prevPageBeforeRefresh = 1;
     private int maxPage = 1;
     private boolean isLoad = false;
     private boolean isRequesting = false;
@@ -93,6 +94,7 @@ public class GridFragment extends BaseLazyFragment {
         public boolean isLoad = false;
         public boolean hasActionItems = false;
         public View focusedView= null;
+        public com.kingja.loadsir.core.LoadService loadService = null;
     }
     Stack<GridInfo> mGrids = new Stack<GridInfo>(); //ui栈
 
@@ -143,10 +145,10 @@ public class GridFragment extends BaseLazyFragment {
         return (sortData == null || sortData.flag == null || sortData.flag.length() ==0 || style!=null) ?  '0' : sortData.flag.charAt(0);
     }
     // 是否允许聚合搜索 sortData.flag的第二个字符为‘1’时允许聚搜
-    public boolean enableFastSearch(){  return sortData.flag == null || sortData.flag.length() < 2 || (sortData.flag.charAt(1) == '1'); }
+    public boolean enableFastSearch(){  return sortData == null || sortData.flag == null || sortData.flag.length() < 2 || (sortData.flag.charAt(1) == '1'); }
     // 保存当前页面
     private void saveCurrentView(){
-        if(this.mGridView == null) return;
+        if(this.mGridView == null || this.sortData == null) return;
         GridInfo info = new GridInfo();
         info.sortID = this.sortData.id;
         info.mGridView = this.mGridView;
@@ -156,6 +158,7 @@ public class GridFragment extends BaseLazyFragment {
         info.isLoad = this.isLoad;
         info.hasActionItems = this.hasActionItems;
         info.focusedView = this.focusedView;
+        info.loadService = this.mLoadService;
         this.mGrids.push(info);
     }
     // 丢弃当前页面，将页面还原成上一个保存的页面
@@ -164,7 +167,9 @@ public class GridFragment extends BaseLazyFragment {
         this.showSuccess();
         ((ViewGroup) mGridView.getParent()).removeView(this.mGridView); // 重父窗口移除当前控件
         GridInfo info = mGrids.pop();// 还原上次保存的控件
-        this.sortData.id = info.sortID;
+        if (this.sortData != null) {
+            this.sortData.id = info.sortID;
+        }
         this.mGridView = info.mGridView;
         this.gridAdapter = info.gridAdapter;
         this.page = info.page;
@@ -172,6 +177,9 @@ public class GridFragment extends BaseLazyFragment {
         this.isLoad = info.isLoad;
         this.hasActionItems = info.hasActionItems;
         this.focusedView = info.focusedView;
+        if (info.loadService != null) {
+            this.mLoadService = info.loadService;
+        }
         this.mGridView.setVisibility(View.VISIBLE);
 //        if(this.focusedView != null){ this.focusedView.requestFocus(); }
         if(mGridView != null) mGridView.requestFocus();
@@ -219,10 +227,41 @@ public class GridFragment extends BaseLazyFragment {
             }
         }
         mGridView.setAdapter(gridAdapter);
+        mGridView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                super.onScrolled(recyclerView, dx, dy);
+                if (getActivity() instanceof HomeActivity) {
+                    ((HomeActivity) getActivity()).setTopBarScrolled(recyclerView.canScrollVertically(-1));
+                }
+            }
+        });
+        TextView btnFilterChip = findViewById(R.id.btnGridFilterChip);
+        TextView tvGridSummary = findViewById(R.id.tvGridSummary);
+        if (btnFilterChip != null) {
+            boolean hasFilters = sortData != null && sortData.filters != null && !sortData.filters.isEmpty();
+            String label = sortData == null ? "全部类型" : sortData.name;
+            btnFilterChip.setText(hasFilters ? ("筛选 · " + label + " ▾") : label);
+            btnFilterChip.setFocusable(hasFilters);
+            btnFilterChip.setClickable(hasFilters);
+            btnFilterChip.setOnClickListener(v -> {
+                if (hasFilters && getActivity() instanceof HomeActivity) {
+                    ((HomeActivity) getActivity()).showFilterPanel(GridFragment.this);
+                }
+            });
+        }
+        if (tvGridSummary != null) {
+            SourceBean sb = ApiConfig.get().getHomeSourceBean();
+            String srcName = sb == null ? "" : sb.getName();
+            String sortName = sortData == null ? "" : sortData.name;
+            tvGridSummary.setText(android.text.TextUtils.isEmpty(srcName) ? sortName : (srcName + " · " + sortName));
+        }
 
         gridAdapter.setOnLoadMoreListener(new BaseQuickAdapter.RequestLoadMoreListener() {
             @Override
             public void onLoadMoreRequested() {
+                if (isRequesting || sortData == null) return;
+                isRequesting = true;
                 gridAdapter.setEnableLoadMore(true);
                 listRequestSeq = sourceViewModel.getList(sortData, page);
             }
@@ -421,6 +460,9 @@ public class GridFragment extends BaseLazyFragment {
                         boolean keepOldList = gridAdapter != null && gridAdapter.getData() != null && !gridAdapter.getData().isEmpty();
                         if (absXml != null && absXml.failed && keepOldList) {
                             showSuccess();
+                            if (page == 1 && prevPageBeforeRefresh > 1) {
+                                page = prevPageBeforeRefresh;
+                            }
                             ToastUtil.error(getContext(), "筛选结果加载失败，已保留当前列表");
                             gridAdapter.loadMoreComplete();
                             gridAdapter.setEnableLoadMore(true);
@@ -434,8 +476,7 @@ public class GridFragment extends BaseLazyFragment {
                         }
                     } else if (absXml != null && absXml.failed) {
                         ToastUtil.error(getContext(), "加载失败，请稍后重试");
-                        gridAdapter.loadMoreComplete();
-                        gridAdapter.setEnableLoadMore(true);
+                        gridAdapter.loadMoreFail();
                         return;
                     } else if(page > 2){// 只有一页数据时不提示
                         ToastUtil.error(getContext(), "没有更多了");
@@ -562,6 +603,7 @@ public class GridFragment extends BaseLazyFragment {
 
     public void forceRefresh() {
         if (mGridView == null || gridAdapter == null || sourceViewModel == null) return;
+        prevPageBeforeRefresh = Math.max(1, page);
         page = 1;
         initData();
     }

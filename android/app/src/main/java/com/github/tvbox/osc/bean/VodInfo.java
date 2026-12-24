@@ -108,9 +108,15 @@ public class VodInfo implements Serializable {
     }
 
     private int extractNumber(String name) {
+        if (name == null) return 0;
         java.util.regex.Matcher matcher = getPattern("\\d+").matcher(name);
         if (matcher.find()) {
-            return Integer.parseInt(matcher.group());
+            try {
+                long v = Long.parseLong(matcher.group());
+                return v > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) v;
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
         }
         return 0;
     }

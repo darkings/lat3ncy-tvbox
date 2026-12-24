@@ -3,9 +3,13 @@ package xyz.doikki.videoplayer.exo;
 import androidx.annotation.NonNull;
 
 import com.google.android.exoplayer2.C;
+import com.google.android.exoplayer2.ParserException;
+import com.google.android.exoplayer2.source.BehindLiveWindowException;
 import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy;
+import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 
 /**
@@ -28,6 +32,19 @@ public class HlsErrorHandlingPolicy extends DefaultLoadErrorHandlingPolicy {
 
     @Override
     public long getRetryDelayMsFor(@NonNull LoadErrorHandlingPolicy.LoadErrorInfo loadErrorInfo) {
+        Throwable error = loadErrorInfo.exception;
+        // 非瞬态错误（解析错误/404/403/410/直播窗口过期）立即放弃重试，交由播放器快速切线
+        if (error instanceof ParserException
+                || error instanceof FileNotFoundException
+                || error instanceof BehindLiveWindowException) {
+            return C.TIME_UNSET;
+        }
+        if (error instanceof HttpDataSource.InvalidResponseCodeException) {
+            int code = ((HttpDataSource.InvalidResponseCodeException) error).responseCode;
+            if (code == 403 || code == 404 || code == 410) {
+                return C.TIME_UNSET;
+            }
+        }
         if (isChunkError(loadErrorInfo)) {
             return computeRetryDelayMs(loadErrorInfo.errorCount);
         }

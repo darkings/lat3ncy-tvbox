@@ -13,6 +13,7 @@ import com.github.catvod.crawler.JarLoader;
 import com.github.catvod.crawler.JsLoader;
 import com.github.catvod.crawler.pyLoader;
 import com.github.catvod.crawler.Spider;
+import com.github.catvod.crawler.SpiderNull;
 import com.github.catvod.crawler.python.IPyLoader;
 import com.github.tvbox.osc.base.App;
 import com.github.tvbox.osc.bean.LiveChannelGroup;
@@ -97,6 +98,7 @@ public class ApiConfig {
     private final Gson gson;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService configLoadExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService warmSpiderExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService jarLoadExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService danmuSearchExecutor = Executors.newSingleThreadExecutor();
     private final Set<String> warmedSearchSpiderKeys = new HashSet<>();
@@ -165,20 +167,28 @@ public class ApiConfig {
         return "".getBytes();
     }
 
-    private String TempKey = null;
-    private String configUrl(String apiUrl){
-        TempKey = null;
+    private static final class ConfigUrlResult {
+        final String url;
+        final String key;
+        ConfigUrlResult(String url, String key) {
+            this.url = url;
+            this.key = key;
+        }
+    }
+
+    private ConfigUrlResult resolveConfigUrl(String apiUrl) {
+        String key = null;
         String configUrl = "", pk = ";pk;";
-        if (apiUrl.startsWith("assets://")) return apiUrl;
-        apiUrl=apiUrl.replace("file://", "clan://localhost/");
+        if (apiUrl.startsWith("assets://")) return new ConfigUrlResult(apiUrl, null);
+        apiUrl = apiUrl.replace("file://", "clan://localhost/");
         if (apiUrl.contains(pk)) {
             String[] a = apiUrl.split(pk);
-            TempKey = a[1];
-            if (apiUrl.startsWith("clan")){
+            if (a.length > 1) key = a[1];
+            if (apiUrl.startsWith("clan")) {
                 configUrl = clanToAddress(a[0]);
-            }else if (apiUrl.startsWith("http")){
+            } else if (apiUrl.startsWith("http")) {
                 configUrl = a[0];
-            }else {
+            } else {
                 configUrl = "http://" + a[0];
             }
         } else if (apiUrl.startsWith("clan")) {
@@ -188,7 +198,7 @@ public class ApiConfig {
         } else {
             configUrl = apiUrl;
         }
-        return configUrl;
+        return new ConfigUrlResult(configUrl, key);
     }
     public void loadConfig(boolean useCache, LoadConfigCallback callback, Activity activity) {
         String apiUrl = Hawk.get(HawkConfig.API_URL, "");
@@ -212,7 +222,8 @@ public class ApiConfig {
                 th.printStackTrace();
             }
         }
-        String configUrl=configUrl(apiUrl);
+        ConfigUrlResult resolvedConfig = resolveConfigUrl(apiUrl);
+        String configUrl = resolvedConfig.url;
         if (configUrl.startsWith("assets://")) {
             try {
                 String json = FileUtils.getAsOpen(configUrl.substring(9));
@@ -231,7 +242,7 @@ public class ApiConfig {
             return;
         }
 
-        final String configKey = TempKey;
+        final String configKey = resolvedConfig.key;
 
         fetchConfigAsync(apiUrl, configUrl, configKey, new ConfigFetchCallback() {
             @Override
@@ -315,8 +326,9 @@ public class ApiConfig {
             return;
         }
         final String liveApiUrl = apiUrl;
-        String liveApiConfigUrl = configUrl(liveApiUrl);
-        final String liveConfigKey = TempKey;
+        ConfigUrlResult resolvedLive = resolveConfigUrl(liveApiUrl);
+        String liveApiConfigUrl = resolvedLive.url;
+        final String liveConfigKey = resolvedLive.key;
         File live_cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(liveApiUrl));
         LOG.i("echo-load live config "+liveApiUrl);
         if (useCache && live_cache.exists()) {
@@ -415,7 +427,7 @@ public class ApiConfig {
     }
 
     private void fetchConfigAsync(final String apiUrl, final String requestUrl, final String configKey, final ConfigFetchCallback callback) {
-        configLoadExecutor.execute(new Runnable() {
+        warmSpiderExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 String result = "";
@@ -793,12 +805,8 @@ public class ApiConfig {
     private void resetConfigData(boolean clearJarLoader) {
         if (clearJarLoader) {
             clearSpiderCache();
-        } else {
-            try {
-                jsLoader.clear();
-            } catch (Throwable ignored) {
-            }
         }
+        mDefaultParse = null;
         currentPlaySourceKey = "";
         sourceBeanList.clear();
         liveChannelGroupList.clear();
@@ -902,26 +910,40 @@ public class ApiConfig {
         newVipParseFlags = DefaultConfig.safeJsonStringList(infoJson, "flags");
 
         // 解析地址
-        if (infoJson.has("parses")) {
+        if (infoJson.has("parses") && infoJson.get("parses").isJsonArray()) {
             JsonArray parses = infoJson.get("parses").getAsJsonArray();
             for (JsonElement opt : parses) {
                 if (!opt.isJsonObject()) continue;
-                JsonObject obj = opt.getAsJsonObject();
-                ParseBean pb = new ParseBean();
-                pb.setName(obj.get("name").getAsString().trim());
-                pb.setUrl(obj.get("url").getAsString().trim());
-                String ext = obj.has("ext") ? obj.get("ext").getAsJsonObject().toString() : "";
-                pb.setExt(ext);
-                pb.setType(DefaultConfig.safeJsonInt(obj, "type", 0));
-                if (obj.has("platforms")) {
-                    java.util.Set<String> platforms = new java.util.HashSet<>();
-                    JsonArray plats = obj.get("platforms").getAsJsonArray();
-                    for (int i = 0; i < plats.size(); i++) {
-                        platforms.add(plats.get(i).getAsString().trim());
+                try {
+                    JsonObject obj = opt.getAsJsonObject();
+                    String pName = DefaultConfig.safeJsonString(obj, "name", "").trim();
+                    String pUrl = DefaultConfig.safeJsonString(obj, "url", "").trim();
+                    if (pName.isEmpty() || pUrl.isEmpty()) continue;
+                    ParseBean pb = new ParseBean();
+                    pb.setName(pName);
+                    pb.setUrl(pUrl);
+                    String ext = "";
+                    if (obj.has("ext") && !obj.get("ext").isJsonNull()) {
+                        ext = obj.get("ext").isJsonObject()
+                                ? obj.get("ext").getAsJsonObject().toString()
+                                : obj.get("ext").toString();
                     }
-                    pb.setPlatforms(platforms);
+                    pb.setExt(ext);
+                    pb.setType(DefaultConfig.safeJsonInt(obj, "type", 0));
+                    if (obj.has("platforms") && obj.get("platforms").isJsonArray()) {
+                        java.util.Set<String> platforms = new java.util.HashSet<>();
+                        JsonArray plats = obj.get("platforms").getAsJsonArray();
+                        for (int i = 0; i < plats.size(); i++) {
+                            if (!plats.get(i).isJsonNull()) {
+                                platforms.add(plats.get(i).getAsString().trim());
+                            }
+                        }
+                        pb.setPlatforms(platforms);
+                    }
+                    newParseList.add(pb);
+                } catch (Throwable parseErr) {
+                    LOG.e("echo-api-parse-entry-skip: " + parseErr.getMessage());
                 }
-                newParseList.add(pb);
             }
         }
 
@@ -1254,8 +1276,13 @@ public class ApiConfig {
                 e.printStackTrace();
             }
 
-            JsonObject livesOBJ = lives_groups.get(live_group_index).getAsJsonObject();
-            loadLiveApi(livesOBJ);
+            if (lives_groups != null && lives_groups.size() > 0) {
+                if (live_group_index < 0 || live_group_index >= lives_groups.size()) {
+                    live_group_index = 0;
+                }
+                JsonObject livesOBJ = lives_groups.get(live_group_index).getAsJsonObject();
+                loadLiveApi(livesOBJ);
+            }
         }
 
         myHosts = new HashMap<>();
@@ -1610,10 +1637,10 @@ public class ApiConfig {
             return jsLoader.getSpider(sourceBean.getKey(), sourceBean.getApi(), sourceBean.getExt(), sourceBean.getJar());
         }
         else if (sourceBean.getApi().contains(".py")) {
-            // G06: Java flavor 不支持 Python 源，明确提示并返回 null，由调用方排除
+            // G06: Java flavor 不支持 Python 源，明确提示并返回 SpiderNull 避免调用方 NPE
             LOG.e("echo-api-py-not-supported key:" + sourceBean.getKey() + " api:" + sourceBean.getApi());
             currentPyKey = "";
-            return null;
+            return new SpiderNull();
         }
         else {
             currentPyKey = "";
@@ -1631,7 +1658,7 @@ public class ApiConfig {
             String spiderApiKey = source.getJar() + "|" + source.getApi();
             if (!spiderApis.add(spiderApiKey)) sharedSpiderApis.add(spiderApiKey);
         }
-        configLoadExecutor.execute(new Runnable() {
+        warmSpiderExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 LOG.i("echo-warm-spider start");

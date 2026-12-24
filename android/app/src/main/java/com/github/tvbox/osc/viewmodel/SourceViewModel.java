@@ -112,7 +112,7 @@ public class SourceViewModel extends ViewModel {
         gson=new Gson();
     }
 
-    public static final ExecutorService spThreadPool = Executors.newSingleThreadExecutor();
+    public static final ExecutorService spThreadPool = Executors.newFixedThreadPool(4);
     private static final ExecutorService httpPrepareThreadPool = Executors.newFixedThreadPool(3);
 
     // 豆瓣源缓存时间戳: 1小时内复用, 超时重新拉取
@@ -1261,6 +1261,10 @@ public class SourceViewModel extends ViewModel {
     public void getPlay(String sourceKey, String playFlag, String progressKey, String url, String subtitleKey) {
         final int requestSeq = playRequestSeq.incrementAndGet();
         SourceBean sourceBean = ApiConfig.get().getSource(sourceKey);
+        if (sourceBean == null) {
+            postPlayResult(requestSeq, null);
+            return;
+        }
         boolean pushFallback = isPushFallback(sourceKey, sourceBean);
         PushUrl pushUrl = pushFallback ? parsePushUrl(url) : createPushUrl(url);
         String requestUrl = pushUrl.url;
@@ -1318,7 +1322,7 @@ public class SourceViewModel extends ViewModel {
                         LOG.i("echo--getPlay--error: " + e.getMessage());
                         postPlayResult(requestSeq, null);
                     } finally {
-                        executor.shutdown();
+                        executor.shutdownNow();
                     }
                 }
             });

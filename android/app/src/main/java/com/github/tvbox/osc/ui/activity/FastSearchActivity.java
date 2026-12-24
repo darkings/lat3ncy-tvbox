@@ -90,6 +90,8 @@ public class FastSearchActivity extends BaseActivity {
     private static final String SEARCH_ALL_NAME = "\u5168\u90e8";
     private LinearLayout llLayout;
     private TextView mSearchTitle;
+    private TextView btnModifyKeyword;
+    private TextView tvSearchFooterCount;
     private android.widget.ProgressBar pbSearchProgress;
     private TvRecyclerView mGridView;
     private TvRecyclerView mGridViewFilter;
@@ -146,7 +148,12 @@ public class FastSearchActivity extends BaseActivity {
         EventBus.getDefault().register(this);
         llLayout = findViewById(R.id.llLayout);
         mSearchTitle = findViewById(R.id.mSearchTitle);
+        btnModifyKeyword = findViewById(R.id.btnModifyKeyword);
+        tvSearchFooterCount = findViewById(R.id.tvSearchFooterCount);
         pbSearchProgress = findViewById(R.id.pbSearchProgress);
+        if (btnModifyKeyword != null) {
+            btnModifyKeyword.setOnClickListener(v -> finish());
+        }
         mGridView = findViewById(R.id.mGridView);
         mGridViewWord = findViewById(R.id.mGridViewWord);
         mGridViewFilter = findViewById(R.id.mGridViewFilter);
@@ -160,7 +167,7 @@ public class FastSearchActivity extends BaseActivity {
         mGridViewWord.setClipToPadding(false);
 
         mGridViewWord.setHasFixedSize(true);
-        mGridViewWord.setLayoutManager(new V7LinearLayoutManager(this.mContext, 1, false));
+        mGridViewWord.setLayoutManager(new V7LinearLayoutManager(this.mContext, 0, false));
         spListAdapter = new FastListAdapter();
         mGridViewWord.setAdapter(spListAdapter);
 
@@ -189,12 +196,11 @@ public class FastSearchActivity extends BaseActivity {
         mGridViewWord.setOnInBorderKeyEventListener(new TvRecyclerView.OnInBorderKeyEventListener() {
             @Override
             public boolean onInBorderKeyEvent(int direction, View view) {
-                // 源列表到顶后不再往上跳出，避免焦点跑到分词/标题
-                if (direction == View.FOCUS_UP) {
+                if (direction == View.FOCUS_UP && btnModifyKeyword != null) {
+                    btnModifyKeyword.requestFocus();
                     return true;
                 }
-                // 到达右边界时进入当前可见结果网格，而不是让系统再找一个“更靠右”的源按钮
-                if (direction == View.FOCUS_RIGHT) {
+                if (direction == View.FOCUS_DOWN) {
                     focusVisibleResultGrid();
                     return true;
                 }
@@ -203,10 +209,17 @@ public class FastSearchActivity extends BaseActivity {
         });
 
         mGridView.setHasFixedSize(true);
-        mGridView.setLayoutManager(new V7GridLayoutManager(this.mContext, 4));
+        mGridView.setLayoutManager(new V7GridLayoutManager(this.mContext, 5));
 
         searchAdapter = new FastSearchAdapter();
         mGridView.setAdapter(searchAdapter);
+        mGridView.setOnInBorderKeyEventListener((direction, view) -> {
+            if (direction == View.FOCUS_UP && mGridViewWord != null) {
+                mGridViewWord.requestFocus();
+                return true;
+            }
+            return false;
+        });
         mGridView.setOnItemListener(new TvRecyclerView.OnItemListener() {
             @Override
             public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
@@ -243,9 +256,16 @@ public class FastSearchActivity extends BaseActivity {
         });
 
 
-        mGridViewFilter.setLayoutManager(new V7GridLayoutManager(this.mContext, 4));
+        mGridViewFilter.setLayoutManager(new V7GridLayoutManager(this.mContext, 5));
         searchAdapterFilter = new FastSearchAdapter();
         mGridViewFilter.setAdapter(searchAdapterFilter);
+        mGridViewFilter.setOnInBorderKeyEventListener((direction, view) -> {
+            if (direction == View.FOCUS_UP && mGridViewWord != null) {
+                mGridViewWord.requestFocus();
+                return true;
+            }
+            return false;
+        });
         mGridViewFilter.setOnItemListener(new TvRecyclerView.OnItemListener() {
             @Override
             public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
@@ -466,8 +486,11 @@ public class FastSearchActivity extends BaseActivity {
         });
     }
 
+    private String lastSegmentedTitle = "";
     private void fenci() {
-        if (!quickSearchWord.isEmpty()) return; // 如果经有分词了，不再进行二次分词
+        if (TextUtils.equals(lastSegmentedTitle, searchTitle) && !quickSearchWord.isEmpty()) return;
+        lastSegmentedTitle = searchTitle == null ? "" : searchTitle;
+        quickSearchWord.clear();
         quickSearchWord.addAll(SearchHelper.splitWords(searchTitle));
         List<String> words = new ArrayList<>(new HashSet<>(quickSearchWord));
         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_QUICK_SEARCH_WORD, words));
@@ -643,7 +666,11 @@ public class FastSearchActivity extends BaseActivity {
             } else {
                 fastSearchTasks.add(task);
             }
-            this.spNames.put(bean.getName(), bean.getKey());
+            String displayName = bean.getName();
+            if (this.spNames.containsKey(displayName) && !TextUtils.equals(this.spNames.get(displayName), bean.getKey())) {
+                displayName = displayName + " (" + bean.getKey() + ")";
+            }
+            this.spNames.put(displayName, bean.getKey());
         }
         ArrayList<SearchTask> searchTasks = new ArrayList<>();
         searchTasks.addAll(fastSearchTasks);
@@ -688,13 +715,13 @@ public class FastSearchActivity extends BaseActivity {
 
     private boolean matchSearchResult(String name, String searchTitle) {
         if (TextUtils.isEmpty(name) || TextUtils.isEmpty(searchTitle)) return false;
-        searchTitle = searchTitle.trim();
-        String[] arr = searchTitle.split("\\s+");
+        String lowerName = name.toLowerCase(java.util.Locale.ROOT);
+        String[] arr = searchTitle.trim().toLowerCase(java.util.Locale.ROOT).split("\\s+");
         int matchNum = 0;
-        for(String one : arr) {
-            if (name.contains(one)) matchNum++;
+        for (String one : arr) {
+            if (!one.isEmpty() && lowerName.contains(one)) matchNum++;
         }
-        return matchNum == arr.length;
+        return arr.length > 0 && matchNum == arr.length;
     }
 
     private void searchData(AbsXml absXml) {
@@ -816,14 +843,16 @@ public class FastSearchActivity extends BaseActivity {
         }
         inFlightSearchCount.incrementAndGet();
         scheduleSearchAdvance(task.sourceKey, task.searchToken);
-        scheduleSearchTimeout(task.sourceKey, task.searchToken);
         updateSearchStatusOnUiThread();
         return true;
     }
 
     private ExecutorService createSearchExecutor() {
-        // LinkedBlockingQueue 保证 execute() 永不阻塞调用线程，避免线程池打满后卡死调度器
-        return new ThreadPoolExecutor(SEARCH_THREAD_COUNT, SEARCH_MAX_THREAD_COUNT, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                SEARCH_MAX_THREAD_COUNT, SEARCH_MAX_THREAD_COUNT,
+                30L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
     }
 
     private void startNextSearchBatch(String searchToken) {
@@ -1063,53 +1092,43 @@ public class FastSearchActivity extends BaseActivity {
         int started = Math.min(total, getStartedSearchCount());
         int results = getResultCount();
         int timeouts = timedOutSearchCount.get();
+        if (btnModifyKeyword != null && !TextUtils.isEmpty(searchTitle)) {
+            btnModifyKeyword.setText("“" + searchTitle + "”  修改");
+        }
+        if (tvSearchFooterCount != null) {
+            tvSearchFooterCount.setText(results > 0 ? ("共 " + results + " 条 · 按 ▼ 翻页") : "暂无结果");
+        }
         if (pbSearchProgress != null) {
             if (total > 0 && pending > 0) {
                 int pct = Math.max(4, Math.min(99, (finished * 100) / total));
                 pbSearchProgress.setVisibility(View.VISIBLE);
+                pbSearchProgress.setAlpha(1.0f);
                 pbSearchProgress.setProgress(pct);
             } else {
                 pbSearchProgress.setProgress(100);
-                pbSearchProgress.setVisibility(View.GONE);
+                pbSearchProgress.animate().alpha(0.14f).setDuration(260L).start();
             }
         }
 
-        String firstLine;
-        String secondLine;
-        String progressBody = "已完成 " + finished + "/" + total + " · 找到 " + results + " 个结果";
+        String summary;
         if (total <= 0) {
-            firstLine = "准备搜索";
-            secondLine = "正在读取可用来源";
+            summary = "准备搜索 · 正在读取可用源";
         } else if (searchPaused && pending > 0) {
-            firstLine = "搜索已暂停";
-            secondLine = results > 0 ? "已找到 " + results + " 个结果" : "可返回后继续搜索";
+            summary = "已暂停 · 命中 " + results + " 条";
         } else if (pending <= 0) {
-            if (results > 0) {
-                firstLine = timeouts > 0 ? "搜索完成，部分来源未响应" : "搜索完成";
-            } else {
-                firstLine = timeouts > 0 ? "未找到结果，部分来源未响应" : "没有找到相关影片";
-            }
-            secondLine = "已完成 " + total + "/" + total + " · 找到 " + results + " 个结果";
+            summary = "已完成 " + total + " / " + total + " 源 · 命中 " + results + " 条";
             if (timeouts > 0) {
-                secondLine += " · " + timeouts + " 个来源未响应";
+                summary += "（" + timeouts + " 未响应）";
             }
         } else {
-            firstLine = "正在搜索更多来源";
-            secondLine = progressBody;
+            summary = "已完成 " + finished + " / " + total + " 源 · 命中 " + results + " 条";
         }
-        setSearchStatusText(firstLine, secondLine);
+        setSearchStatusText(summary, "");
     }
 
     private void setSearchStatusText(String firstLine, String secondLine) {
         if (mSearchTitle == null) return;
-        String text = firstLine + "\n" + secondLine;
-        SpannableString span = new SpannableString(text);
-        int split = firstLine.length();
-        span.setSpan(new StyleSpan(Typeface.BOLD), 0, split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new RelativeSizeSpan(1.05f), 0, split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new RelativeSizeSpan(0.78f), split + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.md3_on_surface_variant)), split + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        mSearchTitle.setText(span);
+        mSearchTitle.setText(firstLine);
     }
 
     private class SearchTask implements Runnable {
@@ -1128,6 +1147,8 @@ public class FastSearchActivity extends BaseActivity {
         @Override
         public void run() {
             if (!isSearchPending(sourceKey, searchToken)) return;
+            // 在任务真正获得线程开始执行时才启动单站超时计时，避免排队时假超时
+            scheduleSearchTimeout(sourceKey, searchToken);
             try {
                 sourceViewModel.getSearch(sourceKey, title, searchToken);
             } catch (Throwable th) {

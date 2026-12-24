@@ -76,6 +76,15 @@ public class CollectActivity extends BaseActivity {
     private void initView() {
         EventBus.getDefault().register(this);
         tvEdit = findViewById(R.id.tvEdit);
+        View tabHistory = findViewById(R.id.tabLibraryHistory);
+        if (tabHistory != null) {
+            tabHistory.setOnClickListener(v -> {
+                Intent intent = new Intent(CollectActivity.this, HistoryActivity.class);
+                startActivity(intent);
+                overridePendingTransition(0, 0);
+                finish();
+            });
+        }
         tvDeleteSelected = findViewById(R.id.tvDeleteSelected);
         tvClear = findViewById(R.id.tvClear);
         tvDone = findViewById(R.id.tvDone);
@@ -280,7 +289,7 @@ public class CollectActivity extends BaseActivity {
     }
 
     private void focusCard(final String key, int fallbackPosition) {
-        if (collectAdapter.getData().isEmpty()) return;
+        if (isFinishing() || isDestroyed() || collectAdapter == null || collectAdapter.getData().isEmpty()) return;
         int position = collectAdapter.findPosition(key);
         if (position < 0) {
             position = Math.max(0, Math.min(fallbackPosition, collectAdapter.getData().size() - 1));
@@ -292,6 +301,7 @@ public class CollectActivity extends BaseActivity {
         mGridView.post(new Runnable() {
             @Override
             public void run() {
+                if (isFinishing() || isDestroyed() || mGridView == null || mGridView.getLayoutManager() == null) return;
                 View child = mGridView.getLayoutManager().findViewByPosition(targetPosition);
                 if (child != null) {
                     child.requestFocus();
@@ -418,9 +428,9 @@ public class CollectActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        EventBus.getDefault().unregister(this);
         dbExecutor.shutdownNow();
         super.onDestroy();
-        EventBus.getDefault().unregister(this);
         collectAdapter = null;
     }
 

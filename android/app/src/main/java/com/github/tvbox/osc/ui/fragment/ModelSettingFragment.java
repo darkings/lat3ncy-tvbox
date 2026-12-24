@@ -240,7 +240,11 @@ public class ModelSettingFragment extends BaseLazyFragment {
         });
         refreshApiLineText();
 
-        tvDns.setText(OkGoHelper.dnsHttpsList.get(Hawk.get(HawkConfig.DOH_URL, 0)));
+        int dohIdx = Hawk.get(HawkConfig.DOH_URL, 0);
+        if (OkGoHelper.dnsHttpsList != null && !OkGoHelper.dnsHttpsList.isEmpty()) {
+            if (dohIdx < 0 || dohIdx >= OkGoHelper.dnsHttpsList.size()) dohIdx = 0;
+            tvDns.setText(OkGoHelper.dnsHttpsList.get(dohIdx));
+        }
         tvHomeRec.setText(getHomeRecName(Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC)));
         tvHistoryNum.setText(HistoryHelper.getHistoryNumName(Hawk.get(HawkConfig.HISTORY_NUM, 0)));
         tvSearchView.setText(getSearchView(Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW)));
@@ -820,7 +824,9 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 if (llDebug != null) llDebug.setVisibility(View.VISIBLE);
             }
         };
-        SettingActivity.callback = mDevModeCallback;
+        if (findViewById(R.id.llDebug) != null) {
+            SettingActivity.callback = mDevModeCallback;
+        }
 
         findViewById(R.id.showPreview).setOnClickListener(new View.OnClickListener() {
             @Override

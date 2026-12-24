@@ -68,14 +68,24 @@ public class FileUtils {
         try {
             is = new FileInputStream(source);
             os = new FileOutputStream(dest);
-            byte[] buffer = new byte[1024];
+            byte[] buffer = new byte[8192];
             int length;
             while ((length = is.read(buffer)) > 0) {
                 os.write(buffer, 0, length);
             }
         } finally {
-            is.close();
-            os.close();
+            if (is != null) {
+                try {
+                    is.close();
+                } catch (IOException ignored) {
+                }
+            }
+            if (os != null) {
+                try {
+                    os.close();
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 
@@ -330,7 +340,7 @@ public class FileUtils {
     }
 
 
-    private static final Map<String, Set<String>> cachedDirFiles = new HashMap<>();
+    private static final Map<String, Set<String>> cachedDirFiles = new java.util.concurrent.ConcurrentHashMap<>();
     public static boolean isAsFile(String name,String dir) {
         // 1. 先从缓存里取目录列表
         Set<String> files = cachedDirFiles.get(dir);
@@ -349,11 +359,14 @@ public class FileUtils {
     }
 
     public static String getAsOpen(String name) {
-        try {
-            InputStream is = App.getInstance().getAssets().open(name);
-            byte[] data = new byte[is.available()];
-            is.read(data);
-            return new String(data, "UTF-8");
+        try (InputStream is = App.getInstance().getAssets().open(name);
+             java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int n;
+            while ((n = is.read(buffer)) != -1) {
+                baos.write(buffer, 0, n);
+            }
+            return baos.toString("UTF-8");
         } catch (Exception e) {
             e.printStackTrace();
         }

@@ -115,12 +115,16 @@ public class SearchActivity extends BaseActivity {
     private LinearLayout llHistoryWord;
     private TvRecyclerView mGridView;
     private TvRecyclerView mGridViewWord;
+    private TvRecyclerView rvSearchHotPosters;
+    private com.github.tvbox.osc.ui.adapter.HomeHotVodAdapter hotPosterAdapter;
     private GridLayout historyWordGrid;
     SourceViewModel sourceViewModel;
     private RemoteDialog remoteDialog;
     private EditText etSearch;
     private TextView tvSearch;
     private TextView tvClear;
+    private TextView tvKeyBackspace;
+    private TextView btnRemoteSearch;
     private ImageView tvHistoryClear;
     private SearchKeyboard keyboard;
     private SearchAdapter searchAdapter;
@@ -166,7 +170,7 @@ public class SearchActivity extends BaseActivity {
         if (aggregateSearchMode) {
             refreshSearchHistoryWords();
             if (hots != null && !hots.isEmpty()) {
-                hotWordAdapter.setNewData(hots);
+                hotWordAdapter.setNewData(capHotWords(hots));
             }
         }
     }
@@ -191,7 +195,14 @@ public class SearchActivity extends BaseActivity {
         etSearch = findViewById(R.id.etSearch);
         tvSearch = findViewById(R.id.tvSearch);
         tvSearchCheckboxBtn = findViewById(R.id.tvSearchCheckboxBtn);
+        if (tvSearchCheckboxBtn != null) {
+            int cnt = ApiConfig.get().getSearchSourceBeanList().size();
+            tvSearchCheckboxBtn.setText(cnt > 0 ? ("默认并发全部 " + cnt + " 个可用源") : "默认并发全部可用源");
+        }
         tvClear = findViewById(R.id.tvClear);
+        tvKeyBackspace = findViewById(R.id.tvKeyBackspace);
+        btnRemoteSearch = findViewById(R.id.btnRemoteSearch);
+        rvSearchHotPosters = findViewById(R.id.rvSearchHotPosters);
         mGridView = findViewById(R.id.mGridView);
         keyboard = findViewById(R.id.keyBoardRoot);
         mGridViewWord = findViewById(R.id.mGridViewWord);
@@ -355,6 +366,29 @@ public class SearchActivity extends BaseActivity {
                 return true;
             }
         };
+        if (tvKeyBackspace != null) {
+            tvKeyBackspace.setOnClickListener(v -> {
+                FastClickCheckUtil.check(v);
+                String text = etSearch.getText().toString().trim();
+                if (text.length() > 0) {
+                    text = text.substring(0, text.length() - 1);
+                    etSearch.setText(text);
+                    if (text.length() > 0) {
+                        loadRec(text);
+                    }
+                }
+            });
+            tvKeyBackspace.setOnKeyListener(confirmClickListener);
+        }
+        if (btnRemoteSearch != null) {
+            btnRemoteSearch.setOnClickListener(v -> {
+                FastClickCheckUtil.check(v);
+                remoteDialog = new RemoteDialog(mContext);
+                remoteDialog.show();
+            });
+            btnRemoteSearch.setOnKeyListener(confirmClickListener);
+        }
+        initSearchHotPosters();
         tvSearch.setOnKeyListener(confirmClickListener);
         tvClear.setOnKeyListener(confirmClickListener);
 
@@ -417,25 +451,11 @@ public class SearchActivity extends BaseActivity {
         keyboard.setOnSearchKeyListener(new SearchKeyboard.OnSearchKeyListener() {
             @Override
             public void onSearchKey(int pos, String key) {
-                if (pos > 1) {
-                    String text = etSearch.getText().toString().trim();
-                    text += key;
-                    etSearch.setText(text);
-                    if (text.length() > 0) {
-                        loadRec(text);
-                    }
-                } else if (pos == 1) {
-                    String text = etSearch.getText().toString().trim();
-                    if (text.length() > 0) {
-                        text = text.substring(0, text.length() - 1);
-                        etSearch.setText(text);
-                    }
-                    if (text.length() > 0) {
-                        loadRec(text);
-                    }
-                } else if (pos == 0) {
-                    remoteDialog = new RemoteDialog(mContext);
-                    remoteDialog.show();
+                String text = etSearch.getText().toString().trim();
+                text += key;
+                etSearch.setText(text);
+                if (text.length() > 0) {
+                    loadRec(text);
                 }
             }
         });
@@ -481,21 +501,11 @@ public class SearchActivity extends BaseActivity {
     }
 
     private void setAggregateHotTitle() {
-        wordsSwitch.setText("热  门");
-        wordsSwitch.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.ts_22));
-        wordsSwitch.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            wordsSwitch.setLetterSpacing(0.08f);
-        }
+        wordsSwitch.setText("大家都在搜");
     }
 
     private void setNormalWordTitle() {
         wordsSwitch.setText("热词 | 历史");
-        wordsSwitch.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.ts_20));
-        wordsSwitch.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            wordsSwitch.setLetterSpacing(0f);
-        }
     }
 
     private void applySearchWordMode() {
@@ -508,15 +518,21 @@ public class SearchActivity extends BaseActivity {
         if (aggregateSearchMode) {
             llHistoryWord.setVisibility(View.VISIBLE);
             llLayout.setVisibility(View.GONE);
+            if (llLayout.getParent() instanceof com.kingja.loadsir.core.LoadLayout) {
+                ((View) llLayout.getParent()).setVisibility(View.GONE);
+            }
             mGridView.setVisibility(View.GONE);
             setAggregateHotTitle();
             wordsSwitch.setFocusable(false);
             wordsSwitch.setBackground(null);
-            mGridViewWord.setLayoutManager(new V7LinearLayoutManager(this.mContext, 1, false));
+            mGridViewWord.setLayoutManager(new V7GridLayoutManager(this.mContext, 4));
             mGridViewWord.setAdapter(hotWordAdapter);
             refreshSearchHistoryWords();
         } else {
             llHistoryWord.setVisibility(View.GONE);
+            if (llLayout.getParent() instanceof com.kingja.loadsir.core.LoadLayout) {
+                ((View) llLayout.getParent()).setVisibility(View.VISIBLE);
+            }
             llLayout.setVisibility(View.VISIBLE);
             if (mGridView.getVisibility() == View.GONE) {
                 mGridView.setVisibility(View.INVISIBLE);
@@ -529,9 +545,104 @@ public class SearchActivity extends BaseActivity {
         }
     }
 
+    private void initSearchHotPosters() {
+        if (rvSearchHotPosters == null) return;
+        hotPosterAdapter = new com.github.tvbox.osc.ui.adapter.HomeHotVodAdapter(
+                R.layout.item_search_trending_poster, 156, 234);
+        rvSearchHotPosters.setLayoutManager(new V7GridLayoutManager(this.mContext, 4));
+        rvSearchHotPosters.setAdapter(hotPosterAdapter);
+        hotPosterAdapter.setOnItemClickListener((adapter, view, position) -> {
+            Movie.Video vod = hotPosterAdapter.getItem(position);
+            if (vod != null && !TextUtils.isEmpty(vod.name)) {
+                startSearch(vod.name);
+            }
+        });
+        rvSearchHotPosters.setOnItemListener(new TvRecyclerView.OnItemListener() {
+            @Override
+            public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
+                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, false);
+            }
+
+            @Override
+            public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
+                com.github.tvbox.osc.util.MotionHelper.applyFocusScale(itemView, true);
+            }
+
+            @Override
+            public void onItemClick(TvRecyclerView parent, View itemView, int position) {
+            }
+        });
+        loadSearchTrendingPosters();
+    }
+
+    private void loadSearchTrendingPosters() {
+        if (hotPosterAdapter == null) return;
+        try {
+            String json = Hawk.get("home_hot", "");
+            if (!TextUtils.isEmpty(json)) {
+                ArrayList<Movie.Video> items = new ArrayList<>();
+                JsonObject infoJson = new Gson().fromJson(json, JsonObject.class);
+                JsonArray array = infoJson != null && infoJson.has("data") ? infoJson.getAsJsonArray("data") : null;
+                if (array != null && array.size() > 0) {
+                    int limit = Math.min(array.size(), 4);
+                    for (int i = 0; i < limit; i++) {
+                        JsonObject obj = array.get(i).getAsJsonObject();
+                        Movie.Video vod = new Movie.Video();
+                        vod.name = obj.has("title") && !obj.get("title").isJsonNull() ? obj.get("title").getAsString() : "";
+                        vod.note = obj.has("rate") && !obj.get("rate").isJsonNull() ? obj.get("rate").getAsString() : "";
+                        if (!TextUtils.isEmpty(vod.note)) vod.note += " 分";
+                        String cover = obj.has("cover") && !obj.get("cover").isJsonNull() ? obj.get("cover").getAsString() : "";
+                        vod.pic = TextUtils.isEmpty(cover) ? "" : (cover
+                                + "@User-Agent=" + com.github.tvbox.osc.util.UA.randomOne()
+                                + "@Referer=https://www.douban.com/");
+                        if (!TextUtils.isEmpty(vod.name)) items.add(vod);
+                    }
+                    hotPosterAdapter.setNewData(items);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        // Fallback: fetch Douban hot list directly if home_hot cache isn't warm yet
+        try {
+            int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+            String url = "https://movie.douban.com/j/new_search_subjects?sort=U&range=0,10&tags=&playable=1&start=0&year_range=" + year + "," + year;
+            OkGo.<String>get(url)
+                    .tag("search_trending")
+                    .headers("User-Agent", com.github.tvbox.osc.util.UA.randomOne())
+                    .execute(new AbsCallback<String>() {
+                        @Override
+                        public void onSuccess(Response<String> response) {
+                            try {
+                                String body = response.body();
+                                if (TextUtils.isEmpty(body)) return;
+                                Hawk.put("home_hot", body);
+                                runOnUiThread(() -> {
+                                    if (!isFinishing() && !isDestroyed()) {
+                                        loadSearchTrendingPosters();
+                                    }
+                                });
+                            } catch (Throwable ignored) {
+                            }
+                        }
+
+                        @Override
+                        public String convertResponse(okhttp3.Response response) throws Throwable {
+                            return response.body().string();
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private ArrayList<String> capHotWords(ArrayList<String> data) {
+        if (data == null || data.size() <= 8) return data;
+        return new ArrayList<>(data.subList(0, 8));
+    }
+
     private void setHotWordsData(ArrayList<String> data) {
         if (aggregateSearchMode) {
-            hotWordAdapter.setNewData(data);
+            hotWordAdapter.setNewData(capHotWords(data));
         } else {
             wordAdapter.setNewData(data);
         }
@@ -540,11 +651,11 @@ public class SearchActivity extends BaseActivity {
     private void refreshSearchHistoryWords() {
         ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
         historyWordGrid.removeAllViews();
-        int itemHeight = getResources().getDimensionPixelSize(R.dimen.vs_42);
+        int itemHeight = getResources().getDimensionPixelSize(R.dimen.vs_32);
         int itemMargin = getResources().getDimensionPixelSize(R.dimen.vs_6);
-        int paddingH = getResources().getDimensionPixelSize(R.dimen.vs_16);
-        int maxWidth = getResources().getDimensionPixelSize(R.dimen.vs_220);
-        float textSize = getResources().getDimension(R.dimen.ts_18);
+        int paddingH = getResources().getDimensionPixelSize(R.dimen.vs_14);
+        int maxWidth = getResources().getDimensionPixelSize(R.dimen.vs_200);
+        float textSize = getResources().getDimension(R.dimen.ts_13);
         android.content.res.ColorStateList textColors = getResources().getColorStateList(R.color.cinema_secondary_btn_text);
         for (int i = 0; i < history.size(); i++) {
             final String word = history.get(i);
@@ -586,7 +697,9 @@ public class SearchActivity extends BaseActivity {
      * 拼音联想
      */
     private void loadRec(String key) {
+        OkGo.getInstance().cancelTag("search_rec");
         OkGo.get("https://tv.aiseet.atianqi.com/i-tvbin/qtv_video/search/get_search_smart_box")
+                .tag("search_rec")
                 .params("format", "json")
                 .params("page_num", 0)
                 .params("page_size", 20)
@@ -661,12 +774,14 @@ public class SearchActivity extends BaseActivity {
         Intent intent = getIntent();
         if (intent != null && intent.hasExtra("title")) {
             String title = intent.getStringExtra("title");
-            showLoading();
-            if(Hawk.get(HawkConfig.FAST_SEARCH_MODE, true)){
+            if (Hawk.get(HawkConfig.FAST_SEARCH_MODE, true)) {
                 Bundle bundle = new Bundle();
                 bundle.putString("title", title);
                 jumpActivity(FastSearchActivity.class, bundle);
-            }else {
+                finish();
+                return;
+            } else {
+                showLoading();
                 search(title);
             }
         }
@@ -686,6 +801,7 @@ public class SearchActivity extends BaseActivity {
         hotWordsRequested = true;
         // 加载热词
         OkGo.<String>get(HOT_SEARCH_URL)
+                .tag("search_hot")
 //        OkGo.<String>get("https://api.web.360kan.com/v1/rank")
 //                .params("cat", "1")
                 .headers("User-Agent", "Mozilla/5.0")
@@ -852,13 +968,13 @@ public class SearchActivity extends BaseActivity {
 
     private boolean matchSearchResult(String name, String searchTitle) {
         if (TextUtils.isEmpty(name) || TextUtils.isEmpty(searchTitle)) return false;
-        searchTitle = searchTitle.trim();
-        String[] arr = searchTitle.split("\\s+");
+        String lowerName = name.toLowerCase(java.util.Locale.ROOT);
+        String[] arr = searchTitle.trim().toLowerCase(java.util.Locale.ROOT).split("\\s+");
         int matchNum = 0;
-        for(String one : arr) {
-            if (name.contains(one)) matchNum++;
+        for (String one : arr) {
+            if (!one.isEmpty() && lowerName.contains(one)) matchNum++;
         }
-        return matchNum == arr.length ? true : false;
+        return arr.length > 0 && matchNum == arr.length;
     }
 
     private void searchData(AbsXml absXml) {
@@ -940,13 +1056,16 @@ public class SearchActivity extends BaseActivity {
         }
         inFlightSearchCount.incrementAndGet();
         scheduleSearchAdvance(task.sourceKey, task.searchToken);
-        scheduleSearchTimeout(task.sourceKey, task.searchToken);
         return true;
     }
 
     private ExecutorService createSearchExecutor() {
-        // LinkedBlockingQueue 保证 execute() 永不阻塞调用线程，避免线程池打满后卡死调度器/UI
-        return new ThreadPoolExecutor(SEARCH_THREAD_COUNT, SEARCH_MAX_THREAD_COUNT, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+        // corePoolSize 设为上限并允许超时回收，避免无界队列下永远只开 4 线程导致排队饥饿
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                SEARCH_MAX_THREAD_COUNT, SEARCH_MAX_THREAD_COUNT,
+                30L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
     }
 
     private void startNextSearchBatch(String searchToken) {
@@ -1062,8 +1181,12 @@ public class SearchActivity extends BaseActivity {
 
     private boolean releaseSearchSlot(String sourceKey, String searchToken) {
         if (!isCurrentSearchToken(searchToken) || TextUtils.isEmpty(sourceKey)) return false;
+        if (!startedSearchKeys.contains(sourceKey)) return false;
         if (releasedSearchKeys.add(sourceKey)) {
-            inFlightSearchCount.decrementAndGet();
+            int remaining = inFlightSearchCount.decrementAndGet();
+            if (remaining < 0) {
+                inFlightSearchCount.compareAndSet(remaining, 0);
+            }
             return true;
         }
         return false;
@@ -1171,6 +1294,8 @@ public class SearchActivity extends BaseActivity {
         @Override
         public void run() {
             if (!isSearchPending(sourceKey, searchToken)) return;
+            // 在任务真正获得线程开始执行时才启动单站超时计时，避免排队时假超时
+            scheduleSearchTimeout(sourceKey, searchToken);
             try {
                 sourceViewModel.getSearch(sourceKey, title, searchToken);
             } catch (Throwable th) {
@@ -1196,6 +1321,9 @@ public class SearchActivity extends BaseActivity {
     protected void onDestroy() {
         super.onDestroy();
         cancel();
+        OkGo.getInstance().cancelTag("search_rec");
+        OkGo.getInstance().cancelTag("search_trending");
+        OkGo.getInstance().cancelTag("search_hot");
         try {
             if (searchExecutorService != null) {
                 searchExecutorService.shutdownNow();

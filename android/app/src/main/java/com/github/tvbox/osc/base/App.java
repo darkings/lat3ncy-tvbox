@@ -83,7 +83,12 @@ public class App extends MultiDexApplication {
                 .setSupportSubunits(Subunits.MM);
         PlayerHelper.init();
         QuickJSLoader.init();
-        FileUtils.cleanPlayerCache();
+        new Thread(() -> {
+            try {
+                FileUtils.cleanPlayerCache();
+            } catch (Throwable ignored) {
+            }
+        }, "ponyo-cache-clean").start();
     }
 
     private void initParams() {

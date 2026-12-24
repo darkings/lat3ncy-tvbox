@@ -391,7 +391,7 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
         }
         mRetriedAsHls = true;
         Log.i("Tvbox-runtime", "echo-Exo retry as HLS: " + currentPlayPath);
-        mMediaSource = mMediaSourceHelper.getHlsMediaSource(currentPlayPath, copyHeaders(currentHeaders));
+        mMediaSource = mMediaSourceHelper.getHlsMediaSource(currentPlayPath, copyHeaders(currentHeaders), mIsLiveMode);
         mIsPreparing = true;
         mInternalPlayer.setMediaSource(mMediaSource);
         mInternalPlayer.prepare();

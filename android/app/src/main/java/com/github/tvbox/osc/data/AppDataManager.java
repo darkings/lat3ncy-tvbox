@@ -154,17 +154,38 @@ public class AppDataManager {
     }
 
     public static synchronized boolean restore(File path) throws IOException {
+        if (path == null || !path.isFile() || path.length() <= 0) {
+            return false;
+        }
+        File db = App.getInstance().getDatabasePath(dbPath());
+        File parent = db.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+        File tmp = new File(db.getAbsolutePath() + ".restore.tmp");
+        try {
+            FileUtils.copyFile(path, tmp);
+            if (!tmp.isFile() || tmp.length() <= 0) {
+                return false;
+            }
+        } catch (IOException e) {
+            if (tmp.exists()) {
+                tmp.delete();
+            }
+            throw e;
+        }
         if (dbInstance != null && dbInstance.isOpen()) {
             dbInstance.close();
         }
         dbInstance = null;
-        File db = App.getInstance().getDatabasePath(dbPath());
-        if (db.exists()) {
-            db.delete();
+        if (db.exists() && !db.delete()) {
+            tmp.delete();
+            throw new IOException("无法替换现有数据库文件");
         }
-        if (!db.getParentFile().exists())
-            db.getParentFile().mkdirs();
-        FileUtils.copyFile(path, db);
+        if (!tmp.renameTo(db)) {
+            FileUtils.copyFile(tmp, db);
+            tmp.delete();
+        }
         return true;
     }
 }

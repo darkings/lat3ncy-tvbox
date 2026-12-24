@@ -85,8 +85,16 @@ public class UserFragment extends BaseLazyFragment {
     private HomeContinueAdapter continueAdapter;
 
     private TextView tvFeaturedHeading;
+    private TextView tvFeaturedIndex;
+    private View btnHomeContinuePill;
+    private TextView tvHomeContinueText;
+    private android.widget.ProgressBar pbHomeContinue;
     private TvRecyclerView tvHotList;
     private HomeHotVodAdapter homeHotVodAdapter;
+
+    private final List<Movie.Video> continueHistoryList = new ArrayList<>();
+    private int continueHistoryIdx = 0;
+    private Movie.Video latestContinueVod;
 
     private List<Movie.Video> homeSourceRec;
     private SourceViewModel sourceViewModel;
@@ -155,8 +163,20 @@ public class UserFragment extends BaseLazyFragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         TvRecyclerView hotList = view.findViewById(R.id.tvHotList);
-        if (hotList != null && hotList.getLayoutManager() == null) {
-            hotList.setLayoutManager(new V7LinearLayoutManager(mContext, V7LinearLayoutManager.HORIZONTAL, false));
+        if (hotList != null) {
+            hotList.setNestedScrollingEnabled(false);
+            if (hotList.getLayoutManager() == null) {
+                hotList.setLayoutManager(new V7GridLayoutManager(mContext, 6));
+            }
+        }
+        androidx.core.widget.NestedScrollView homeScroll = view.findViewById(R.id.homeScroll);
+        if (homeScroll != null) {
+            homeScroll.setOnScrollChangeListener((androidx.core.widget.NestedScrollView.OnScrollChangeListener)
+                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+                        if (getActivity() instanceof HomeActivity) {
+                            ((HomeActivity) getActivity()).setTopBarScrolled(scrollY > 12);
+                        }
+                    });
         }
         TvRecyclerView contList = view.findViewById(R.id.rvContinueList);
         if (contList != null && contList.getLayoutManager() == null) {
@@ -167,19 +187,10 @@ public class UserFragment extends BaseLazyFragment {
     @Override
     protected void onFragmentResume() {
         super.onFragmentResume();
-        boolean recStyle = Hawk.get(HawkConfig.HOME_REC_STYLE, false);
-        if (lastRecStyle == null || lastRecStyle != recStyle) {
-            lastRecStyle = recStyle;
-            if (tvHotList != null) {
-                tvHotList.setVisibility(View.VISIBLE);
-                if (recStyle) {
-                    tvHotList.setHasFixedSize(true);
-                    tvHotList.setLayoutManager(new V7GridLayoutManager(this.mContext, 6));
-                } else {
-                    tvHotList.setHasFixedSize(false);
-                    tvHotList.setLayoutManager(new V7LinearLayoutManager(this.mContext, V7LinearLayoutManager.HORIZONTAL, false));
-                }
-            }
+        if (tvHotList != null && !(tvHotList.getLayoutManager() instanceof V7GridLayoutManager)) {
+            tvHotList.setVisibility(View.VISIBLE);
+            tvHotList.setHasFixedSize(true);
+            tvHotList.setLayoutManager(new V7GridLayoutManager(this.mContext, 6));
         }
         refreshContinueWatchingShelf();
     }
@@ -204,31 +215,82 @@ public class UserFragment extends BaseLazyFragment {
                     vod.note = (!TextUtils.isEmpty(vodInfo.playNote))
                             ? "继续 " + vodInfo.playNote
                             : "上次观看";
-                    vod.tag = "48";
+                    vod.tag = resolveHistoryProgressTag(vodInfo);
                     contList.add(vod);
                 }
             }
             if (mActivity == null) return;
             mActivity.runOnUiThread(() -> {
-                if (!isAdded() || continueAdapter == null || continueSection == null) return;
-                continueAdapter.setNewData(contList);
-                boolean hasHistory = !contList.isEmpty();
-                continueSection.setVisibility(hasHistory ? View.VISIBLE : View.GONE);
-                if (btnHeroPlay != null) {
-                    btnHeroPlay.setNextFocusDownId(hasHistory ? R.id.rvContinueList : R.id.tvHotList);
+                if (!isAdded()) return;
+                continueHistoryList.clear();
+                continueHistoryList.addAll(contList);
+                if (continueHistoryIdx >= continueHistoryList.size()) {
+                    continueHistoryIdx = 0;
                 }
-                if (btnHeroDetail != null) {
-                    btnHeroDetail.setNextFocusDownId(hasHistory ? R.id.rvContinueList : R.id.tvHotList);
+                boolean hasHistory = !continueHistoryList.isEmpty();
+                latestContinueVod = hasHistory ? continueHistoryList.get(continueHistoryIdx) : null;
+                updateContinuePillUI();
+                if (continueSection != null) {
+                    continueSection.setVisibility(View.GONE);
                 }
-                if (currentHeroVod == null) {
-                    if (hasHistory) {
-                        bindHeroImmediate(contList.get(0), true);
-                    } else if (homeHotVodAdapter != null && !homeHotVodAdapter.getData().isEmpty()) {
-                        bindHeroImmediate(homeHotVodAdapter.getData().get(0), false);
-                    }
+                if (currentHeroVod == null && homeHotVodAdapter != null && !homeHotVodAdapter.getData().isEmpty()) {
+                    bindHeroImmediate(homeHotVodAdapter.getData().get(0), false);
                 }
             });
         });
+    }
+
+    private String resolveHistoryProgressTag(VodInfo vodInfo) {
+        if (vodInfo == null || vodInfo.playIndex < 0) return "";
+        try {
+            if (vodInfo.seriesMap != null && vodInfo.playFlag != null) {
+                List<VodInfo.VodSeries> list = vodInfo.seriesMap.get(vodInfo.playFlag);
+                if (list != null && !list.isEmpty()) {
+                    int pct = Math.max(5, Math.min(100, (int) (((vodInfo.playIndex + 1L) * 100L) / list.size())));
+                    return String.valueOf(pct);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private void updateContinuePillUI() {
+        if (btnHomeContinuePill == null) return;
+        if (latestContinueVod == null || continueHistoryList.isEmpty()) {
+            btnHomeContinuePill.setVisibility(View.GONE);
+            return;
+        }
+        String note = latestContinueVod.note == null ? "" : latestContinueVod.note.replaceFirst("^继续\\s*", "").trim();
+        String label = TextUtils.isEmpty(note)
+                ? latestContinueVod.name
+                : (latestContinueVod.name + "  ·  " + note);
+        if (tvHomeContinueText != null) {
+            tvHomeContinueText.setText(label);
+        }
+        if (pbHomeContinue != null) {
+            int progress = 0;
+            try {
+                if (!TextUtils.isEmpty(latestContinueVod.tag)) {
+                    progress = Integer.parseInt(latestContinueVod.tag);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+            if (progress > 0) {
+                pbHomeContinue.setVisibility(View.VISIBLE);
+                pbHomeContinue.setProgress(Math.max(5, Math.min(100, progress)));
+            } else {
+                pbHomeContinue.setVisibility(View.GONE);
+            }
+            try {
+                if (!TextUtils.isEmpty(latestContinueVod.tag)) {
+                    progress = Math.max(8, Math.min(100, Integer.parseInt(latestContinueVod.tag)));
+                }
+            } catch (NumberFormatException ignored) {
+            }
+            pbHomeContinue.setProgress(progress);
+        }
+        btnHomeContinuePill.setVisibility(View.VISIBLE);
     }
 
     @Override
@@ -248,7 +310,46 @@ public class UserFragment extends BaseLazyFragment {
         continueSection = findViewById(R.id.continueSection);
         rvContinueList = findViewById(R.id.rvContinueList);
         tvFeaturedHeading = findViewById(R.id.tvFeaturedHeading);
+        tvFeaturedIndex = findViewById(R.id.tvFeaturedIndex);
+        btnHomeContinuePill = findViewById(R.id.btnHomeContinuePill);
+        tvHomeContinueText = findViewById(R.id.tvHomeContinueText);
+        pbHomeContinue = findViewById(R.id.pbHomeContinue);
         tvHotList = findViewById(R.id.tvHotList);
+
+        if (btnHomeContinuePill != null) {
+            btnHomeContinuePill.setOnFocusChangeListener((v, hasFocus) -> {
+                MotionHelper.applyFocusScale(v, hasFocus);
+                if (hasFocus && latestContinueVod != null) {
+                    if (getActivity() instanceof HomeActivity) {
+                        ((HomeActivity) getActivity()).showPonyoReview();
+                    }
+                }
+            });
+            btnHomeContinuePill.setOnClickListener(v -> {
+                FastClickCheckUtil.check(v);
+                if (latestContinueVod != null) {
+                    openVideo(latestContinueVod, true);
+                }
+            });
+            btnHomeContinuePill.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+                if (continueHistoryList.size() > 1) {
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        continueHistoryIdx = (continueHistoryIdx + 1) % continueHistoryList.size();
+                        latestContinueVod = continueHistoryList.get(continueHistoryIdx);
+                        updateContinuePillUI();
+                        return true;
+                    }
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                        continueHistoryIdx = (continueHistoryIdx - 1 + continueHistoryList.size()) % continueHistoryList.size();
+                        latestContinueVod = continueHistoryList.get(continueHistoryIdx);
+                        updateContinuePillUI();
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
 
         View.OnFocusChangeListener heroBtnFocus = (v, hasFocus) -> {
             MotionHelper.applyFocusScale(v, hasFocus);
@@ -358,15 +459,42 @@ public class UserFragment extends BaseLazyFragment {
             return true;
         });
         if (tvHotList != null) {
+            tvHotList.setOnInBorderKeyEventListener((direction, view) -> {
+                if (direction == View.FOCUS_UP && btnHomeContinuePill != null
+                        && btnHomeContinuePill.getVisibility() == View.VISIBLE) {
+                    btnHomeContinuePill.requestFocus();
+                    return true;
+                }
+                return false;
+            });
             tvHotList.setOnItemListener(new TvRecyclerView.OnItemListener() {
                 @Override
                 public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
                     MotionHelper.applyFocusScale(itemView, false);
+                    if (itemView != null) {
+                        View bar = itemView.findViewById(R.id.posterFocusBar);
+                        if (bar != null) bar.setVisibility(View.INVISIBLE);
+                        View frame = itemView.findViewById(R.id.mItemFrame);
+                        if (frame != null) frame.animate().alpha(0.84f).setDuration(140L).start();
+                    }
                 }
 
                 @Override
                 public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
                     MotionHelper.applyFocusScale(itemView, true);
+                    if (itemView != null) {
+                        View bar = itemView.findViewById(R.id.posterFocusBar);
+                        if (bar != null) bar.setVisibility(View.VISIBLE);
+                        View frame = itemView.findViewById(R.id.mItemFrame);
+                        if (frame != null) frame.animate().alpha(1.0f).setDuration(140L).start();
+                    }
+                    updateFeaturedIndex(position);
+                    if (position < 6) {
+                        View scroll = getView() == null ? null : getView().findViewById(R.id.homeScroll);
+                        if (scroll instanceof androidx.core.widget.NestedScrollView && scroll.getScrollY() > 0) {
+                            ((androidx.core.widget.NestedScrollView) scroll).smoothScrollTo(0, 0);
+                        }
+                    }
                     Movie.Video vod = homeHotVodAdapter.getItem(position);
                     if (vod != null) scheduleHeroUpdate(vod, false);
                 }
@@ -425,47 +553,93 @@ public class UserFragment extends BaseLazyFragment {
         heroIsContinue = isContinue;
 
         if (tvHeroEyebrow != null) {
-            tvHeroEyebrow.setText(isContinue ? "继续观看" : "今日精选");
+            tvHeroEyebrow.setText(isContinue ? "继续观看" : "今日精选 · 豆瓣热播");
         }
         if (tvHeroTitle != null) {
             tvHeroTitle.setText(TextUtils.isEmpty(vod.name) ? "Ponyo TV" : vod.name);
         }
         if (tvHeroMeta != null) {
             String note = vod.note == null ? "" : vod.note.trim();
-            if (!TextUtils.isEmpty(note)) {
-                String positive = com.github.tvbox.osc.util.PosterTextUtil.positiveScore(note);
-                if (!TextUtils.isEmpty(positive)) {
-                    tvHeroMeta.setText("★ " + positive + "  ·  豆瓣热播");
-                } else if (note.matches("^[0-9]+(\\.[0-9]+)?(\\s*分)?$")) {
-                    tvHeroMeta.setText("豆瓣热播");
-                } else {
-                    tvHeroMeta.setText(note);
-                }
+            String positive = com.github.tvbox.osc.util.PosterTextUtil.positiveScore(note);
+            int gold = androidx.core.content.ContextCompat.getColor(getContext(), R.color.ponyo_gold);
+            if (!TextUtils.isEmpty(positive)) {
+                String scorePart = "★ " + positive;
+                String metaText = scorePart + "     " + (isContinue ? "最近观看" : "今日精选");
+                android.text.SpannableString ss = new android.text.SpannableString(metaText);
+                ss.setSpan(new android.text.style.ForegroundColorSpan(gold),
+                        0, scorePart.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                tvHeroMeta.setText(ss);
+                tvHeroMeta.setVisibility(View.VISIBLE);
+            } else if (!TextUtils.isEmpty(note) && !note.matches("^[0-9]+(\\.[0-9]+)?(\\s*分)?$")) {
+                tvHeroMeta.setText(note);
+                tvHeroMeta.setVisibility(View.VISIBLE);
             } else {
-                tvHeroMeta.setText(isContinue ? "上次观看" : "高清精选");
+                tvHeroMeta.setText(isContinue ? "最近观看" : "今日精选");
+                tvHeroMeta.setVisibility(View.VISIBLE);
             }
         }
         if (tvHeroDesc != null) {
-            tvHeroDesc.setText(isContinue
-                    ? "点击「继续观看」快速回到上次播放进度，或在下方探索更多精选内容。"
-                    : "轻按确定键进入影片详情或全源极速检索，享受无干扰影院级大屏体验。");
+            String realDesc = vod.type == null ? "" : vod.type.trim();
+            if (TextUtils.isEmpty(realDesc) && !TextUtils.isEmpty(vod.des)) {
+                realDesc = android.text.Html.fromHtml(vod.des).toString().replaceAll("\\s+", " ").trim();
+            }
+            if (TextUtils.isEmpty(realDesc)) {
+                StringBuilder extra = new StringBuilder();
+                if (!TextUtils.isEmpty(vod.director)) extra.append("导演：").append(vod.director.trim());
+                if (!TextUtils.isEmpty(vod.actor)) {
+                    if (extra.length() > 0) extra.append("   ·   ");
+                    extra.append("主演：").append(vod.actor.trim());
+                }
+                realDesc = extra.toString();
+            }
+            if (!TextUtils.isEmpty(realDesc)) {
+                tvHeroDesc.setText(realDesc);
+                tvHeroDesc.setVisibility(View.VISIBLE);
+            } else {
+                tvHeroDesc.setText("");
+                tvHeroDesc.setVisibility(View.GONE);
+            }
         }
         if (btnHeroPlay != null) {
             btnHeroPlay.setText(isContinue ? "▶ 继续观看" : "▶ 立即播放");
         }
 
         if (ivHeroPoster != null) {
-            int w = AutoSizeUtils.mm2px(getContext(), 198);
-            int h = AutoSizeUtils.mm2px(getContext(), 297);
-            int r = AutoSizeUtils.dp2px(getContext(), 16);
+            int w = AutoSizeUtils.mm2px(getContext(), 920);
+            int h = AutoSizeUtils.mm2px(getContext(), 540);
             String pic = vod.pic == null ? "" : vod.pic.trim();
             if (TextUtils.isEmpty(pic)) {
-                ivHeroPoster.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(w, h, r));
+                ivHeroPoster.setImageDrawable(null);
             } else {
-                ImgUtil.load(pic, ivHeroPoster, r, w, h, vod.name);
+                ImgUtil.load(pic, ivHeroPoster, 0, w, h, vod.name);
             }
         }
-        AmbientBackdropHelper.loadBackdropAndAura(getContext(), vod.pic, ivHomeBackdrop, heroPosterAura);
+        updateFeaturedIndex(currentIndexOfVod(vod));
+        AmbientBackdropHelper.loadBackdropAndAura(getContext(), vod.pic, null, heroPosterAura);
+    }
+
+    private int currentIndexOfVod(Movie.Video vod) {
+        if (homeHotVodAdapter == null || vod == null) return 0;
+        List<Movie.Video> data = homeHotVodAdapter.getData();
+        for (int i = 0; i < data.size(); i++) {
+            Movie.Video item = data.get(i);
+            if (item == vod || (!TextUtils.isEmpty(vod.name) && vod.name.equals(item.name))) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private void updateFeaturedIndex(int pos) {
+        if (tvFeaturedIndex == null || homeHotVodAdapter == null) return;
+        int total = homeHotVodAdapter.getData().size();
+        if (total <= 0) {
+            tvFeaturedIndex.setVisibility(View.GONE);
+            return;
+        }
+        int clamped = Math.max(0, Math.min(total - 1, pos));
+        tvFeaturedIndex.setText(String.format(java.util.Locale.US, "%02d / %02d", clamped + 1, total));
+        tvFeaturedIndex.setVisibility(View.VISIBLE);
     }
 
     private void jumpSearch(Movie.Video vod) {
@@ -514,6 +688,7 @@ public class UserFragment extends BaseLazyFragment {
             }
             String doubanUrl = "https://movie.douban.com/j/new_search_subjects?sort=U&range=0,10&tags=&playable=1&start=0&year_range=" + year + "," + year;
             OkGo.<String>get(doubanUrl)
+                    .tag("douban_rec")
                     .headers("User-Agent", UA.randomOne())
                     .execute(new AbsCallback<String>() {
                         @Override
@@ -534,7 +709,7 @@ public class UserFragment extends BaseLazyFragment {
 
                         @Override
                         public String convertResponse(okhttp3.Response response) throws Throwable {
-                            return response.body().string();
+                            return response.body() != null ? response.body().string() : "";
                         }
                     });
         } catch (Throwable th) {
@@ -555,6 +730,26 @@ public class UserFragment extends BaseLazyFragment {
                 vod.name = obj.get("title").getAsString();
                 vod.note = obj.get("rate").getAsString();
                 if (!vod.note.isEmpty()) vod.note += " 分";
+                StringBuilder castLine = new StringBuilder();
+                if (obj.has("directors") && obj.get("directors").isJsonArray()) {
+                    JsonArray dirs = obj.getAsJsonArray("directors");
+                    if (dirs.size() > 0 && !dirs.get(0).isJsonNull()) {
+                        castLine.append("导演：").append(dirs.get(0).getAsString());
+                    }
+                }
+                if (obj.has("casts") && obj.get("casts").isJsonArray()) {
+                    JsonArray casts = obj.getAsJsonArray("casts");
+                    int maxCast = Math.min(casts.size(), 3);
+                    if (maxCast > 0) {
+                        if (castLine.length() > 0) castLine.append("  ·  ");
+                        castLine.append("主演：");
+                        for (int c = 0; c < maxCast; c++) {
+                            if (c > 0) castLine.append(" / ");
+                            if (!casts.get(c).isJsonNull()) castLine.append(casts.get(c).getAsString());
+                        }
+                    }
+                }
+                vod.type = castLine.toString();
                 vod.pic = obj.get("cover").getAsString()
                         + "@User-Agent=" + UA.randomOne()
                         + "@Referer=https://www.douban.com/";
@@ -573,9 +768,12 @@ public class UserFragment extends BaseLazyFragment {
     public void onDestroy() {
         HawkConfig.hotVodDelete = false;
         heroHandler.removeCallbacksAndMessages(null);
+        OkGo.getInstance().cancelTag("douban_rec");
         historyExecutor.shutdownNow();
         super.onDestroy();
-        EventBus.getDefault().unregister(this);
+        if (EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().unregister(this);
+        }
         if (tvHotList != null) {
             tvHotList.setAdapter(null);
             tvHotList = null;

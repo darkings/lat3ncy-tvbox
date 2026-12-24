@@ -102,15 +102,13 @@ public final class ExoMediaSourceHelper {
                 return new DashMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(contentUri));
             case C.TYPE_HLS:
                 MediaItem.Builder hlsItemBuilder = new MediaItem.Builder().setUri(contentUri);
-                // 仅直播流才挂载 LiveConfiguration；点播 HLS 绝不强加追边加速
+                // 仅直播流才挂载 LiveConfiguration；恒定 1.0x 原速且不强写高于短窗口的 targetOffsetMs，
+                // 让 ExoPlayer 按实际 TARGETDURATION 安全边缘自适应，避免 9s/18s 短窗口越界及音频变速抖顿。
                 if (isLive) {
                     hlsItemBuilder.setLiveConfiguration(
                             new MediaItem.LiveConfiguration.Builder()
-                                    .setTargetOffsetMs(12_000)
-                                    .setMinOffsetMs(6_000)
-                                    .setMaxOffsetMs(30_000)
-                                    .setMinPlaybackSpeed(0.97f)
-                                    .setMaxPlaybackSpeed(1.03f)
+                                    .setMinPlaybackSpeed(1.0f)
+                                    .setMaxPlaybackSpeed(1.0f)
                                     .build());
                 }
                 return new HlsMediaSource.Factory(factory)

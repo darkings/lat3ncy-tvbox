@@ -96,6 +96,7 @@ import com.github.tvbox.osc.util.ToastUtil;
 public class HomeActivity extends BaseActivity {
     private LinearLayout topLayout;
     private View homeHeaderRow;
+    private View topBarScrollBacking;
     private LinearLayout contentLayout;
     private TextView tvDate;
     private TextView tvName;
@@ -167,6 +168,7 @@ public class HomeActivity extends BaseActivity {
     private void initView() {
         this.topLayout = findViewById(R.id.topLayout);
         this.homeHeaderRow = findViewById(R.id.homeHeaderRow);
+        this.topBarScrollBacking = findViewById(R.id.topBarScrollBacking);
         this.tvDate = findViewById(R.id.tvDate);
         this.tvName = findViewById(R.id.tvName);
         this.contentLayout = findViewById(R.id.contentLayout);
@@ -178,14 +180,14 @@ public class HomeActivity extends BaseActivity {
         bindTopQuickActions();
         this.sortAdapter = new SortAdapter();
         this.mGridView.setLayoutManager(new V7LinearLayoutManager(this.mContext, 0, false));
-        this.mGridView.setSpacingWithMargins(0, AutoSizeUtils.dp2px(this.mContext, 10.0f));
+        this.mGridView.setSpacingWithMargins(0, AutoSizeUtils.dp2px(this.mContext, 4.0f));
         this.mGridView.setAdapter(this.sortAdapter);
         sortAdapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
             @Override
             public void onChanged() {
                 mGridView.post(() -> {
                     View firstChild = Objects.requireNonNull(mGridView.getLayoutManager()).findViewByPosition(0);
-                    if (firstChild != null && !topLayout.isFocused()) {
+                    if (firstChild != null) {
                         mGridView.setSelectedPosition(0);
                         firstChild.requestFocus();
                     }
@@ -203,15 +205,17 @@ public class HomeActivity extends BaseActivity {
                             textView.getPaint().setFakeBoldText(false);
                             if (sortFocused == p && view.isFocused()) {
                                 com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, true);
-                                textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
-                                if (underline != null) underline.setVisibility(View.INVISIBLE);
+                                textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_on_surface));
+                                textView.getPaint().setFakeBoldText(true);
+                                if (underline != null) underline.setVisibility(View.VISIBLE);
                             } else {
                                 com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, false);
                                 contentLayout.invalidate();
                                 MovieSort.SortData selectedData = sortAdapter.getItem(p);
                                 boolean isSel = sortFocused == p || (selectedData != null && selectedData.select);
-                                textView.setTextColor(HomeActivity.this.getResources().getColor(
-                                        isSel ? R.color.md3_on_surface : R.color.md3_on_surface_variant));
+                                textView.setTextColor(isSel
+                                        ? HomeActivity.this.getResources().getColor(R.color.md3_on_surface)
+                                        : 0x9EFFFFFF);
                                 textView.getPaint().setFakeBoldText(isSel);
                                 if (underline != null) underline.setVisibility(isSel ? View.VISIBLE : View.INVISIBLE);
                                 view.findViewById(R.id.tvFilter).setVisibility(View.GONE);
@@ -241,9 +245,9 @@ public class HomeActivity extends BaseActivity {
                     com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, true);
                     TextView textView = view.findViewById(R.id.tvTitle);
                     textView.getPaint().setFakeBoldText(true);
-                    textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
+                    textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_on_surface));
                     View underline = view.findViewById(R.id.sortSelectedBar);
-                    if (underline != null) underline.setVisibility(View.INVISIBLE);
+                    if (underline != null) underline.setVisibility(View.VISIBLE);
                     textView.invalidate();
                     MovieSort.SortData sortData = sortAdapter.getItem(position);
                     if (sortData != null && sortData.filters != null && !sortData.filters.isEmpty()) {
@@ -260,8 +264,11 @@ public class HomeActivity extends BaseActivity {
             @Override
             public void onItemClick(TvRecyclerView parent, View itemView, int position) {
                 if (itemView != null && currentSelected == position) {
+                    if (currentSelected < 0 || currentSelected >= fragments.size()) return;
                     BaseLazyFragment baseLazyFragment = fragments.get(currentSelected);
-                    if ((baseLazyFragment instanceof GridFragment) && !sortAdapter.getItem(position).filters.isEmpty()) {// 弹出筛选
+                    MovieSort.SortData item = (sortAdapter != null && position >= 0 && position < sortAdapter.getData().size())
+                            ? sortAdapter.getItem(position) : null;
+                    if ((baseLazyFragment instanceof GridFragment) && item != null && item.filters != null && !item.filters.isEmpty()) {// 弹出筛选
                         if (filterPanel != null && filterPanel.isPanelVisible()) {
                             closeFilterPanel();
                         } else {
@@ -282,6 +289,9 @@ public class HomeActivity extends BaseActivity {
                 if (filterPanel != null && filterPanel.isPanelVisible()) {
                     filterPanel.focusFirstFilter();
                     return true;
+                }
+                if (sortFocused < 0 || sortFocused >= fragments.size()) {
+                    return false;
                 }
                 BaseLazyFragment baseLazyFragment = fragments.get(sortFocused);
                 if (!(baseLazyFragment instanceof GridFragment)) {
@@ -314,12 +324,8 @@ public class HomeActivity extends BaseActivity {
                     return switchHomeSource(-1);
                 }
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    if (ApiConfig.get().getSwitchSourceBeanList().size() < 2) {
-                        ponyoTopBar.stopHeldDirection();
-                        playPonyoOnce(PonyoTopBarView.State.BLOCKED);
-                        return true;
-                    }
-                    return switchHomeSource(1);
+                    // 放行右键遵循 XML nextFocusRight="@id/mGridView"，消除左上角选源胶囊焦点陷阱
+                    return false;
                 }
                 // 确定键交给 View 默认处理: 短按 onClick, 长按 onLongClick
                 if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
@@ -350,17 +356,11 @@ public class HomeActivity extends BaseActivity {
     }
 
 
-    private boolean skipNextUpdate = false;
-
     private void initViewModel() {
         sourceViewModel = new ViewModelProvider(this).get(SourceViewModel.class);
         sourceViewModel.sortResult.observe(this, new Observer<AbsSortXml>() {
             @Override
             public void onChanged(AbsSortXml absXml) {
-                if (skipNextUpdate) {
-                    skipNextUpdate = false;
-                    return;
-                }
                 if (!homeSortLoading && loadingSourceKey == null) {
                     return;
                 }
@@ -645,7 +645,7 @@ public class HomeActivity extends BaseActivity {
         mHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (isFinishing() || isDestroyed()) return;
+                if (isFinishing() || isDestroyed() || !hasWindowFocus()) return;
                 try {
                     ApiConfig.get().loadConfig(false, new ApiConfig.LoadConfigCallback() {
                         @Override
@@ -1029,6 +1029,7 @@ public class HomeActivity extends BaseActivity {
         public void run() {
             if (sortChange) {
                 sortChange = false;
+                if (sortFocused < 0 || sortFocused >= fragments.size()) return;
                 BaseLazyFragment baseLazyFragment = fragments.get(sortFocused);
                 if (sortFocused != currentSelected) {
                     currentSelected = sortFocused;
@@ -1546,7 +1547,6 @@ public class HomeActivity extends BaseActivity {
 
     private void refreshEmpty()
     {
-        skipNextUpdate=true;
         showSuccess();
         cancelHomeSortLoading();
         clearHomePages();
@@ -1595,6 +1595,14 @@ public class HomeActivity extends BaseActivity {
 
     public void showPonyoJump() {
         playPonyoOnce(PonyoTopBarView.State.DPAD_UP);
+    }
+
+    public void setTopBarScrolled(boolean scrolled) {
+        if (topBarScrollBacking == null) return;
+        float target = scrolled ? 1.0f : 0f;
+        if (Math.abs(topBarScrollBacking.getAlpha() - target) > 0.01f) {
+            topBarScrollBacking.animate().alpha(target).setDuration(120L).start();
+        }
     }
 }
 
