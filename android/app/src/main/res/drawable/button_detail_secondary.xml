@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
-        <shape>
-            <corners android:radius="@dimen/md3_corner_md" />
-            <solid android:color="@color/md3_secondary_container" />
-            <stroke android:width="@dimen/md3_focus_stroke_width" android:color="@color/md3_primary_bright" />
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/md3_focus_fill" />
+            <stroke android:width="2dp" android:color="@color/cinema_focus_halo" />
         </shape>
     </item>
-    <item android:state_focused="false">
-        <shape>
-            <corners android:radius="@dimen/md3_corner_md" />
-            <solid android:color="@color/md3_secondary_container" />
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/cinema_tonal_card" />
         </shape>
     </item>
 </selector>

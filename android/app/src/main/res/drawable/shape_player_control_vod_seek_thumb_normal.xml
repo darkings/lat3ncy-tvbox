@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <!--    进度条圆点常规状态颜色-->
-<!--    <solid android:color="@color/color_02F8E1" />-->
-    <solid android:color="@color/md3_primary" />
-    <size
-        android:width="@dimen/md3_space_3"
-        android:height="@dimen/md3_space_3" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size android:width="22dp" android:height="22dp" />
+            <solid android:color="#44F1A494" />
+        </shape>
+    </item>
+    <item android:left="5dp" android:top="5dp" android:right="5dp" android:bottom="5dp">
+        <shape android:shape="oval">
+            <size android:width="12dp" android:height="12dp" />
+            <solid android:color="@color/md3_focus_fill" />
+        </shape>
+    </item>
+</layer-list>

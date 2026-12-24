@@ -102,6 +102,9 @@ public class DetailActivity extends BaseActivity {
     private PlayFragment playFragment = null;
     private View thumbContainer;
     private ImageView ivThumb;
+    private ImageView ivDetailBackdrop;
+    private View detailPosterAura;
+    private TextView tvDetailEyebrow;
     private TextView tvName;
     private TextView tvYear;
     private TextView tvSite;
@@ -161,7 +164,7 @@ public class DetailActivity extends BaseActivity {
     private boolean isReverse;
     private String preFlag="";
     private boolean firstReverse;
-    private V7GridLayoutManager mGridViewLayoutMgr = null;
+    private V7LinearLayoutManager mGridViewLayoutMgr = null;
     private HashMap<String, String> mCheckSources = null;
     private final ArrayList<String> seriesGroupOptions = new ArrayList<>();
     private final ArrayList<String> qualityOptions = new ArrayList<>();
@@ -211,6 +214,9 @@ public class DetailActivity extends BaseActivity {
         applyPreviewRoundCorners();
         thumbContainer = findViewById(R.id.thumbContainer);
         ivThumb = findViewById(R.id.ivThumb);
+        ivDetailBackdrop = findViewById(R.id.ivDetailBackdrop);
+        detailPosterAura = findViewById(R.id.detailPosterAura);
+        tvDetailEyebrow = findViewById(R.id.tvDetailEyebrow);
         applyThumbPreviewStyle();
         tvName = findViewById(R.id.tvName);
         tvYear = findViewById(R.id.tvYear);
@@ -236,9 +242,8 @@ public class DetailActivity extends BaseActivity {
         tvPreviewHint = findViewById(R.id.tvPreviewHint);
         mGridView = findViewById(R.id.mGridView);
         mGridView.setHasFixedSize(false);
-        this.mGridViewLayoutMgr = new V7GridLayoutManager(this.mContext, 6);
+        this.mGridViewLayoutMgr = new V7LinearLayoutManager(this.mContext, 0, false);
         mGridView.setLayoutManager(this.mGridViewLayoutMgr);
-//        mGridView.setLayoutManager(new V7LinearLayoutManager(this.mContext, 0, false));
 
         smoothScroller = new LinearSmoothScroller(mContext) {
             @Override
@@ -336,10 +341,16 @@ public class DetailActivity extends BaseActivity {
         enableDpadNavigation(llPlayerFragmentContainerBlock);
         enableDpadNavigation(tvPlay);
         enableDpadNavigation(tvQuickSearch);
-        enableDpadNavigation(tvDesc);
+        enableDpadNavigation(tvDes);
         enableDpadNavigation(tvCollect);
         enableDpadNavigation(mEmptyQuickSearch);
         enableDpadNavigation(mEmptyBack);
+        if (tvDes != null) {
+            tvDes.setOnClickListener(v -> {
+                FastClickCheckUtil.check(v);
+                openDescDialog();
+            });
+        }
 
         llPlayerFragmentContainerBlock.setOnClickListener(v -> {
             // 与 tvPlay 相同：预览不在有效播放状态时，进全屏前先重新起播，避免黑屏。
@@ -406,7 +417,7 @@ public class DetailActivity extends BaseActivity {
                                 if (isFinishing() || isDestroyed()) return;
                                 ToastUtil.info(DetailActivity.this, !collected ? "已加入收藏夹" : "已移除收藏夹");
                                 if (tvCollect != null) {
-                                    tvCollect.setText(!collected ? "取消收藏" : "加入收藏");
+                                    tvCollect.setText(!collected ? "★ 已收藏" : "收藏");
                                 }
                                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
                             }
@@ -431,10 +442,6 @@ public class DetailActivity extends BaseActivity {
                     seriesAdapter.notifyDataSetChanged();
 
                     customSeriesScrollPos(vodInfo.playIndex);
-                    if(currentSeriesGroupView != null) {
-                        TextView txtView = currentSeriesGroupView.findViewById(R.id.tvSeriesFlag);
-                        txtView.setTextColor(getResources().getColor(R.color.md3_on_surface));
-                    }
                 }
             }
         });
@@ -698,11 +705,15 @@ public class DetailActivity extends BaseActivity {
 
     void customSeriesScrollPos(int targetPos)
     {
-        mGridViewLayoutMgr.scrollToPositionWithOffset(targetPos>10?targetPos - 10:0, 0);
+        if (mGridViewLayoutMgr == null || mGridView == null) return;
+        int safePos = Math.max(0, targetPos);
+        int offsetPos = Math.max(0, safePos - 2);
+        mGridViewLayoutMgr.scrollToPositionWithOffset(offsetPos, 0);
         mGridView.postDelayed(() -> {
-            this.smoothScroller.setTargetPosition(targetPos);
+            if (isFinishing() || isDestroyed() || mGridView == null || mGridViewLayoutMgr == null) return;
+            this.smoothScroller.setTargetPosition(safePos);
             mGridViewLayoutMgr.startSmoothScroll(smoothScroller);
-            mGridView.smoothScrollToPosition(targetPos);
+            mGridView.smoothScrollToPosition(safePos);
         }, 50);
     }
 
@@ -754,45 +765,39 @@ public class DetailActivity extends BaseActivity {
         }
         if(canSelect) list.get(vodInfo.playIndex).selected = true;
 
-        Paint pFont = new Paint();
-//        pFont.setTypeface(Typeface.DEFAULT );
-        Rect rect = new Rect();
-
         int listSize = list.size();
-        int w = 1;
-        for(int i =0; i < listSize; ++i){
-            String name = list.get(i).name;
-            pFont.getTextBounds(name, 0, name.length(), rect);
-            if(w < rect.width()){
-                w = rect.width();
-            }
+        boolean isSingleMovie = false;
+        if (listSize == 1) {
+            String epName = list.get(0).name == null ? "" : list.get(0).name.trim();
+            isSingleMovie = epName.isEmpty()
+                    || epName.equals("1")
+                    || epName.contains("正片")
+                    || epName.equalsIgnoreCase("HD")
+                    || epName.equalsIgnoreCase("BD")
+                    || epName.contains("超清")
+                    || epName.contains("全集");
         }
-        w += 32;
-        int screenWidth = getWindowManager().getDefaultDisplay().getWidth()/3;
-        int offset = screenWidth/w;
-        if(offset <=2) offset =2;
-        if(offset > 6) offset =6;
-        mGridViewLayoutMgr.setSpanCount(offset);
         seriesAdapter.setNewData(list);
+        mGridView.setVisibility(isSingleMovie ? View.GONE : View.VISIBLE);
 
         setSeriesGroupOptions();
 
-        mGridView.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-//                mGridView.smoothScrollToPosition(vodInfo.playIndex);
-                customSeriesScrollPos(vodInfo.playIndex);
-            }
-        }, 100);
+        if (!isSingleMovie) {
+            mGridView.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    customSeriesScrollPos(vodInfo.playIndex);
+                }
+            }, 100);
+        }
     }
 
     @SuppressLint("NotifyDataSetChanged")
     private void setSeriesGroupOptions(){
         List<VodInfo.VodSeries> list = getCurrentSeriesList();
         int listSize = list.size();
-        int offset = mGridViewLayoutMgr.getSpanCount();
         seriesGroupOptions.clear();
-        GroupCount = listSize >= 100 ? 50 : ((offset == 3 || offset == 6) ? 30 : 20);
+        GroupCount = listSize >= 100 ? 50 : 20;
         if(listSize > 1) {
             tvSeriesGroup.setVisibility(View.VISIBLE);
             int remainedOptionSize = listSize % GroupCount;
@@ -917,7 +922,7 @@ public class DetailActivity extends BaseActivity {
         thumbContainer.setVisibility(showPreview ? View.GONE : View.VISIBLE);
         llPlayerPlace.setVisibility(showPreview ? View.VISIBLE : View.GONE);
         ivThumb.setVisibility(!showPreview ? View.VISIBLE : View.GONE);
-        thumbContainer.setBackgroundResource(showPreview ? R.drawable.shape_detail_thumb_bg : R.drawable.shape_detail_thumb_idle_bg);
+        thumbContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT);
     }
 
     /**
@@ -1071,26 +1076,45 @@ public class DetailActivity extends BaseActivity {
             return;
         }
         tvName.setText(mVideo.name);
-        setTextShow(tvSite, "来源 · ", VodPlayData.getSourceName(firstsourceKey));
-        setTextShow(tvYear, "年份 · ", mVideo.year == 0 ? "" : String.valueOf(mVideo.year));
-        setTextShow(tvArea, "地区 · ", mVideo.area);
-        setTextShow(tvLang, "语言 · ", mVideo.lang);
-        if (!TextUtils.equals(firstsourceKey, sourceKey)) {
-            setTextShow(tvType, "类型 · ", "[" + VodPlayData.getSourceName(sourceKey) + "] 解析");
-        } else {
-            setTextShow(tvType, "类型 · ", mVideo.type);
+        String srcName = VodPlayData.getSourceName(firstsourceKey);
+        if (tvDetailEyebrow != null) {
+            String eyebrow = TextUtils.isEmpty(mVideo.type) ? srcName : (srcName + "  ·  " + mVideo.type);
+            tvDetailEyebrow.setText(eyebrow);
         }
-        setTextShow(tvActor, "演员 · ", mVideo.actor);
-        setTextShow(tvDirector, "导演 · ", mVideo.director);
+        setTextShow(tvSite, "", srcName);
+        setTextShow(tvYear, "", mVideo.year == 0 ? "" : String.valueOf(mVideo.year));
+        setTextShow(tvArea, "", mVideo.area);
+        setTextShow(tvLang, "", mVideo.lang);
+        if (!TextUtils.equals(firstsourceKey, sourceKey)) {
+            setTextShow(tvType, "", "[" + VodPlayData.getSourceName(sourceKey) + "]");
+        } else {
+            setTextShow(tvType, "", mVideo.type);
+        }
+        setTextShow(tvActor, "主演 ", mVideo.actor);
+        setTextShow(tvDirector, "导演 ", mVideo.director);
         if (tvDirActorSep != null) {
             boolean showSep = tvDirector.getVisibility() == View.VISIBLE && tvActor.getVisibility() == View.VISIBLE;
             tvDirActorSep.setVisibility(showSep ? View.VISIBLE : View.GONE);
         }
-        setTextShow(tvDes, "简介 · ", removeHtmlTag(mVideo.des));
+        String desText = removeHtmlTag(mVideo.des);
+        if (TextUtils.isEmpty(desText)) {
+            tvDes.setVisibility(View.GONE);
+        } else {
+            tvDes.setVisibility(View.VISIBLE);
+            tvDes.setText(desText);
+        }
         if (!TextUtils.isEmpty(mVideo.pic)) {
-            com.github.tvbox.osc.util.ImgUtil.load(DefaultConfig.checkReplaceProxy(mVideo.pic), ivThumb, AutoSizeUtils.mm2px(mContext, 10), AutoSizeUtils.mm2px(mContext, 300), AutoSizeUtils.mm2px(mContext, 400), mVideo.name);
+            String resolvedPic = DefaultConfig.checkReplaceProxy(mVideo.pic);
+            com.github.tvbox.osc.util.ImgUtil.load(resolvedPic, ivThumb,
+                    AutoSizeUtils.dp2px(mContext, 16),
+                    AutoSizeUtils.mm2px(mContext, 210),
+                    AutoSizeUtils.mm2px(mContext, 315), mVideo.name);
+            com.github.tvbox.osc.util.AmbientBackdropHelper.loadBackdropAndAura(
+                    this, resolvedPic, ivDetailBackdrop, detailPosterAura);
         } else {
             ivThumb.setImageDrawable(com.github.tvbox.osc.util.ImgUtil.createTextDrawable(mVideo.name));
+            com.github.tvbox.osc.util.AmbientBackdropHelper.loadBackdropAndAura(
+                    this, "", ivDetailBackdrop, detailPosterAura);
         }
     }
 
@@ -1193,7 +1217,7 @@ public class DetailActivity extends BaseActivity {
             return;
         }
         if (vodInfo == null || VodPlayData.isBlank(sourceKey) || VodPlayData.isBlank(vodInfo.id)) {
-            tvCollect.setText("加入收藏");
+            tvCollect.setText("收藏");
             return;
         }
         final String sk = sourceKey;
@@ -1206,7 +1230,7 @@ public class DetailActivity extends BaseActivity {
                     @Override
                     public void run() {
                         if (isFinishing() || isDestroyed() || tvCollect == null) return;
-                        tvCollect.setText(collected ? "取消收藏" : "加入收藏");
+                        tvCollect.setText(collected ? "★ 已收藏" : "收藏");
                     }
                 });
             }
@@ -1753,26 +1777,28 @@ public class DetailActivity extends BaseActivity {
         View next = null;
         switch (focused.getId()) {
             case R.id.previewPlayerBlock:
-                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) next = tvPlay;
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvCollect;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
+            case R.id.tvDes:
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = tvPlay;
+                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT && showPreview && llPlayerFragmentContainerBlock.getVisibility() == View.VISIBLE) next = llPlayerFragmentContainerBlock;
+                break;
             case R.id.tvPlay:
-                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = llPlayerFragmentContainerBlock;
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = tvDes.getVisibility() == View.VISIBLE ? tvDes : null;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) next = tvQuickSearch;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
             case R.id.tvQuickSearch:
-                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvPlay;
-                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) next = tvDesc;
-                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
-                break;
-            case R.id.tvDesc:
-                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvQuickSearch;
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = tvDes.getVisibility() == View.VISIBLE ? tvDes : null;
+                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvPlay;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) next = tvCollect;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
             case R.id.tvCollect:
-                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvDesc;
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) next = tvDes.getVisibility() == View.VISIBLE ? tvDes : null;
+                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) next = tvQuickSearch;
+                else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT && showPreview && llPlayerFragmentContainerBlock.getVisibility() == View.VISIBLE) next = llPlayerFragmentContainerBlock;
                 else if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) next = mGridViewFlag;
                 break;
             case R.id.mEmptyQuickSearch:
@@ -1811,15 +1837,12 @@ public class DetailActivity extends BaseActivity {
             }
             focused = (View) focused.getParent();
         }
-        int position = mGridView.getSelectedPosition();
-        if (position < 0 || position >= mGridViewLayoutMgr.getSpanCount()) {
-            return false;
+        // Horizontal single-row episode rail: UP always moves to sort/group/quality/flag row.
+        if (mSeriesGroupView != null && mSeriesGroupView.getVisibility() == View.VISIBLE) {
+            return mSeriesGroupView.requestFocus();
         }
         if (tvSeriesSort != null && tvSeriesSort.getVisibility() == View.VISIBLE && tvSeriesSort.isFocusable()) {
             return tvSeriesSort.requestFocus();
-        }
-        if (mSeriesGroupView != null && mSeriesGroupView.getVisibility() == View.VISIBLE) {
-            return mSeriesGroupView.requestFocus();
         }
         TvRecyclerView target = mGridViewQuality != null
                 && mGridViewQuality.getVisibility() == View.VISIBLE

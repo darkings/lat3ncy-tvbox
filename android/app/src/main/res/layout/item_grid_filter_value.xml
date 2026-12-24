@@ -3,7 +3,7 @@
     android:id="@+id/filterValue"
     android:layout_width="wrap_content"
     android:layout_height="@dimen/md3_filter_chip_height"
-    android:minWidth="@dimen/vs_70"
+    android:minWidth="@dimen/vs_64"
     android:background="@drawable/md3_filter_value"
     android:clickable="true"
     android:ellipsize="end"
@@ -13,8 +13,6 @@
     android:gravity="center"
     android:paddingLeft="@dimen/md3_filter_chip_padding_h"
     android:paddingRight="@dimen/md3_filter_chip_padding_h"
-    android:paddingTop="@dimen/vs_6"
-    android:paddingBottom="@dimen/vs_6"
     android:singleLine="true"
-    android:textColor="@color/md3_on_surface"
-    android:textSize="@dimen/ts_20" />
+    android:textColor="@color/cinema_secondary_btn_text"
+    android:textSize="@dimen/ts_18" />

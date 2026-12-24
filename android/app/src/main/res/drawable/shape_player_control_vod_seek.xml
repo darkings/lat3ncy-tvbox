@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 背景轨道 -->
+    <!-- Track -->
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <solid android:color="@color/md3_outline_variant" />
-            <corners android:radius="@dimen/md3_corner_xs"/>
-            <size android:height="@dimen/md3_space_1"/>
+            <solid android:color="#2EFFFFFF" />
+            <corners android:radius="999dp"/>
+            <size android:height="4dp"/>
         </shape>
     </item>
-    <!-- 缓冲进度 -->
+    <!-- Buffered -->
     <item android:id="@android:id/secondaryProgress">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="@color/md3_on_surface_variant" />
-                <corners android:radius="@dimen/md3_corner_xs"/>
-                <size android:height="@dimen/md3_space_1"/>
+                <solid android:color="#59FFFFFF" />
+                <corners android:radius="999dp"/>
+                <size android:height="4dp"/>
             </shape>
         </clip>
     </item>
-    <!-- 当前进度 -->
+    <!-- Progress (Ponyo Coral) -->
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
                 <solid android:color="@color/md3_primary" />
-                <corners android:radius="@dimen/md3_corner_xs"/>
-                <size android:height="@dimen/md3_space_1"/>
+                <corners android:radius="999dp"/>
+                <size android:height="4dp"/>
             </shape>
         </clip>
     </item>

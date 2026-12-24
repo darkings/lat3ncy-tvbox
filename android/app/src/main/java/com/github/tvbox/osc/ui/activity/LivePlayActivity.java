@@ -2206,6 +2206,7 @@ public class LivePlayActivity extends BaseActivity {
             if (ll_right_top_loading != null) ll_right_top_loading.setVisibility(View.GONE);
             if (ll_right_top_huikan != null) ll_right_top_huikan.setVisibility(View.GONE);
             if (ll_right_top_status != null) ll_right_top_status.setVisibility(View.GONE);
+            if (ll_epg != null) ll_epg.setVisibility(View.GONE);
             if (tvChannelInfo != null) tvChannelInfo.setVisibility(View.GONE);
             if (mVideoView != null) {
                 View pauseOverlay = mVideoView.findViewById(R.id.tv_pause_container);

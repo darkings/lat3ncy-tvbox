@@ -2,17 +2,16 @@ package com.github.tvbox.osc.util;
 
 import android.text.TextUtils;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.TextView;
 
 import com.github.tvbox.osc.R;
 
-/** Shared layout behavior for poster-shaped cards. */
+/** Shared layout behavior for clean below-poster cards (zero dark scrim covering artwork). */
 public final class PosterCardLayout {
     private PosterCardLayout() {
     }
 
-    /** Bind the shared title hierarchy and keep a 1/3-height bottom scrim. */
+    /** Bind the shared title and subtitle hierarchy cleanly below the poster. */
     public static void apply(View card, PosterMetaFormatter.Meta meta) {
         if (card == null || meta == null) return;
 
@@ -22,22 +21,6 @@ public final class PosterCardLayout {
         if (subtitle != null) {
             subtitle.setText(meta.subtitle);
             subtitle.setVisibility(TextUtils.isEmpty(meta.subtitle) ? View.GONE : View.VISIBLE);
-        }
-
-        final View scrim = card.findViewById(R.id.posterScrim);
-        if (scrim == null) return;
-
-        // 遮罩固定占海报高度 1/3。一行、两行标题共用同一底部渐变，
-        // 不再按行数收缩，避免两行被截断或一行时遮罩过矮。
-        setScrimHeight(card, scrim, R.dimen.md3_poster_scrim_height);
-    }
-
-    private static void setScrimHeight(View card, View scrim, int heightRes) {
-        int targetHeight = card.getResources().getDimensionPixelSize(heightRes);
-        ViewGroup.LayoutParams params = scrim.getLayoutParams();
-        if (params != null && params.height != targetHeight) {
-            params.height = targetHeight;
-            scrim.setLayoutParams(params);
         }
     }
 }

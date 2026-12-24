@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 左侧源列表按设置页左边栏整栏来：全高导航底 + 等宽菜单项，右侧才是状态和结果 -->
+<!-- Floating rounded source filter island + coral progress hairline + clean 2:3 poster grid -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -8,25 +8,32 @@
     android:background="@color/md3_surface"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:padding="@dimen/vs_16">
 
-    <!--
-      与设置页左边栏同宽同色。
-      左侧多留一档边距，把等宽源列表整体往右推，利用栏内右侧空位，
-      同时给 3dp 焦点描边留出绘制空间，避免贴边被切掉。
-    -->
+    <!-- Floating Rounded Source Filter Island (zero harsh full-height divider) -->
     <LinearLayout
         android:id="@+id/llWord"
         android:layout_width="@dimen/md3_setting_nav_width"
         android:layout_height="match_parent"
-        android:background="@color/md3_surface_container_low"
+        android:background="@drawable/bg_cinema_island"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:orientation="vertical"
-        android:paddingStart="@dimen/md3_space_6"
-        android:paddingTop="@dimen/md3_space_5"
-        android:paddingEnd="@dimen/md3_space_3"
-        android:paddingBottom="@dimen/md3_space_5">
+        android:paddingStart="@dimen/vs_14"
+        android:paddingTop="@dimen/vs_16"
+        android:paddingEnd="@dimen/vs_14"
+        android:paddingBottom="@dimen/vs_16">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/vs_10"
+            android:paddingStart="@dimen/vs_10"
+            android:text="全部来源"
+            android:textColor="@color/md3_on_surface"
+            android:textSize="@dimen/ts_18"
+            android:textStyle="bold" />
 
         <com.owen.tvrecyclerview.widget.TvRecyclerView
             android:id="@+id/mGridViewWord"
@@ -36,27 +43,25 @@
             android:clipToPadding="false"
             android:focusable="true"
             android:nextFocusRight="@id/llLayout"
-            android:paddingTop="@dimen/md3_space_2"
-            android:paddingBottom="@dimen/md3_space_2" />
+            android:paddingTop="@dimen/vs_4"
+            android:paddingBottom="@dimen/vs_4" />
     </LinearLayout>
 
-    <!-- 右侧内容区：顶部状态/分词，下面才是结果网格（LoadSir 仍只盖结果） -->
+    <!-- Right results area -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
+        android:layout_marginStart="@dimen/vs_18"
         android:layout_weight="1"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:orientation="vertical"
-        android:paddingStart="@dimen/md3_space_4"
-        android:paddingTop="@dimen/md3_space_4"
-        android:paddingEnd="@dimen/md3_space_5"
-        android:paddingBottom="@dimen/md3_space_4">
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="@dimen/md3_button_height"
-            android:layout_marginBottom="@dimen/md3_space_2"
+            android:layout_marginBottom="@dimen/vs_8"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
@@ -64,29 +69,41 @@
                 android:layout_width="@dimen/md3_fast_status_width"
                 android:layout_height="match_parent"
                 android:layout_gravity="center_vertical"
-                android:layout_marginEnd="@dimen/md3_fast_status_gap"
+                android:layout_marginEnd="@dimen/vs_14"
                 android:background="@drawable/bg_fast_search_status"
+                android:ellipsize="end"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:lines="2"
                 android:maxLines="2"
-                android:ellipsize="end"
-                android:text="&#x51C6;&#x5907;&#x641C;&#x7D22;&#10;&#x7ED3;&#x679C; 0"
+                android:text="准备搜索&#10;结果 0"
                 android:textColor="@color/md3_on_surface"
                 android:textSize="@dimen/ts_16" />
 
             <com.owen.tvrecyclerview.widget.TvRecyclerView
                 android:id="@+id/mGridViewWordFenci"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/md3_button_height"
+                android:layout_height="match_parent"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:focusable="false"
                 android:focusableInTouchMode="false"
-                app:tv_horizontalSpacingWithMargins="@dimen/md3_search_grid_gap"
-                app:tv_selectedItemIsCentered="true"
-                app:tv_verticalSpacingWithMargins="@dimen/md3_search_grid_gap" />
+                app:tv_horizontalSpacingWithMargins="@dimen/vs_10"
+                app:tv_selectedItemIsCentered="false"
+                app:tv_verticalSpacingWithMargins="@dimen/vs_8" />
         </LinearLayout>
+
+        <!-- Ponyo Coral all-source search progress hairline -->
+        <ProgressBar
+            android:id="@+id/pbSearchProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginBottom="@dimen/vs_10"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_cinema_coral_bar"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/llLayout"
@@ -104,14 +121,14 @@
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:nextFocusLeft="@id/mGridViewWord"
-                android:paddingLeft="@dimen/vs_16"
-                android:paddingTop="@dimen/vs_14"
-                android:paddingRight="@dimen/vs_16"
+                android:paddingLeft="@dimen/vs_20"
+                android:paddingTop="@dimen/vs_12"
+                android:paddingRight="@dimen/vs_14"
                 android:paddingBottom="@dimen/vs_14"
                 android:visibility="invisible"
-                app:tv_horizontalSpacingWithMargins="@dimen/md3_search_content_gap"
-                app:tv_selectedItemIsCentered="true"
-                app:tv_verticalSpacingWithMargins="@dimen/md3_search_content_gap" />
+                app:tv_horizontalSpacingWithMargins="@dimen/vs_16"
+                app:tv_selectedItemIsCentered="false"
+                app:tv_verticalSpacingWithMargins="@dimen/vs_18" />
 
             <com.owen.tvrecyclerview.widget.TvRecyclerView
                 android:id="@+id/mGridViewFilter"
@@ -120,14 +137,14 @@
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:nextFocusLeft="@id/mGridViewWord"
-                android:paddingLeft="@dimen/vs_16"
-                android:paddingTop="@dimen/vs_14"
-                android:paddingRight="@dimen/vs_16"
+                android:paddingLeft="@dimen/vs_20"
+                android:paddingTop="@dimen/vs_12"
+                android:paddingRight="@dimen/vs_14"
                 android:paddingBottom="@dimen/vs_14"
                 android:visibility="invisible"
-                app:tv_horizontalSpacingWithMargins="@dimen/md3_search_grid_gap"
-                app:tv_selectedItemIsCentered="true"
-                app:tv_verticalSpacingWithMargins="@dimen/md3_search_grid_gap" />
+                app:tv_horizontalSpacingWithMargins="@dimen/vs_16"
+                app:tv_selectedItemIsCentered="false"
+                app:tv_verticalSpacingWithMargins="@dimen/vs_18" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

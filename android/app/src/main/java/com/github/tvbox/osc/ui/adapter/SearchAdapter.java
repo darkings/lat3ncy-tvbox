@@ -24,8 +24,8 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** Search result adapter: lite mode uses a structured result row; normal mode is a shared poster card. */
 public class SearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 200;
-    private static final int POSTER_HEIGHT = 300;
+    private static final int POSTER_WIDTH = 172;
+    private static final int POSTER_HEIGHT = 258;
 
     public SearchAdapter() {
         super(Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0
@@ -61,7 +61,7 @@ public class SearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder>
         ImageView imageView = helper.getView(R.id.ivThumb);
         int width = AutoSizeUtils.mm2px(mContext, POSTER_WIDTH);
         int height = AutoSizeUtils.mm2px(mContext, POSTER_HEIGHT);
-        int radius = AutoSizeUtils.dp2px(mContext, 12);
+        int radius = AutoSizeUtils.dp2px(mContext, 14);
         if (!TextUtils.isEmpty(item == null ? "" : item.pic)) {
             ImgUtil.load(item.pic, imageView, radius, width, height, meta.title);
         } else {

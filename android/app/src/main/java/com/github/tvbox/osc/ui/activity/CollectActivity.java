@@ -104,7 +104,7 @@ public class CollectActivity extends BaseActivity {
         });
 
         mGridView.setHasFixedSize(true);
-        mGridView.setLayoutManager(new V7GridLayoutManager(this.mContext, 5));
+        mGridView.setLayoutManager(new V7GridLayoutManager(this.mContext, 6));
         collectAdapter = new CollectAdapter();
         mGridView.setAdapter(collectAdapter);
 

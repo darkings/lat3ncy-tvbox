@@ -90,6 +90,7 @@ public class FastSearchActivity extends BaseActivity {
     private static final String SEARCH_ALL_NAME = "\u5168\u90e8";
     private LinearLayout llLayout;
     private TextView mSearchTitle;
+    private android.widget.ProgressBar pbSearchProgress;
     private TvRecyclerView mGridView;
     private TvRecyclerView mGridViewFilter;
     private TvRecyclerView mGridViewWord;
@@ -145,6 +146,7 @@ public class FastSearchActivity extends BaseActivity {
         EventBus.getDefault().register(this);
         llLayout = findViewById(R.id.llLayout);
         mSearchTitle = findViewById(R.id.mSearchTitle);
+        pbSearchProgress = findViewById(R.id.pbSearchProgress);
         mGridView = findViewById(R.id.mGridView);
         mGridViewWord = findViewById(R.id.mGridViewWord);
         mGridViewFilter = findViewById(R.id.mGridViewFilter);
@@ -1061,6 +1063,16 @@ public class FastSearchActivity extends BaseActivity {
         int started = Math.min(total, getStartedSearchCount());
         int results = getResultCount();
         int timeouts = timedOutSearchCount.get();
+        if (pbSearchProgress != null) {
+            if (total > 0 && pending > 0) {
+                int pct = Math.max(4, Math.min(99, (finished * 100) / total));
+                pbSearchProgress.setVisibility(View.VISIBLE);
+                pbSearchProgress.setProgress(pct);
+            } else {
+                pbSearchProgress.setProgress(100);
+                pbSearchProgress.setVisibility(View.GONE);
+            }
+        }
 
         String firstLine;
         String secondLine;

@@ -1,31 +1,29 @@
 package com.github.tvbox.osc.ui.adapter;
 
-import android.graphics.Bitmap;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.chad.library.adapter.base.BaseViewHolder;
 import com.github.tvbox.osc.R;
 import com.github.tvbox.osc.bean.Movie;
-import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.ImgUtil;
 import com.github.tvbox.osc.util.PosterCardLayout;
 import com.github.tvbox.osc.util.PosterMetaFormatter;
-import com.orhanobut.hawk.Hawk;
 
 import java.util.ArrayList;
 
 import me.jessyan.autosize.utils.AutoSizeUtils;
 
-/** Home recommendation/history cards share the same poster geometry and copy hierarchy. */
+/** 首页「精选推荐」干净 2:3 竖海报卡（无底部黑条遮图，标题与副标位于海报下方）。 */
 public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 200;
-    private static final int POSTER_HEIGHT = 300;
-    private static final int POSTER_RADIUS_DP = 12;
+    private static final int POSTER_WIDTH = 172;
+    private static final int POSTER_HEIGHT = 258;
+    private static final int POSTER_RADIUS_DP = 14;
 
     public HomeHotVodAdapter(ImgUtil.Style style, String tvRate) {
         super(R.layout.item_user_hot_vod, new ArrayList<>());
@@ -36,21 +34,29 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         com.github.tvbox.osc.util.MotionHelper.resetFocusScale(helper.itemView);
         PosterMetaFormatter.Meta meta = PosterMetaFormatter.forVideo(item);
 
-        // Show clear delete badge when watch-history delete mode is active
         FrameLayout deleteLayer = helper.getView(R.id.delFrameLayout);
         boolean showDelete = com.github.tvbox.osc.util.HawkConfig.hotVodDelete
                 && com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.HOME_REC,
                         com.github.tvbox.osc.util.HawkConfig.DEFAULT_HOME_REC) == 2
                 && item != null && item.id != null && !item.id.isEmpty();
-        deleteLayer.setVisibility(showDelete ? View.VISIBLE : View.GONE);
+        if (deleteLayer != null) {
+            deleteLayer.setVisibility(showDelete ? View.VISIBLE : View.GONE);
+        }
 
         TextView rateView = helper.getView(R.id.tvRate);
-        setOptional(rateView, meta.badge);
+        if (rateView != null) {
+            String badge = meta.badge;
+            if (!TextUtils.isEmpty(badge) && badge.matches("^[0-9]+(\\.[0-9]+)?(\\s*分)?$")) {
+                badge = "★ " + badge.replace("分", "").trim();
+            }
+            setOptional(rateView, badge);
+        }
+
         PosterCardLayout.apply(helper.itemView, meta);
         helper.itemView.setSelected(false);
         helper.itemView.setContentDescription(meta.contentDescription);
 
-        android.widget.ProgressBar pb = helper.getView(R.id.pbWatchProgress);
+        ProgressBar pb = helper.getView(R.id.pbWatchProgress);
         if (pb != null) {
             if (item != null && item.note != null && item.note.startsWith("上次看到")) {
                 pb.setProgress(100);

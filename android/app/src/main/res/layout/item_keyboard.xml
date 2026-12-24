@@ -12,9 +12,11 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="center"
+        android:duplicateParentState="true"
         android:gravity="center"
+        android:includeFontPadding="false"
         android:textAlignment="gravity"
-        android:textColor="@color/md3_on_surface"
-        android:textSize="@dimen/ts_22"
-        android:includeFontPadding="false" />
+        android:textColor="@color/cinema_secondary_btn_text"
+        android:textSize="@dimen/ts_20"
+        android:textStyle="bold" />
 </FrameLayout>

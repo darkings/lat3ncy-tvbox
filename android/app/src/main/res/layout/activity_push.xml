@@ -4,41 +4,57 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/g6_tool_page"
-    android:padding="@dimen/md3_space_5">
+    android:background="@color/md3_surface"
+    android:padding="@dimen/vs_32">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@drawable/g6_tool_panel"
+        android:background="@drawable/bg_cinema_island"
         android:gravity="center_horizontal"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="@dimen/vs_32">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.github.tvbox.osc.ui.tv.widget.PonyoTopBarView
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_42"
+                android:layout_marginRight="@dimen/vs_10"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="手机推送"
+                android:textColor="@color/md3_on_surface"
+                android:textSize="@dimen/ts_30"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="手机推送"
-            android:textColor="@color/md3_on_surface"
-            android:textSize="@dimen/ts_34"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/md3_space_2"
+            android:layout_marginTop="@dimen/vs_8"
             android:gravity="center"
             android:text="请确认手机与电视连接同一 Wi‑Fi，仅局域网可访问"
             android:textColor="@color/md3_on_surface_variant"
-            android:textSize="@dimen/ts_20" />
+            android:textSize="@dimen/ts_18" />
 
         <ImageView
             android:id="@+id/ivQRCode"
-            android:layout_width="@dimen/vs_300"
-            android:layout_height="@dimen/vs_300"
-            android:layout_marginTop="@dimen/md3_space_5"
+            android:layout_width="@dimen/vs_264"
+            android:layout_height="@dimen/vs_264"
             android:layout_gravity="center"
+            android:layout_marginTop="@dimen/vs_20"
             android:background="@drawable/g6_qr_surface"
             android:contentDescription="手机推送二维码" />
 
@@ -47,27 +63,27 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginTop="@dimen/vs_20"
-            android:gravity="center"
-            android:lineSpacingMultiplier="1.5"
-            android:textAlignment="gravity"
+            android:layout_marginTop="@dimen/vs_16"
             android:contentDescription="手机推送访问地址"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.4"
+            android:textAlignment="gravity"
             android:textColor="@color/md3_on_surface_variant"
-            android:textSize="@dimen/ts_24"
-            tools:text="1111111111111111111111111111111111111111111111111111" />
+            android:textSize="@dimen/ts_20"
+            tools:text="http://192.168.1.12:9978" />
 
         <TextView
             android:id="@+id/tvPairingPin"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/md3_space_2"
-            android:background="@drawable/g6_qr_surface"
-            android:paddingLeft="@dimen/md3_space_4"
-            android:paddingTop="@dimen/md3_space_1"
-            android:paddingRight="@dimen/md3_space_4"
-            android:paddingBottom="@dimen/md3_space_1"
-            android:textColor="@color/md3_primary"
-            android:textSize="@dimen/ts_22"
+            android:layout_marginTop="@dimen/vs_8"
+            android:background="@drawable/bg_cinema_tonal_card"
+            android:paddingLeft="@dimen/vs_16"
+            android:paddingTop="@dimen/vs_6"
+            android:paddingRight="@dimen/vs_16"
+            android:paddingBottom="@dimen/vs_6"
+            android:textColor="@color/ponyo_gold"
+            android:textSize="@dimen/ts_20"
             android:textStyle="bold"
             android:visibility="gone"
             tools:text="远控配对码：123456"
@@ -77,78 +93,79 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginTop="@dimen/vs_20"
+            android:layout_marginTop="@dimen/vs_24"
             android:gravity="center"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/pushLocal"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="@dimen/md3_space_3"
+                android:layout_height="@dimen/md3_button_height"
+                android:layout_marginRight="@dimen/vs_12"
                 android:background="@drawable/button_search_primary"
                 android:contentDescription="推送剪贴板内容"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="@dimen/md3_button_height"
-                android:minWidth="@dimen/md3_button_primary_min_width"
+                android:minWidth="@dimen/vs_140"
                 android:nextFocusRight="@id/btnCopyAddress"
-                android:padding="@dimen/vs_10"
+                android:paddingLeft="@dimen/vs_20"
+                android:paddingRight="@dimen/vs_20"
                 android:text="推送剪贴板"
-                android:textColor="@color/md3_on_primary"
-                android:textSize="@dimen/ts_20" />
+                android:textColor="@color/md3_primary_button_text"
+                android:textSize="@dimen/ts_18"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnCopyAddress"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="@dimen/md3_space_3"
+                android:layout_height="@dimen/md3_button_height"
+                android:layout_marginRight="@dimen/vs_12"
                 android:background="@drawable/button_detail_secondary"
                 android:contentDescription="复制访问地址"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="@dimen/md3_button_height"
-                android:minWidth="@dimen/md3_button_secondary_min_width"
+                android:minWidth="@dimen/vs_120"
                 android:nextFocusLeft="@id/pushLocal"
                 android:nextFocusRight="@id/btnRestartServer"
-                android:padding="@dimen/vs_10"
+                android:paddingLeft="@dimen/vs_18"
+                android:paddingRight="@dimen/vs_18"
                 android:text="复制地址"
-                android:textColor="@color/md3_on_secondary_container"
-                android:textSize="@dimen/ts_20" />
+                android:textColor="@color/cinema_secondary_btn_text"
+                android:textSize="@dimen/ts_18" />
 
             <TextView
                 android:id="@+id/btnRestartServer"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="@dimen/md3_space_3"
+                android:layout_height="@dimen/md3_button_height"
+                android:layout_marginRight="@dimen/vs_12"
                 android:background="@drawable/button_detail_secondary"
                 android:contentDescription="重启推送服务"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="@dimen/md3_button_height"
-                android:minWidth="@dimen/md3_button_secondary_min_width"
+                android:minWidth="@dimen/vs_120"
                 android:nextFocusLeft="@id/btnCopyAddress"
                 android:nextFocusRight="@id/btnTogglePairing"
-                android:padding="@dimen/vs_10"
+                android:paddingLeft="@dimen/vs_18"
+                android:paddingRight="@dimen/vs_18"
                 android:text="重启服务"
-                android:textColor="@color/md3_on_secondary_container"
-                android:textSize="@dimen/ts_20" />
+                android:textColor="@color/cinema_secondary_btn_text"
+                android:textSize="@dimen/ts_18" />
 
             <TextView
                 android:id="@+id/btnTogglePairing"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="@dimen/md3_button_height"
                 android:background="@drawable/button_detail_secondary"
                 android:contentDescription="切换配对码保护"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="@dimen/md3_button_height"
-                android:minWidth="@dimen/md3_button_secondary_min_width"
+                android:minWidth="@dimen/vs_130"
                 android:nextFocusLeft="@id/btnRestartServer"
-                android:padding="@dimen/vs_10"
+                android:paddingLeft="@dimen/vs_18"
+                android:paddingRight="@dimen/vs_18"
                 android:text="配对码：关"
-                android:textColor="@color/md3_on_secondary_container"
-                android:textSize="@dimen/ts_20" />
+                android:textColor="@color/cinema_secondary_btn_text"
+                android:textSize="@dimen/ts_18" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

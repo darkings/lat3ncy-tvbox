@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/tvName"
@@ -10,9 +9,9 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center"
-    android:minHeight="@dimen/vs_50"
+    android:minHeight="@dimen/vs_48"
     android:padding="@dimen/vs_10"
     android:text="@{name}"
-    android:textColor="@color/dialog_text_primary"
-    android:textSize="@dimen/ts_22"
-    tools:text="11111111111111" />
+    android:textColor="@color/cinema_secondary_btn_text"
+    android:textSize="@dimen/ts_20"
+    tools:text="线路 1" />

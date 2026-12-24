@@ -24,8 +24,8 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** Collection cards use the shared poster hierarchy and a primary selected outline in edit mode. */
 public class CollectAdapter extends BaseQuickAdapter<VodCollect, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 200;
-    private static final int POSTER_HEIGHT = 300;
+    private static final int POSTER_WIDTH = 172;
+    private static final int POSTER_HEIGHT = 258;
     private final Set<String> selectedKeys = new HashSet<>();
     private boolean editMode;
 
@@ -107,7 +107,7 @@ public class CollectAdapter extends BaseQuickAdapter<VodCollect, BaseViewHolder>
         ImageView imageView = helper.getView(R.id.ivThumb);
         int width = AutoSizeUtils.mm2px(mContext, POSTER_WIDTH);
         int height = AutoSizeUtils.mm2px(mContext, POSTER_HEIGHT);
-        int radius = AutoSizeUtils.dp2px(mContext, 12);
+        int radius = AutoSizeUtils.dp2px(mContext, 14);
         imageView.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(width, height, radius));
         String pic = item == null || item.pic == null ? "" : item.pic.trim();
         if (!TextUtils.isEmpty(pic)) ImgUtil.load(pic, imageView, radius, width, height, meta.title);

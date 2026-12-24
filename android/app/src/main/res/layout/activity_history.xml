@@ -14,19 +14,27 @@
         android:clipChildren="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="@dimen/md3_space_8"
-        android:paddingTop="@dimen/md3_space_4"
-        android:paddingRight="@dimen/md3_space_8"
-        android:paddingBottom="@dimen/md3_space_4">
+        android:paddingLeft="@dimen/vs_36"
+        android:paddingTop="@dimen/vs_20"
+        android:paddingRight="@dimen/vs_36"
+        android:paddingBottom="@dimen/vs_14">
+
+        <com.github.tvbox.osc.ui.tv.widget.PonyoTopBarView
+            android:layout_width="@dimen/vs_36"
+            android:layout_height="@dimen/vs_40"
+            android:layout_marginRight="@dimen/vs_10"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/tvTitle"
             android:layout_width="wrap_content"
             android:layout_height="@dimen/md3_button_height"
             android:gravity="center"
-            android:text="历史记录"
+            android:text="观看历史"
             android:textColor="@color/md3_on_surface"
-            android:textSize="@dimen/ts_28"
+            android:textSize="@dimen/ts_26"
             android:textStyle="bold" />
 
         <Space
@@ -37,70 +45,71 @@
         <TextView
             android:id="@+id/tvEdit"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/md3_button_height"
+            android:layout_height="@dimen/vs_42"
             android:background="@drawable/button_search_secondary"
             android:clickable="true"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:gravity="center"
-            android:minWidth="@dimen/md3_button_secondary_min_width"
-            android:paddingLeft="@dimen/md3_space_5"
-            android:paddingRight="@dimen/md3_space_5"
-            android:text="编辑"
-            android:textColor="@color/md3_on_surface"
-            android:textSize="@dimen/ts_24" />
+            android:minWidth="@dimen/vs_100"
+            android:paddingLeft="@dimen/vs_20"
+            android:paddingRight="@dimen/vs_20"
+            android:text="管理"
+            android:textColor="@color/cinema_secondary_btn_text"
+            android:textSize="@dimen/ts_18" />
 
         <TextView
             android:id="@+id/tvDeleteSelected"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/md3_button_height"
-            android:layout_marginLeft="@dimen/md3_space_3"
+            android:layout_height="@dimen/vs_42"
+            android:layout_marginLeft="@dimen/vs_12"
             android:background="@drawable/button_danger_secondary"
             android:clickable="true"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:gravity="center"
-            android:minWidth="@dimen/md3_button_primary_min_width"
-            android:paddingLeft="@dimen/md3_space_5"
-            android:paddingRight="@dimen/md3_space_5"
+            android:minWidth="@dimen/vs_120"
+            android:paddingLeft="@dimen/vs_20"
+            android:paddingRight="@dimen/vs_20"
             android:text="删除所选"
             android:textColor="@color/danger_action_text"
-            android:textSize="@dimen/ts_24"
+            android:textSize="@dimen/ts_18"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvClear"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/md3_button_height"
-            android:layout_marginLeft="@dimen/md3_space_3"
+            android:layout_height="@dimen/vs_42"
+            android:layout_marginLeft="@dimen/vs_12"
             android:background="@drawable/button_danger_secondary"
             android:clickable="true"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:gravity="center"
-            android:minWidth="@dimen/md3_button_secondary_min_width"
-            android:paddingLeft="@dimen/md3_space_5"
-            android:paddingRight="@dimen/md3_space_5"
+            android:minWidth="@dimen/vs_100"
+            android:paddingLeft="@dimen/vs_20"
+            android:paddingRight="@dimen/vs_20"
             android:text="清空"
             android:textColor="@color/danger_action_text"
-            android:textSize="@dimen/ts_24" />
+            android:textSize="@dimen/ts_18" />
 
         <TextView
             android:id="@+id/tvDone"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/md3_button_height"
-            android:layout_marginLeft="@dimen/md3_space_3"
+            android:layout_height="@dimen/vs_42"
+            android:layout_marginLeft="@dimen/vs_12"
             android:background="@drawable/button_search_primary"
             android:clickable="true"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:gravity="center"
-            android:minWidth="@dimen/md3_button_primary_min_width"
-            android:paddingLeft="@dimen/md3_space_5"
-            android:paddingRight="@dimen/md3_space_5"
+            android:minWidth="@dimen/vs_100"
+            android:paddingLeft="@dimen/vs_20"
+            android:paddingRight="@dimen/vs_20"
             android:text="完成"
-            android:textColor="@color/md3_on_primary"
-            android:textSize="@dimen/ts_24"
+            android:textColor="@color/md3_primary_button_text"
+            android:textSize="@dimen/ts_18"
+            android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -117,14 +126,14 @@
             android:layout_height="match_parent"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingLeft="@dimen/md3_space_8"
-            android:paddingTop="@dimen/vs_16"
-            android:paddingRight="@dimen/md3_space_8"
-            android:paddingBottom="@dimen/vs_16"
             android:descendantFocusability="afterDescendants"
-            app:tv_horizontalSpacingWithMargins="@dimen/md3_space_4"
-            app:tv_selectedItemIsCentered="true"
-            app:tv_verticalSpacingWithMargins="@dimen/md3_space_5" />
+            android:paddingLeft="@dimen/vs_36"
+            android:paddingTop="@dimen/vs_10"
+            android:paddingRight="@dimen/vs_36"
+            android:paddingBottom="@dimen/vs_24"
+            app:tv_horizontalSpacingWithMargins="@dimen/vs_16"
+            app:tv_selectedItemIsCentered="false"
+            app:tv_verticalSpacingWithMargins="@dimen/vs_16" />
 
         <include
             android:id="@+id/emptyState"

@@ -25,13 +25,13 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 
 /** History cards use the shared poster hierarchy and a primary selected outline in edit mode. */
 public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
-    private static final int POSTER_WIDTH = 200;
-    private static final int POSTER_HEIGHT = 300;
+    private static final int POSTER_WIDTH = 64;
+    private static final int POSTER_HEIGHT = 96;
     private final Set<String> selectedKeys = new HashSet<>();
     private boolean editMode;
 
     public HistoryAdapter() {
-        super(R.layout.item_grid, new ArrayList<VodInfo>());
+        super(R.layout.item_history_card, new ArrayList<VodInfo>());
     }
 
     public void setEditMode(boolean editMode) {
@@ -121,7 +121,7 @@ public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
     private void bindImage(ImageView imageView, String rawPic, String label) {
         int width = AutoSizeUtils.mm2px(mContext, POSTER_WIDTH);
         int height = AutoSizeUtils.mm2px(mContext, POSTER_HEIGHT);
-        int radius = AutoSizeUtils.dp2px(mContext, 12);
+        int radius = AutoSizeUtils.dp2px(mContext, 10);
         String pic = rawPic == null ? "" : rawPic.trim();
         imageView.setImageDrawable(ImgUtil.createImagePlaceholderDrawable(width, height, radius));
         if (!TextUtils.isEmpty(pic)) ImgUtil.load(pic, imageView, radius, width, height, label);

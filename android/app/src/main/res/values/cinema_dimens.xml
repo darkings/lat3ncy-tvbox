@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Missing legacy vs_/ts_ aliases matched to AutoSize 1280x720mm canvas -->
+    <dimen name="vs_18">18mm</dimen>
+    <dimen name="vs_42">42mm</dimen>
+    <dimen name="vs_46">46mm</dimen>
+    <dimen name="vs_84">84mm</dimen>
+    <dimen name="vs_110">110mm</dimen>
+    <dimen name="vs_164">164mm</dimen>
+    <dimen name="vs_210">210mm</dimen>
+    <dimen name="vs_246">246mm</dimen>
+    <dimen name="vs_260">260mm</dimen>
+    <dimen name="vs_264">264mm</dimen>
+    <dimen name="vs_290">290mm</dimen>
+    <dimen name="vs_315">315mm</dimen>
+    <dimen name="ts_12">12mm</dimen>
+    <dimen name="ts_13">13mm</dimen>
+
+    <!-- 90/10 Cinema poster grid sizes (fits 6 crisp columns cleanly on 1280mm canvas) -->
+    <dimen name="cinema_poster_w">172mm</dimen>
+    <dimen name="cinema_poster_h">258mm</dimen>
+    <dimen name="cinema_poster_w_5">204mm</dimen>
+    <dimen name="cinema_poster_h_5">306mm</dimen>
+
+    <!-- Continue Watching / History horizontal card (left 2:3 mini poster + right meta) -->
+    <dimen name="cinema_continue_w">316mm</dimen>
+    <dimen name="cinema_continue_h">112mm</dimen>
+    <dimen name="cinema_continue_thumb_w">64mm</dimen>
+    <dimen name="cinema_continue_thumb_h">96mm</dimen>
+</resources>

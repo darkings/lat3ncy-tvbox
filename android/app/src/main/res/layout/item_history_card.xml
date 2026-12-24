@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/cinema_continue_h"
+    android:background="@drawable/bg_cinema_tonal_card"
+    android:clickable="true"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="@dimen/vs_8">
+
+    <!-- Left 2:3 uncropped mini vertical poster -->
+    <FrameLayout
+        android:layout_width="@dimen/cinema_continue_thumb_w"
+        android:layout_height="@dimen/cinema_continue_thumb_h"
+        android:layout_marginRight="@dimen/vs_12">
+
+        <ImageView
+            android:id="@+id/ivThumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/ponyo_poster_surface"
+            android:clipToOutline="true"
+            android:scaleType="centerCrop" />
+
+        <FrameLayout
+            android:id="@+id/delFrameLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/md3_poster_selected_scrim"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/imageView"
+                android:layout_width="1dp"
+                android:layout_height="1dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/selectionMark"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="已选"
+                android:textColor="#FFFBF8"
+                android:textSize="@dimen/ts_12"
+                android:textStyle="bold" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <!-- Right editorial meta + source + Ponyo coral progress bar -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:duplicateParentState="true"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvYear"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/vs_2"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/live_channel_num_text"
+            android:textSize="@dimen/ts_12"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="量子影视"
+            tools:visibility="visible" />
+
+        <TextView
+            android:id="@+id/tvName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/cinema_secondary_btn_text"
+            android:textSize="@dimen/ts_18"
+            android:textStyle="bold"
+            tools:text="繁花" />
+
+        <TextView
+            android:id="@+id/tvNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/vs_4"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/cinema_subtitle_on_card"
+            android:textSize="@dimen/ts_14"
+            tools:text="上次看到 第12集" />
+
+        <ProgressBar
+            android:id="@+id/pbHistoryProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="@dimen/vs_8"
+            android:max="100"
+            android:progress="48"
+            android:progressDrawable="@drawable/bg_cinema_coral_bar" />
+
+        <!-- Compatibility hidden bindings -->
+        <TextView android:id="@+id/tvLang" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+        <TextView android:id="@+id/tvArea" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+        <TextView android:id="@+id/tvActor" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

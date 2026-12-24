@@ -95,6 +95,7 @@ import com.github.tvbox.osc.util.ToastUtil;
 
 public class HomeActivity extends BaseActivity {
     private LinearLayout topLayout;
+    private View homeHeaderRow;
     private LinearLayout contentLayout;
     private TextView tvDate;
     private TextView tvName;
@@ -128,7 +129,7 @@ public class HomeActivity extends BaseActivity {
         @Override
         public void run() {
             Date date = new Date();
-            SimpleDateFormat timeFormat = new SimpleDateFormat("yyyy/MM/dd  E  HH:mm", Locale.CHINA);
+            SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.CHINA);
             tvDate.setText(timeFormat.format(date));
             mHandler.postDelayed(this, 1000);
         }
@@ -165,6 +166,7 @@ public class HomeActivity extends BaseActivity {
 
     private void initView() {
         this.topLayout = findViewById(R.id.topLayout);
+        this.homeHeaderRow = findViewById(R.id.homeHeaderRow);
         this.tvDate = findViewById(R.id.tvDate);
         this.tvName = findViewById(R.id.tvName);
         this.contentLayout = findViewById(R.id.contentLayout);
@@ -173,6 +175,7 @@ public class HomeActivity extends BaseActivity {
         this.ponyoTopBar = findViewById(R.id.ponyoTopBar);
         this.ponyoTopBar.setReduceMotion(Hawk.get(HawkConfig.REDUCE_MOTION, false));
         this.filterPanel = findViewById(R.id.filterPanel);
+        bindTopQuickActions();
         this.sortAdapter = new SortAdapter();
         this.mGridView.setLayoutManager(new V7LinearLayoutManager(this.mContext, 0, false));
         this.mGridView.setSpacingWithMargins(0, AutoSizeUtils.dp2px(this.mContext, 10.0f));
@@ -196,17 +199,21 @@ public class HomeActivity extends BaseActivity {
                         @Override
                         public void run() {
                             TextView textView = view.findViewById(R.id.tvTitle);
+                            View underline = view.findViewById(R.id.sortSelectedBar);
                             textView.getPaint().setFakeBoldText(false);
                             if (sortFocused == p) {
                                 com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, true);
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
+                                if (underline != null) underline.setVisibility(View.INVISIBLE);
                             } else {
                                 com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, false);
                                 contentLayout.invalidate();
                                 MovieSort.SortData selectedData = sortAdapter.getItem(p);
+                                boolean isSel = selectedData != null && selectedData.select;
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(
-                                        selectedData != null && selectedData.select
-                                                ? R.color.md3_primary : R.color.md3_on_surface_variant));
+                                        isSel ? R.color.md3_on_surface : R.color.md3_on_surface_variant));
+                                textView.getPaint().setFakeBoldText(isSel);
+                                if (underline != null) underline.setVisibility(isSel ? View.VISIBLE : View.INVISIBLE);
                                 view.findViewById(R.id.tvFilter).setVisibility(View.GONE);
                                 view.findViewById(R.id.tvFilterColor).setVisibility(View.GONE);
                             }
@@ -235,6 +242,8 @@ public class HomeActivity extends BaseActivity {
                     TextView textView = view.findViewById(R.id.tvTitle);
                     textView.getPaint().setFakeBoldText(true);
                     textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
+                    View underline = view.findViewById(R.id.sortSelectedBar);
+                    if (underline != null) underline.setVisibility(View.INVISIBLE);
                     textView.invalidate();
                     MovieSort.SortData sortData = sortAdapter.getItem(position);
                     if (sortData != null && sortData.filters != null && !sortData.filters.isEmpty()) {
@@ -678,19 +687,40 @@ public class HomeActivity extends BaseActivity {
         }, 3000);
     }
 
-    // MD3 two-level home title: app name (primary, bold) + source name (variant)
+    // Cinema compact source pill title: clean contrast on both obsidian and warm-white focus pill
     private void setHomeTitle(String sourceName) {
         String appName = getString(R.string.app_name);
         if (sourceName == null || sourceName.isEmpty()) {
             tvName.setText(appName);
             return;
         }
-        String text = appName + "  ·  " + sourceName;
-        SpannableString span = new SpannableString(text);
-        span.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.md3_primary)), 0, appName.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new StyleSpan(Typeface.BOLD), 0, appName.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.md3_on_surface_variant)), appName.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        tvName.setText(span);
+        tvName.setText(sourceName + "  ▾");
+    }
+
+    private void bindTopQuickActions() {
+        View.OnFocusChangeListener quickFocus = (v, hasFocus) -> {
+            com.github.tvbox.osc.util.MotionHelper.applyFocusScale(v, hasFocus);
+            if (hasFocus) {
+                playPonyoOnce(PonyoTopBarView.State.REVIEW);
+            }
+        };
+        bindQuickAction(R.id.btnTopSearch, SearchActivity.class, quickFocus);
+        bindQuickAction(R.id.btnTopLive, LivePlayActivity.class, quickFocus);
+        bindQuickAction(R.id.btnTopHistory, HistoryActivity.class, quickFocus);
+        bindQuickAction(R.id.btnTopCollect, CollectActivity.class, quickFocus);
+        bindQuickAction(R.id.btnTopPush, PushActivity.class, quickFocus);
+        bindQuickAction(R.id.btnTopSetting, SettingActivity.class, quickFocus);
+    }
+
+    private void bindQuickAction(int id, final Class<? extends BaseActivity> target, View.OnFocusChangeListener focusListener) {
+        View btn = findViewById(id);
+        if (btn == null) return;
+        btn.setOnFocusChangeListener(focusListener);
+        btn.setOnClickListener(v -> {
+            FastClickCheckUtil.check(v);
+            showPonyoJump();
+            jumpActivity(target);
+        });
     }
 
     private void warmSearchSpidersOnce() {
@@ -952,8 +982,8 @@ public class HomeActivity extends BaseActivity {
         if (tvName == null || tvDate == null) {
             return;
         }
-        tvName.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.ts_22));
-        tvDate.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.ts_20));
+        tvName.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.ts_18));
+        tvDate.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.ts_18));
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -1103,18 +1133,19 @@ public class HomeActivity extends BaseActivity {
     };
 
     private void changeTop(boolean hide) {
-        if (topLayout == null) return;
-        topLayout.animate().cancel();
+        View target = homeHeaderRow != null ? homeHeaderRow : topLayout;
+        if (target == null) return;
+        target.animate().cancel();
         boolean reduce = com.github.tvbox.osc.util.MotionHelper.isReduceMotion();
         long duration = reduce ? 0L : 200L;
-        float offset = topLayout.getHeight() > 0 ? -topLayout.getHeight() : -AutoSizeUtils.mm2px(this.mContext, 56.0f);
+        float offset = target.getHeight() > 0 ? -target.getHeight() : -AutoSizeUtils.mm2px(this.mContext, 56.0f);
         if (hide && topHide == 0) {
             if (duration == 0L) {
-                topLayout.setTranslationY(offset);
-                topLayout.setAlpha(0.0f);
+                target.setTranslationY(offset);
+                target.setAlpha(0.0f);
                 topHide = 1;
             } else {
-                topLayout.animate()
+                target.animate()
                         .translationY(offset)
                         .alpha(0.0f)
                         .setDuration(duration)
@@ -1126,11 +1157,11 @@ public class HomeActivity extends BaseActivity {
         }
         if (!hide && topHide == 1) {
             if (duration == 0L) {
-                topLayout.setTranslationY(0.0f);
-                topLayout.setAlpha(1.0f);
+                target.setTranslationY(0.0f);
+                target.setAlpha(1.0f);
                 topHide = 0;
             } else {
-                topLayout.animate()
+                target.animate()
                         .translationY(0.0f)
                         .alpha(1.0f)
                         .setDuration(duration)

@@ -60,6 +60,10 @@ public class SettingActivity extends BaseActivity {
     private void initView() {
         mGridView = findViewById(R.id.mGridView);
         mViewPager = findViewById(R.id.mViewPager);
+        TextView tvAppVersion = findViewById(R.id.tvAppVersion);
+        if (tvAppVersion != null) {
+            tvAppVersion.setText(com.github.tvbox.osc.BuildConfig.VERSION_NAME);
+        }
         // ViewPager 保留相邻页面用于切换，但设置页不能让相邻 Fragment 越界覆盖导航栏。
         mViewPager.setClipChildren(true);
         mViewPager.setClipToPadding(true);

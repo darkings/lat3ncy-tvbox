@@ -53,19 +53,19 @@
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_general"
                 android:visibility="gone">
-                <TextView
+                <TextView android:duplicateParentState="true"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="调试模式"
-                    android:textColor="@color/md3_on_surface"
+                    android:textColor="@color/cinema_secondary_btn_text"
                     android:textSize="@dimen/ts_18" />
-                <TextView
+                <TextView android:duplicateParentState="true"
                     android:id="@+id/tvDebugOpen"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="关"
-                    android:textColor="@color/md3_primary_bright"
+                    android:textColor="@color/cinema_secondary_btn_text"
                     android:textSize="@dimen/ts_18" />
             </LinearLayout>
 
@@ -82,13 +82,13 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_general">
-                <TextView
+                <TextView android:duplicateParentState="true"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="配置地址"
-                    android:textColor="@color/md3_on_surface"
+                    android:textColor="@color/cinema_secondary_btn_text"
                     android:textSize="@dimen/ts_18" />
-                <TextView
+                <TextView android:duplicateParentState="true"
                     android:id="@+id/tvApi"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -97,15 +97,15 @@
                     android:layout_marginStart="@dimen/md3_space_4"
                     android:ellipsize="middle"
                     android:singleLine="true"
-                    android:textColor="@color/md3_primary_bright"
+                    android:textColor="@color/cinema_secondary_btn_text"
                     android:textSize="@dimen/ts_16" />
-                <TextView
+                <TextView android:duplicateParentState="true"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/md3_space_3"
                     android:includeFontPadding="false"
                     android:text="›"
-                    android:textColor="@color/md3_on_surface_variant"
+                    android:textColor="@color/cinema_subtitle_on_card"
                     android:textSize="@dimen/ts_26" />
             </LinearLayout>
 
@@ -128,24 +128,24 @@
                     android:orientation="horizontal"
                     android:paddingStart="@dimen/md3_space_5"
                     android:paddingEnd="@dimen/md3_space_4">
-                    <TextView
+                    <TextView android:duplicateParentState="true"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="配置历史"
-                        android:textColor="@color/md3_on_surface"
+                        android:textColor="@color/cinema_secondary_btn_text"
                         android:textSize="@dimen/ts_18" />
-                    <TextView
+                    <TextView android:duplicateParentState="true"
                         android:id="@+id/tvMediaCodec1"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:visibility="gone" />
-                    <TextView
+                    <TextView android:duplicateParentState="true"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
                         android:text="›"
-                        android:textColor="@color/md3_on_surface_variant"
+                        android:textColor="@color/cinema_subtitle_on_card"
                         android:textSize="@dimen/ts_26" />
                 </LinearLayout>
                 <LinearLayout
@@ -160,13 +160,13 @@
                     android:paddingStart="@dimen/md3_space_5"
                     android:paddingEnd="@dimen/md3_space_4"
                     android:visibility="gone">
-                    <TextView
+                    <TextView android:duplicateParentState="true"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="线路选择"
-                        android:textColor="@color/md3_on_surface"
+                        android:textColor="@color/cinema_secondary_btn_text"
                         android:textSize="@dimen/ts_18" />
-                    <TextView
+                    <TextView android:duplicateParentState="true"
                         android:id="@+id/tvApiLine"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -175,15 +175,15 @@
                         android:layout_marginStart="@dimen/md3_space_4"
                         android:ellipsize="middle"
                         android:singleLine="true"
-                        android:textColor="@color/md3_primary_bright"
+                        android:textColor="@color/cinema_secondary_btn_text"
                         android:textSize="@dimen/ts_16" />
-                    <TextView
+                    <TextView android:duplicateParentState="true"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="@dimen/md3_space_3"
                         android:includeFontPadding="false"
                         android:text="›"
-                        android:textColor="@color/md3_on_surface_variant"
+                        android:textColor="@color/cinema_subtitle_on_card"
                         android:textSize="@dimen/ts_26" />
                 </LinearLayout>
             </LinearLayout>
@@ -201,9 +201,9 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_general">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="首页站源" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:id="@+id/tvHomeApi" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:layout_marginStart="@dimen/md3_space_4" android:ellipsize="middle" android:singleLine="true" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="首页站源" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvHomeApi" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:layout_marginStart="@dimen/md3_space_4" android:ellipsize="middle" android:singleLine="true" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
 
             <LinearLayout
@@ -219,8 +219,8 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_general">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="下次进入" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:id="@+id/tvHomeText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="点播" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="下次进入" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvHomeText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="点播" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
             </LinearLayout>
 
             <!-- 内容 -->
@@ -238,10 +238,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_content">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="首页推荐" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="首页推荐" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvHomeRec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvHomeRec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llHomeRecStyle"
@@ -256,7 +256,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_content">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="首页多行" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="首页多行" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/showRecStyleText"
@@ -286,10 +286,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_content">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="搜索展示" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="搜索展示" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvSearchView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvSearchView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/showFastSearch"
@@ -304,7 +304,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_content">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="聚合搜索" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="聚合搜索" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/showFastSearchText"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -333,9 +333,9 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_content">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="搜索附近 TVBox" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:id="@+id/remoteTv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="搜索" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="搜索附近 TVBox" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:id="@+id/remoteTv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="搜索" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llHistoryNum"
@@ -350,10 +350,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_content">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="历史记录" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="历史记录" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvHistoryNum" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvHistoryNum" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
 
             <!-- 播放 -->
@@ -371,10 +371,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="播放器" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="播放器" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvPlay" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvPlay" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llMediaCodec"
@@ -389,10 +389,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="IJK 解码方式" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="IJK 解码方式" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvMediaCodec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvMediaCodec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/m3u8Ad"
@@ -407,7 +407,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_player">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="去广告" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="去广告" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/m3u8AdText"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -436,7 +436,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_player">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="弹幕" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="弹幕" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/danmuOpenText"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -465,10 +465,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="弹幕地址" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="弹幕地址" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/danmuApiText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/danmuApiText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llRender"
@@ -483,10 +483,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="渲染方式" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="渲染方式" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvRenderType" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvRenderType" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llParseWebVew"
@@ -501,10 +501,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="嗅探 WebView" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="嗅探 WebView" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvParseWebView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="系统自带" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvParseWebView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="系统自带" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llParseSetting"
@@ -519,10 +519,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="解析器" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="解析器" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvParseSetting" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvParseSetting" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llScale"
@@ -537,10 +537,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="画面缩放" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="画面缩放" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvScaleType" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvScaleType" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/showPreview"
@@ -555,7 +555,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_player">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="窗口预览" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="窗口预览" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/showPreviewText"
@@ -585,7 +585,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_player">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="IJK 缓存" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="IJK 缓存" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/tvIjkCachePlay"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -616,7 +616,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_player">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="直播 HLS 代理" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="直播 HLS 代理" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/tvLiveHlsProxy"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -648,7 +648,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_network">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自动换线" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自动换线" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/autoSwitchLineText"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -677,10 +677,10 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_4"
                 android:tag="group_network">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="安全 DNS" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="安全 DNS" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/tvDns" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_26" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvDns" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/md3_space_3" android:includeFontPadding="false" android:text="›" android:textColor="@color/cinema_subtitle_on_card" android:textSize="@dimen/ts_26" />
             </LinearLayout>
 
             <!-- 外观 -->
@@ -698,7 +698,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_appearance">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="动态取色（壁纸）" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="动态取色（壁纸）" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/tvDynamicColor"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -727,7 +727,7 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_appearance">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="减少动态效果" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="减少动态效果" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/tvReduceMotion"
                     android:layout_width="@dimen/md3_setting_switch_width"
@@ -756,8 +756,8 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_appearance">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="换张壁纸" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="更换" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="换张壁纸" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="更换" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llWpRecovery"
@@ -772,8 +772,8 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_appearance">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="重置壁纸" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="重置" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="重置壁纸" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="重置" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
             </LinearLayout>
 
             <!-- 数据与关于 -->
@@ -791,8 +791,8 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_data">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="清空缓存" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:id="@+id/tvClearCacheSize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="清空" android:textColor="@color/md3_error" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="清空缓存" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:id="@+id/tvClearCacheSize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="清空" android:textColor="@color/md3_error" android:textSize="@dimen/ts_16" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llBackup"
@@ -807,8 +807,8 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_data">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="数据备份" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="备份" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="数据备份" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="备份" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/llAbout"
@@ -823,8 +823,8 @@
                 android:paddingStart="@dimen/md3_space_5"
                 android:paddingEnd="@dimen/md3_space_5"
                 android:tag="group_data">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="关于" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_18" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="查看" android:textColor="@color/md3_primary_bright" android:textSize="@dimen/ts_16" />
+                <TextView android:duplicateParentState="true" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="关于" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_18" />
+                <TextView android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="查看" android:textColor="@color/cinema_secondary_btn_text" android:textSize="@dimen/ts_16" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

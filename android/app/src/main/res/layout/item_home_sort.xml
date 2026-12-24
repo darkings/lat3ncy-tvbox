@@ -2,10 +2,12 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
-    android:layout_height="@dimen/vs_44"
-    android:minWidth="@dimen/vs_90"
+    android:layout_height="@dimen/vs_42"
+    android:minWidth="@dimen/vs_64"
     android:background="@drawable/button_home_sort_focus"
     android:clickable="true"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:nextFocusUp="@id/topLayout"
@@ -13,48 +15,53 @@
 
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:duplicateParentState="true"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingEnd="@dimen/vs_12">
-
-        <View
-            android:id="@+id/sortSelectedBar"
-            android:layout_width="@dimen/md3_state_rail_width"
-            android:layout_height="@dimen/md3_state_rail_height"
-            android:layout_marginStart="@dimen/md3_state_rail_inset_start"
-            android:layout_marginEnd="@dimen/vs_7"
-            android:background="@drawable/state_rail_primary"
-            android:visibility="invisible" />
+        android:paddingStart="@dimen/vs_16"
+        android:paddingEnd="@dimen/vs_16">
 
         <TextView
             android:id="@+id/tvTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:duplicateParentState="true"
             android:ellipsize="end"
             android:focusable="false"
             android:gravity="center"
             android:maxLines="1"
             android:textColor="@color/md3_action_text"
-            android:textSize="@dimen/ts_22" />
+            android:textSize="@dimen/ts_18" />
 
         <ImageView
             android:id="@+id/tvFilter"
-            android:layout_width="@dimen/vs_26"
-            android:layout_height="@dimen/vs_26"
+            android:layout_width="@dimen/vs_20"
+            android:layout_height="@dimen/vs_20"
             android:layout_marginStart="@dimen/vs_4"
+            android:duplicateParentState="true"
             android:src="@drawable/icon_filter"
             android:visibility="gone"
             app:tint="@color/md3_icon_tint" />
 
         <ImageView
             android:id="@+id/tvFilterColor"
-            android:layout_width="@dimen/vs_26"
-            android:layout_height="@dimen/vs_26"
+            android:layout_width="@dimen/vs_20"
+            android:layout_height="@dimen/vs_20"
             android:layout_marginStart="@dimen/vs_4"
             android:src="@drawable/icon_filter"
             android:visibility="gone"
             app:tint="@color/md3_primary" />
     </LinearLayout>
+
+    <!-- Ponyo Coral active tab underline -->
+    <View
+        android:id="@+id/sortSelectedBar"
+        android:layout_width="@dimen/vs_24"
+        android:layout_height="3dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="3dp"
+        android:background="@drawable/state_rail_primary"
+        android:visibility="invisible" />
 </FrameLayout>

@@ -3,46 +3,46 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/md3_surface"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:paddingLeft="@dimen/md3_space_8"
-    android:paddingRight="@dimen/md3_space_8"
-    android:paddingTop="@dimen/md3_space_6"
-    android:paddingBottom="@dimen/md3_space_6"
+    android:descendantFocusability="afterDescendants"
     android:focusable="false"
     android:focusableInTouchMode="false"
-    android:descendantFocusability="afterDescendants">
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingLeft="@dimen/vs_40"
+    android:paddingTop="@dimen/vs_30"
+    android:paddingRight="@dimen/vs_40"
+    android:paddingBottom="@dimen/vs_30">
 
-    <ImageView
-        android:layout_width="@dimen/md3_empty_icon_size"
-        android:layout_height="@dimen/md3_empty_icon_size"
-        android:alpha="0.72"
-        android:contentDescription="@null"
-        android:src="@drawable/icon_empty" />
+    <com.github.tvbox.osc.ui.tv.widget.PonyoTopBarView
+        android:layout_width="@dimen/vs_76"
+        android:layout_height="@dimen/vs_84"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/emptyTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/md3_space_4"
+        android:layout_marginTop="@dimen/vs_14"
         android:gravity="center"
         android:textColor="@color/md3_on_surface"
-        android:textSize="@dimen/ts_28"
+        android:textSize="@dimen/ts_26"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/emptyBody"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/md3_space_2"
+        android:layout_marginTop="@dimen/vs_8"
         android:gravity="center"
         android:textColor="@color/md3_on_surface_variant"
-        android:textSize="@dimen/ts_22" />
+        android:textSize="@dimen/ts_18" />
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/md3_space_5"
+        android:layout_marginTop="@dimen/vs_24"
         android:orientation="horizontal">
 
         <TextView
@@ -54,26 +54,27 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:gravity="center"
-            android:minWidth="@dimen/md3_button_primary_min_width"
-            android:paddingLeft="@dimen/md3_space_5"
-            android:paddingRight="@dimen/md3_space_5"
-            android:textColor="@color/md3_on_primary"
-            android:textSize="@dimen/ts_24" />
+            android:minWidth="@dimen/vs_150"
+            android:paddingLeft="@dimen/vs_24"
+            android:paddingRight="@dimen/vs_24"
+            android:textColor="@color/md3_primary_button_text"
+            android:textSize="@dimen/ts_18"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/emptySecondary"
             android:layout_width="wrap_content"
             android:layout_height="@dimen/md3_button_height"
-            android:layout_marginLeft="@dimen/md3_space_4"
+            android:layout_marginLeft="@dimen/vs_14"
             android:background="@drawable/button_detail_secondary"
             android:clickable="true"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:gravity="center"
-            android:minWidth="@dimen/md3_button_secondary_min_width"
-            android:paddingLeft="@dimen/md3_space_5"
-            android:paddingRight="@dimen/md3_space_5"
-            android:textColor="@color/md3_on_surface"
-            android:textSize="@dimen/ts_24" />
+            android:minWidth="@dimen/vs_130"
+            android:paddingLeft="@dimen/vs_22"
+            android:paddingRight="@dimen/vs_22"
+            android:textColor="@color/cinema_secondary_btn_text"
+            android:textSize="@dimen/ts_18" />
     </LinearLayout>
 </LinearLayout>

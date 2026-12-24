@@ -32,9 +32,12 @@ public class LiveSettingItemAdapter extends BaseQuickAdapter<LiveSettingItem, Ba
         tvItemName.setSelected(true);
         int itemIndex = item.getItemIndex();
         boolean selected = item.isItemSelected();
+        boolean focused = itemIndex == focusedItemIndex;
         holder.itemView.setSelected(selected);
-        holder.<View>getView(R.id.stateRail).setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
-        if (selected && itemIndex != focusedItemIndex) {
+        holder.<View>getView(R.id.stateRail).setVisibility(selected && !focused ? View.VISIBLE : View.INVISIBLE);
+        if (focused) {
+            tvItemName.setTextColor(ContextCompat.getColor(mContext, R.color.md3_focus_text));
+        } else if (selected) {
             tvItemName.setTextColor(ContextCompat.getColor(mContext, R.color.md3_primary));
         } else {
             tvItemName.setTextColor(ContextCompat.getColor(mContext, R.color.md3_on_surface));

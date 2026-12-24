@@ -5,20 +5,21 @@
     android:layout_marginBottom="@dimen/md3_space_1"
     android:background="@drawable/shape_search_row"
     android:focusable="true"
-    android:minHeight="@dimen/vs_56">
+    android:minHeight="@dimen/vs_48">
 
     <TextView
         android:id="@+id/tvName"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:duplicateParentState="true"
         android:ellipsize="middle"
         android:gravity="center_vertical"
         android:includeFontPadding="false"
-        android:paddingLeft="@dimen/md3_space_3"
-        android:paddingTop="@dimen/md3_space_2"
-        android:paddingRight="@dimen/md3_space_3"
-        android:paddingBottom="@dimen/md3_space_2"
+        android:paddingLeft="14dp"
+        android:paddingTop="10dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="10dp"
         android:singleLine="true"
-        android:textColor="@color/md3_on_surface"
-        android:textSize="@dimen/ts_20" />
+        android:textColor="@color/cinema_secondary_btn_text"
+        android:textSize="@dimen/ts_18" />
 </FrameLayout>

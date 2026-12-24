@@ -266,4 +266,24 @@ public class CorePlaybackLogicTest {
         assertFalse(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("data:image/png;base64,abc"));
         assertFalse(com.github.tvbox.osc.util.ImgUtil.isInvalidImageUrl("proxy://do=img&url=abc"));
     }
+
+    @Test
+    public void searchHelperMergesNewlyAddedSourcesAndPrunesRemoved() {
+        java.util.Map<String, String> saved = new java.util.HashMap<>();
+        saved.put("old_kept", "1");
+        saved.put("old_disabled", "0");
+        saved.put("removed_site", "1");
+
+        java.util.Map<String, String> current = new java.util.HashMap<>();
+        current.put("old_kept", "1");
+        current.put("old_disabled", "1");
+        current.put("new_site", "1");
+
+        java.util.HashMap<String, String> merged = com.github.tvbox.osc.util.SearchHelper.mergeSearchSources(saved, current);
+        assertEquals(3, merged.size());
+        assertEquals("1", merged.get("old_kept"));
+        assertEquals("0", merged.get("old_disabled"));
+        assertEquals("1", merged.get("new_site"));
+        assertFalse(merged.containsKey("removed_site"));
+    }
 }

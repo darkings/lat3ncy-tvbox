@@ -8,57 +8,69 @@ import com.orhanobut.hawk.Hawk;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Map;
 import java.util.List;
-import java.util.Iterator;
+import java.util.Map;
 
 public class SearchHelper {
 
+    /**
+     * Pure-JVM helper: reconciles saved search-source checkboxes with current subscription sources.
+     * - Preserves user-explicit disables ("0") for existing sources.
+     * - Automatically enables newly added searchable sources ("1").
+     * - Removes sources no longer present in the subscription.
+     */
+    public static HashMap<String, String> mergeSearchSources(
+            Map<String, String> saved,
+            Map<String, String> currentAll) {
+        HashMap<String, String> merged = new HashMap<>();
+        if (currentAll == null || currentAll.isEmpty()) {
+            return merged;
+        }
+        for (Map.Entry<String, String> entry : currentAll.entrySet()) {
+            String key = entry.getKey();
+            if (key == null) continue;
+            if (saved != null && saved.containsKey(key)) {
+                String savedVal = saved.get(key);
+                merged.put(key, "0".equals(savedVal) ? "0" : "1");
+            } else {
+                merged.put(key, "1");
+            }
+        }
+        return merged;
+    }
+
     public static HashMap<String, String> getSourcesForSearch() {
-        HashMap<String, String> mCheckSources;
+        HashMap<String, String> saved = null;
         try {
             String api = Hawk.get(HawkConfig.API_URL, "");
-            if(api.isEmpty())return null;
+            if (api.isEmpty()) return null;
             HashMap<String, HashMap<String, String>> mCheckSourcesForApi = Hawk.get(HawkConfig.SOURCES_FOR_SEARCH, new HashMap<>());
-            mCheckSources = mCheckSourcesForApi.get(api);
+            saved = mCheckSourcesForApi.get(api);
         } catch (Exception e) {
             return null;
         }
-        if (mCheckSources == null || mCheckSources.isEmpty()) {
-            mCheckSources = getSources();
+        HashMap<String, String> currentAll = getSources();
+        HashMap<String, String> merged = mergeSearchSources(saved, currentAll);
+        HashMap<String, String> enabledOnly = new HashMap<>();
+        for (Map.Entry<String, String> entry : merged.entrySet()) {
+            if ("1".equals(entry.getValue())) {
+                enabledOnly.put(entry.getKey(), "1");
+            }
         }
-//        else {
-//            HashMap<String, String> newSources = getSources();
-//            for (Map.Entry<String, String> entry : newSources.entrySet()) {
-//                String newKey = entry.getKey();
-//                String newValue = entry.getValue();
-//                if (!mCheckSources.containsKey(newKey)) {
-//                    mCheckSources.put(newKey, newValue);
-//                }
-//            }
-//            Iterator<Map.Entry<String, String>> iterator = mCheckSources.entrySet().iterator();
-//            while (iterator.hasNext()) {
-//                Map.Entry<String, String> oldEntry = iterator.next();
-//                String oldKey = oldEntry.getKey();
-//                if (!newSources.containsKey(oldKey)) {
-//                    iterator.remove();
-//                }
-//            }
-//        }
-        return mCheckSources;
+        return enabledOnly.isEmpty() ? currentAll : enabledOnly;
     }
 
-    public static void putCheckedSources(HashMap<String, String> mCheckSources,boolean isAll) {
+    public static void putCheckedSources(HashMap<String, String> mCheckSources, boolean isAll) {
         String api = Hawk.get(HawkConfig.API_URL, "");
         if (api.isEmpty()) {
             return;
         }
-        HashMap<String, HashMap<String, String>> mCheckSourcesForApi = Hawk.get(HawkConfig.SOURCES_FOR_SEARCH,null);
+        HashMap<String, HashMap<String, String>> mCheckSourcesForApi = Hawk.get(HawkConfig.SOURCES_FOR_SEARCH, null);
 
-        if(isAll){
+        if (isAll) {
             if (mCheckSourcesForApi == null) return;
             if (mCheckSourcesForApi.containsKey(api)) mCheckSourcesForApi.remove(api);
-        }else {
+        } else {
             if (mCheckSourcesForApi == null) mCheckSourcesForApi = new HashMap<>();
             mCheckSourcesForApi.put(api, mCheckSources);
         }
@@ -66,7 +78,7 @@ public class SearchHelper {
         Hawk.put(HawkConfig.SOURCES_FOR_SEARCH, mCheckSourcesForApi);
     }
 
-    public static HashMap<String, String> getSources(){
+    public static HashMap<String, String> getSources() {
         HashMap<String, String> mCheckSources = new HashMap<>();
         for (SourceBean bean : ApiConfig.get().getSourceBeanList()) {
             if (!bean.isSearchable()) {
@@ -86,5 +98,4 @@ public class SearchHelper {
         }
         return result;
     }
-
 }

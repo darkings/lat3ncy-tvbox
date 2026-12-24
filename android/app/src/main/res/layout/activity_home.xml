@@ -4,123 +4,263 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/md3_surface"
     android:clipChildren="false"
     android:clipToPadding="false">
 
-    <LinearLayout
-        android:id="@+id/topLayout"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/vs_56"
-        android:layout_marginLeft="@dimen/vs_35"
-        android:layout_marginTop="@dimen/vs_8"
-        android:layout_marginRight="@dimen/vs_35"
-        android:background="@drawable/bg_top_bar_focus"
-        android:clickable="true"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingLeft="@dimen/vs_8"
-        android:paddingRight="@dimen/vs_8"
-        android:nextFocusDown="@id/mGridView"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <com.github.tvbox.osc.ui.tv.widget.PonyoTopBarView
-            android:id="@+id/ponyoTopBar"
-            android:layout_width="@dimen/vs_48"
-            android:layout_height="@dimen/vs_54"
-            android:clickable="false"
-            android:focusable="false"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/tvName"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginLeft="@dimen/vs_12"
-            android:focusable="false"
-            android:focusableInTouchMode="false"
-            android:gravity="left|center_vertical"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/app_name"
-            android:textAlignment="gravity"
-            android:textColor="@color/md3_on_surface"
-            android:textSize="@dimen/ts_22"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvDate"
-            android:layout_width="@dimen/vs_0"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_weight="1"
-            android:focusable="false"
-            android:focusableInTouchMode="false"
-            android:background="@android:color/transparent"
-            android:gravity="right|center_vertical"
-            android:includeFontPadding="false"
-            android:layout_marginLeft="@dimen/vs_12"
-            android:layout_marginRight="@dimen/vs_4"
-            android:maxLines="1"
-            android:textAlignment="gravity"
-            android:textColor="@color/md3_on_surface_variant"
-            android:textSize="@dimen/ts_16"
-            tools:text="2026/06/16  周二  15:01" />
-    </LinearLayout>
-
+    <!-- Full-bleed home ViewPager behind floating top bar -->
     <LinearLayout
         android:id="@+id/contentLayout"
-        android:layout_width="@dimen/vs_0"
-        android:layout_height="@dimen/vs_0"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/topLayout">
+        app:layout_constraintTop_toTopOf="parent">
 
-        <FrameLayout
-            android:id="@+id/categoryBar"
+        <!-- Spacer reserved for the floating top navigation bar -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/vs_70" />
+
+        <com.github.tvbox.osc.ui.tv.widget.GridFilterPanel
+            android:id="@+id/filterPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/vs_10"
-            android:layout_marginBottom="@dimen/vs_10"
+            android:layout_marginLeft="@dimen/vs_36"
+            android:layout_marginRight="@dimen/vs_36"
+            android:layout_marginBottom="@dimen/vs_8"
+            android:visibility="gone" />
+
+        <com.github.tvbox.osc.ui.tv.widget.NoScrollViewPager
+            android:id="@+id/mViewPager"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false" />
+    </LinearLayout>
+
+    <!-- Whisper top feather scrim so floating top nav always stays legible over ambient backdrops -->
+    <View
+        android:layout_width="0dp"
+        android:layout_height="@dimen/vs_84"
+        android:background="@drawable/bg_cinema_scrim_top"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Single Floating Top Bar: [Mascot + Source Pill] · [Category Tabs] · [Quick Icons + Clock] -->
+    <LinearLayout
+        android:id="@+id/homeHeaderRow"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/vs_56"
+        android:layout_marginLeft="@dimen/vs_36"
+        android:layout_marginTop="@dimen/vs_10"
+        android:layout_marginRight="@dimen/vs_36"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Preserved Ponyo cartoon mascot + compact focusable source switcher pill -->
+        <LinearLayout
+            android:id="@+id/topLayout"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/vs_44"
+            android:background="@drawable/bg_top_bar_focus"
+            android:clickable="true"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:gravity="center_vertical"
+            android:nextFocusDown="@id/mViewPager"
+            android:nextFocusRight="@id/mGridView"
+            android:orientation="horizontal"
+            android:paddingLeft="@dimen/vs_6"
+            android:paddingRight="@dimen/vs_14">
+
+            <com.github.tvbox.osc.ui.tv.widget.PonyoTopBarView
+                android:id="@+id/ponyoTopBar"
+                android:layout_width="@dimen/vs_36"
+                android:layout_height="@dimen/vs_40"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/tvName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginLeft="@dimen/vs_6"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:gravity="left|center_vertical"
+                android:maxWidth="@dimen/vs_180"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="@string/app_name"
+                android:textColor="@color/cinema_secondary_btn_text"
+                android:textSize="@dimen/ts_18"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Category tabs (borderless with Ponyo coral bottom underline when selected) -->
+        <FrameLayout
+            android:id="@+id/categoryBar"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/vs_48"
+            android:layout_marginLeft="@dimen/vs_16"
+            android:layout_marginRight="@dimen/vs_16"
+            android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false">
 
             <com.owen.tvrecyclerview.widget.TvRecyclerView
                 android:id="@+id/mGridView"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingLeft="@dimen/vs_40"
-                android:paddingRight="@dimen/vs_40"
+                android:layout_height="match_parent"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:fadingEdge="horizontal"
-                android:fadingEdgeLength="@dimen/vs_30"
-                android:nextFocusUp="@id/topLayout"
+                android:fadingEdgeLength="@dimen/vs_20"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/topLayout"
+                android:nextFocusRight="@id/btnTopSearch"
                 android:requiresFadingEdge="horizontal"
-                app:tv_selectedItemIsCentered="true" />
-
+                app:tv_selectedItemIsCentered="false" />
         </FrameLayout>
 
-        <com.github.tvbox.osc.ui.tv.widget.GridFilterPanel
-            android:id="@+id/filterPanel"
-            android:layout_width="match_parent"
+        <!-- Right quick icon actions: Search, Live, History, Collect, Push, Setting -->
+        <LinearLayout
+            android:id="@+id/topActionsRow"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:visibility="gone" />
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <com.github.tvbox.osc.ui.tv.widget.NoScrollViewPager
-            android:id="@+id/mViewPager"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipChildren="true"
-            android:clipToPadding="true" />
+            <ImageView
+                android:id="@+id/btnTopSearch"
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_38"
+                android:layout_marginRight="@dimen/vs_6"
+                android:background="@drawable/shape_home_action_focus"
+                android:clickable="true"
+                android:contentDescription="搜索"
+                android:focusable="true"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/mGridView"
+                android:nextFocusRight="@id/btnTopLive"
+                android:padding="@dimen/vs_8"
+                android:src="@drawable/icon_search"
+                app:tint="@color/md3_icon_tint" />
+
+            <ImageView
+                android:id="@+id/btnTopLive"
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_38"
+                android:layout_marginRight="@dimen/vs_6"
+                android:background="@drawable/shape_home_action_focus"
+                android:clickable="true"
+                android:contentDescription="直播"
+                android:focusable="true"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/btnTopSearch"
+                android:nextFocusRight="@id/btnTopHistory"
+                android:padding="@dimen/vs_8"
+                android:src="@drawable/icon_live"
+                app:tint="@color/md3_icon_tint" />
+
+            <ImageView
+                android:id="@+id/btnTopHistory"
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_38"
+                android:layout_marginRight="@dimen/vs_6"
+                android:background="@drawable/shape_home_action_focus"
+                android:clickable="true"
+                android:contentDescription="历史"
+                android:focusable="true"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/btnTopLive"
+                android:nextFocusRight="@id/btnTopCollect"
+                android:padding="@dimen/vs_8"
+                android:src="@drawable/icon_history"
+                app:tint="@color/md3_icon_tint" />
+
+            <ImageView
+                android:id="@+id/btnTopCollect"
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_38"
+                android:layout_marginRight="@dimen/vs_6"
+                android:background="@drawable/shape_home_action_focus"
+                android:clickable="true"
+                android:contentDescription="收藏"
+                android:focusable="true"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/btnTopHistory"
+                android:nextFocusRight="@id/btnTopPush"
+                android:padding="@dimen/vs_8"
+                android:src="@drawable/icon_collect"
+                app:tint="@color/md3_icon_tint" />
+
+            <ImageView
+                android:id="@+id/btnTopPush"
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_38"
+                android:layout_marginRight="@dimen/vs_6"
+                android:background="@drawable/shape_home_action_focus"
+                android:clickable="true"
+                android:contentDescription="推送"
+                android:focusable="true"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/btnTopCollect"
+                android:nextFocusRight="@id/btnTopSetting"
+                android:padding="@dimen/vs_8"
+                android:src="@drawable/icon_push"
+                app:tint="@color/md3_icon_tint" />
+
+            <ImageView
+                android:id="@+id/btnTopSetting"
+                android:layout_width="@dimen/vs_38"
+                android:layout_height="@dimen/vs_38"
+                android:background="@drawable/shape_home_action_focus"
+                android:clickable="true"
+                android:contentDescription="设置"
+                android:focusable="true"
+                android:nextFocusDown="@id/mViewPager"
+                android:nextFocusLeft="@id/btnTopPush"
+                android:padding="@dimen/vs_8"
+                android:src="@drawable/icon_setting"
+                app:tint="@color/md3_icon_tint" />
+        </LinearLayout>
+
+        <!-- Minimal clock -->
+        <TextView
+            android:id="@+id/tvDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginLeft="@dimen/vs_14"
+            android:background="@android:color/transparent"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:gravity="right|center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/md3_on_surface_variant"
+            android:textSize="@dimen/ts_18"
+            tools:text="19:42" />
     </LinearLayout>
-
 </androidx.constraintlayout.widget.ConstraintLayout>

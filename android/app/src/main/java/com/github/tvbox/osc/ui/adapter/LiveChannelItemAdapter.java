@@ -31,21 +31,21 @@ public class LiveChannelItemAdapter extends BaseQuickAdapter<LiveChannelItem, Ba
         TextView tvChannel = holder.getView(R.id.tvChannelName);
         tvChannelNum.setText(String.format("%s", item.getChannelNum()));
         tvChannel.setText(item.getChannelName());
-        tvChannelNum.setSelected(true);
-        tvChannel.setSelected(true);
         int channelIndex = item.getChannelIndex();
         boolean selected = channelIndex == selectedChannelIndex;
+        boolean focused = channelIndex == focusedChannelIndex;
         holder.itemView.setSelected(selected);
-        holder.<View>getView(R.id.stateRail).setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
-        if (channelIndex == selectedChannelIndex && channelIndex != focusedChannelIndex) {
-            int selectedColor = ContextCompat.getColor(mContext, R.color.md3_primary);
-            tvChannelNum.setTextColor(selectedColor);
-            tvChannel.setTextColor(selectedColor);
-        }
-        else{
-            int defaultColor = ContextCompat.getColor(mContext, R.color.md3_on_surface);
-            tvChannelNum.setTextColor(defaultColor);
-            tvChannel.setTextColor(defaultColor);
+        holder.<View>getView(R.id.stateRail).setVisibility(selected && !focused ? View.VISIBLE : View.INVISIBLE);
+        if (focused) {
+            int dark = ContextCompat.getColor(mContext, R.color.md3_focus_text);
+            tvChannelNum.setTextColor(dark);
+            tvChannel.setTextColor(dark);
+        } else if (selected) {
+            tvChannelNum.setTextColor(ContextCompat.getColor(mContext, R.color.ponyo_gold));
+            tvChannel.setTextColor(ContextCompat.getColor(mContext, R.color.md3_primary));
+        } else {
+            tvChannelNum.setTextColor(ContextCompat.getColor(mContext, R.color.ponyo_gold));
+            tvChannel.setTextColor(ContextCompat.getColor(mContext, R.color.md3_on_surface));
         }
     }
 

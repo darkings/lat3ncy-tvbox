@@ -24,8 +24,8 @@ import me.jessyan.autosize.utils.AutoSizeUtils;
 /** Aggregated search results use the same poster card as normal search results. */
 public class FastSearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
     private static final String TAG = "FastSearchAdapter";
-    private static final int POSTER_WIDTH = 200;
-    private static final int POSTER_HEIGHT = 300;
+    private static final int POSTER_WIDTH = 172;
+    private static final int POSTER_HEIGHT = 258;
 
     public FastSearchAdapter() {
         super(R.layout.item_search, new ArrayList<>());
@@ -50,7 +50,7 @@ public class FastSearchAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         ImageView imageView = helper.getView(R.id.ivThumb);
         int width = AutoSizeUtils.mm2px(mContext, POSTER_WIDTH);
         int height = AutoSizeUtils.mm2px(mContext, POSTER_HEIGHT);
-        int radius = AutoSizeUtils.dp2px(mContext, 12);
+        int radius = AutoSizeUtils.dp2px(mContext, 14);
         String pic = item == null || item.pic == null ? "" : item.pic.trim();
         if (!TextUtils.isEmpty(pic)) {
             ImgUtil.load(pic, imageView, radius, width, height, meta.title);

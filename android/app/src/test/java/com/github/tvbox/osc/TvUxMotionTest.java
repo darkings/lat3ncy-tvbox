@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import com.github.tvbox.osc.bean.Movie;
 import com.github.tvbox.osc.player.LiveChannelNavigator;
 import com.github.tvbox.osc.player.controller.VodController;
+import com.github.tvbox.osc.util.AmbientBackdropHelper;
 import com.github.tvbox.osc.util.MotionHelper;
 import com.github.tvbox.osc.util.SearchResultDeduper;
 
@@ -12,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
+import static org.junit.Assert.assertTrue;
 
 public class TvUxMotionTest {
 
@@ -74,5 +76,31 @@ public class TvUxMotionTest {
         List<Movie.Video> deduped = SearchResultDeduper.dedupeVideos(Arrays.asList(a, b, c));
         assertEquals(2, deduped.size());
         assertEquals("https://img.example.net/p.jpg", deduped.get(0).pic);
+    }
+
+    @Test
+    public void ambientBackdropClampsBrightAndDarkColorsToCinemaEnvelope() {
+        int whiteClamped = AmbientBackdropHelper.clampCinemaAuraColor(0xFFFFFF);
+        int wr = (whiteClamped >> 16) & 0xFF;
+        int wg = (whiteClamped >> 8) & 0xFF;
+        int wb = whiteClamped & 0xFF;
+        int wMax = Math.max(wr, Math.max(wg, wb));
+        assertTrue("Expected bright white to clamp down <= 0.49*255, got " + wMax, wMax <= 126);
+        assertTrue("Expected bright white to lift above pitch black, got " + wMax, wMax >= 50);
+
+        int blackClamped = AmbientBackdropHelper.clampCinemaAuraColor(0x000000);
+        int bMax = Math.max((blackClamped >> 16) & 0xFF,
+                Math.max((blackClamped >> 8) & 0xFF, blackClamped & 0xFF));
+        assertTrue("Expected pure black to lift into soft ambient floor, got " + bMax, bMax >= 50 && bMax <= 126);
+
+        int neonClamped = AmbientBackdropHelper.clampCinemaAuraColor(0xFF0000);
+        int nr = (neonClamped >> 16) & 0xFF;
+        int ng = (neonClamped >> 8) & 0xFF;
+        int nb = neonClamped & 0xFF;
+        float nMax = Math.max(nr, Math.max(ng, nb)) / 255f;
+        float nMin = Math.min(nr, Math.min(ng, nb)) / 255f;
+        float nSat = nMax <= 0f ? 0f : (nMax - nMin) / nMax;
+        assertTrue("Expected pure neon red saturation <= 0.60, got " + nSat, nSat <= 0.60f);
+        assertTrue("Expected pure neon red value <= 0.50, got " + nMax, nMax <= 0.50f);
     }
 }

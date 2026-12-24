@@ -210,9 +210,8 @@ public class GridFragment extends BaseLazyFragment {
         if(isFolederMode()){
             mGridView.setLayoutManager(new V7LinearLayoutManager(this.mContext, 1, false));
         }else{
-        // Ponyo TV 的海报页保持固定五列；在 720p/1080p/4K 上都要让首末列完整可见。
-        // 原先按 isBaseOnWidth() 切到六列时，720p 会露出第六张半卡并裁切焦点边界。
-        int spanCount = 5;
+        // 90/10 影院网格：6 列干净 2:3 竖海报（172mm 宽 × 6 + 间距在 1280mm 画布内完整舒展）。
+        int spanCount = 6;
             if (spanCount == 1) {
                 mGridView.setLayoutManager(new V7LinearLayoutManager(mContext, spanCount, false));
             } else {
