@@ -285,7 +285,7 @@ SITE_GROUPS: list[list[str]] = [
         "dyttzy5.tv",
         "api.dyttcj.com",
     ],
-    ["jszyapi.com", "jisuziyuan.com", "jisuzy.com", "jszyapicj.com"],
+    ["jszyapi.com", "jisuziyuan.com", "jisuzy.com", "jisuzy1.com", "jszyapicj.com"],
     ["lovedan.net"],
     ["api.maoyanapi.top", "maoyanapi.top"],
     ["iqiyizyapi.com"],
@@ -297,9 +297,9 @@ SITE_GROUPS: list[list[str]] = [
     ["mujiziyuan00.com", "mujiziyuan07.com"],
     ["caiji.jjzyapi.com", "api.juliang.live"],
     ["cdn.dzzyapi.com", "dzzyapi.com"],
-    ["hhzyapi.com", "haohuazy.com"],
+    ["hhzyapi.com", "haohuazy.com", "huohuzy.com"],
     ["apiyhzy.com", "m3u8.apiyhzy.com", "api.apiyhzy.com", "yhzy.cc"],
-    ["subocaiji.com", "suboziyuan.net"],
+    ["subocaiji.com", "suboziyuan.net", "subocj.com"],
     ["hongniuzy2.com", "hongniuzy3.com"],
     ["taopianapi.com"],
     ["api.niuniuzy.me", "niuniuzy.me"],
@@ -330,13 +330,74 @@ def _host_of(api: str) -> str | None:
     return m.group(1).lower().removeprefix("www.") if m else None
 
 
+def _extract_maccms_from_flag(api: str) -> str | None:
+    """提取 MacCMS 接口中的 from= 播放器标识（用于跨域名同片源镜像去重）。"""
+    raw = str(api or "").strip()
+    if not raw.startswith(("http://", "https://")):
+        return None
+    parts = urlsplit(raw)
+    for k, v in parse_qsl(parts.query, keep_blank_values=False):
+        if k.lower() == "from" and v.strip():
+            return v.strip().lower()
+    m = re.search(r"/from/([^/?#]+)", parts.path, flags=re.I)
+    if m and m.group(1).strip():
+        return m.group(1).strip().lower()
+    return None
+
+
+def _is_loopback_api(api: str) -> bool:
+    """判断 API 是否指向本机回环地址（TV 终端不可达）。"""
+    raw = str(api or "").strip().lower()
+    if not raw:
+        return False
+    try:
+        host = (urlsplit(raw).hostname or "").lower()
+    except ValueError:
+        host = ""
+    return host in ("127.0.0.1", "localhost", "::1") or "127.0.0.1:" in raw or "localhost:" in raw
+
+
+def _is_blocked_host(api: str) -> bool:
+    """判断 API 是否命中成人/可疑/临时容器域名黑名单。"""
+    host = _host_of(str(api or ""))
+    if not host:
+        return False
+    low = host.lower().split(":")[0]
+    return any(low == d or low.endswith("." + d) for d in BLOCKED_HOSTS)
+
+
+def _normalize_site_type(site: dict[str, Any]) -> None:
+    """归一化站点 type 字段：HTTP(S) 采集站将 'cms'/None 等非法值转为整数 1/0。"""
+    if isinstance(site.get("type"), int) and not isinstance(site.get("type"), bool):
+        return
+    api = str(site.get("api", "") or "").strip()
+    low_api = api.lower()
+    if low_api.startswith(("http://", "https://")):
+        site["type"] = 0 if "xml" in urlsplit(low_api).path else 1
+    elif low_api.startswith("csp_"):
+        site["type"] = 3
+    else:
+        raw_type = str(site.get("type", "") or "").strip().lower()
+        if raw_type.isdigit():
+            site["type"] = int(raw_type)
+        elif raw_type == "xml":
+            site["type"] = 0
+        else:
+            site["type"] = 1
+
+
 def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """同站点多入口去重：SITE_GROUPS 与归一化域名均只保留评分降序中的第一个。"""
+    """同站点多入口去重：SITE_GROUPS、归一化域名、MacCMS from= 标识均只保留评分降序中的第一个。"""
     seen_groups: set[tuple[str, ...]] = set()
     seen_hosts: set[str] = set()
+    seen_from_flags: set[str] = set()
     kept: list[dict[str, Any]] = []
     for s in sites:
-        h = _host_of(str(s.get("api", "") or ""))
+        api = str(s.get("api", "") or "")
+        h = _host_of(api)
+        if h:
+            h = h.split(":")[0]
+        from_flag = _extract_maccms_from_flag(api)
         group = None
         if h:
             for g in SITE_GROUPS:
@@ -351,6 +412,10 @@ def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if h in seen_hosts:
                 continue
             seen_hosts.add(h)
+        if from_flag and from_flag not in ("m3u8", "hls", "mp4"):
+            if from_flag in seen_from_flags:
+                continue
+            seen_from_flags.add(from_flag)
         kept.append(s)
     return kept
 
@@ -362,14 +427,20 @@ _SEQ_RE = re.compile(r"^\d+-")
 _TRAIL_NOTE_RE = re.compile(r"<=\S+")
 
 
+_LATENCY_SUFFIX_RE = re.compile(r"[·•\s]*\d+\s*ms\b", re.I)
+_COUNT_SUFFIX_RE = re.compile(r"[（(]\s*\d+\s*万\+?\s*[)）]")
+
+
 def clean_name(name: str) -> str:
-    """基础清洗：去 emoji/变体选择符、去 (vpn) 等前缀注释、去 <= 尾部注释、┃→-、折叠空格。"""
+    """基础清洗：去 emoji/变体选择符、去 (vpn) 等前缀注释、去延迟/数量尾巴、去 <= 尾部注释、┃→-、折叠空格。"""
     n = _EMOJI_RE.sub("", name)
     n = re.sub(r"[\ufe0e\ufe0f]", "", n)
     n = n.replace("(vpn)", "")
     n = _TRAIL_NOTE_RE.sub("", n)
+    n = _LATENCY_SUFFIX_RE.sub("", n)
+    n = _COUNT_SUFFIX_RE.sub("", n)
     n = re.sub(r"┃", "-", n)
-    n = re.sub(r"\s+", " ", n).strip(" -")
+    n = re.sub(r"\s+", " ", n).strip(" -·•")
     return n
 
 
@@ -556,6 +627,17 @@ def _inject_category_whitelist(obj: dict[str, Any]) -> None:
             return
 
 
+# 成人 / 可疑 / 临时容器域名（严禁进入公开订阅）
+BLOCKED_HOSTS = {
+    "xingba222.com",
+    "jipinvip.com",
+    "mujiziyuan07.com",
+    "mujiziyuan00.com",
+    "mujiziyuan.com",
+    "hgyx.vip",
+    "agentos-app.run",
+}
+
 # 已确认失效的 MacCMS 域名（飘零/速博/无忧/官采）
 DEAD_MACCMS_HOSTS = {
     "p2100.net",
@@ -723,7 +805,7 @@ def _load_sites(con, limit: int) -> list[dict[str, Any]]:
         if key in BLOCKED_KEYS:
             continue
         raw_api = str(obj.get("api", "") or "")
-        if _is_dead_maccms_api(raw_api):
+        if _is_dead_maccms_api(raw_api) or _is_blocked_host(raw_api) or _is_loopback_api(raw_api):
             continue
         obj["api"] = _clean_maccms_api_url(raw_api)
         # 该平台无可用解析器时，官源（VIP 解析源）不收录（按平台逐判，不全局一刀切）
@@ -805,16 +887,25 @@ def main() -> None:
     vod_sites = [s for s in _load_sites(con, args.limit * 5) if _jar_usable(s)][
         : args.limit * 2
     ]
-    # 清洗 platform_video 源的 API（剥离 ?ac=list 并跳过死站）
+    # 清洗 platform_video 源的 API（剥离 ?ac=list 并跳过死站/黑名单/本机回环地址）
     platform_sites = []
     for _ps in _load_platform_video(con):
         _ps_api = str(_ps.get("api", "") or "")
-        if _is_dead_maccms_api(_ps_api):
+        if _is_dead_maccms_api(_ps_api) or _is_blocked_host(_ps_api) or _is_loopback_api(_ps_api):
             continue
         _ps["api"] = _clean_maccms_api_url(_ps_api)
         platform_sites.append(_ps)
-    # 发布层规则：4 平台视频源(官源优先/采集兜底) 置顶 → 按 key 去重 → 同站点去重 → 命名规范化 → 类别配额 → 取前 limit
-    vod_sites = platform_sites + PINNED_SITES + vod_sites
+    # 发布层规则：4 平台视频源(官源优先/采集兜底) 置顶 → 过滤黑名单/本机回环 → 按 key 去重 → 同站点去重 → 命名规范化 → 类别配额 → 取前 limit
+    vod_sites = [
+        _s for _s in (platform_sites + PINNED_SITES + vod_sites)
+        if not _is_blocked_host(str(_s.get("api", "") or ""))
+        and not _is_loopback_api(str(_s.get("api", "") or ""))
+    ]
+    tool_sites = [
+        _s for _s in tool_sites
+        if not _is_blocked_host(str(_s.get("api", "") or ""))
+        and not _is_loopback_api(str(_s.get("api", "") or ""))
+    ]
     sm_root = Path(os.environ.get("PONYO_ROOT", str(Path(__file__).resolve().parent.parent)))
     spider_classes = _load_spider_jar_classes(sm_root)
     drpys_dir = sm_root / "drpys" / "js"
@@ -835,7 +926,7 @@ def main() -> None:
         _deduped.append(_s)
     vod_sites = _deduped
     vod_sites = _apply_site_dedup(vod_sites)
-    _adult_tokens = [str(k) for k in load_taxonomy().get("adult_deny", [])]
+    _adult_tokens = list(dict.fromkeys([str(k) for k in load_taxonomy().get("adult_deny", [])] + ["杏吧", "母鸡", "极品资源"]))
     # 清洗名前先做一次原始 name/key/api 成人过滤，避免 _assign_names() 剥掉 🔞 导致漏网
     vod_sites, _pre_adult_dropped = _gs._filter_adult_sites(vod_sites, _adult_tokens)
     if _pre_adult_dropped:
@@ -921,8 +1012,16 @@ def main() -> None:
     vod_sites = _apply_category_quota(vod_sites)[: args.limit]
 
     # 3. 组装：顶层结构沿用模板（spider/lives/parses/hosts/flags/doh/rules/ads/wallpaper）
+    #    发布前再次归一化 type 并兜底剔除任何黑名单/本机回环地址
+    final_sites = []
+    for _s in tool_sites + vod_sites:
+        _api = str(_s.get("api", "") or "")
+        if _is_blocked_host(_api) or _is_loopback_api(_api):
+            continue
+        _normalize_site_type(_s)
+        final_sites.append(_s)
     result = dict(template)
-    result["sites"] = tool_sites + vod_sites
+    result["sites"] = final_sites
     result["parses"] = _clean_parses(list(template.get("parses", [])))
     result["lives"] = _filter_lives(list(template.get("lives", [])))
 

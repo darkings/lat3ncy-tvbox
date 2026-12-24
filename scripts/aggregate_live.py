@@ -475,6 +475,42 @@ class HostFailTracker:
                 self._consecutive_fails[host] = self._consecutive_fails.get(host, 0) + 1
 
 
+def _probe_stream_header(url: str, timeout: int = 5) -> tuple[bool, str]:
+    """检测 HTTP 直播响应头和首包字节，拦截伪装成 .php 的静态 MP4 / HTML / 非直播流。"""
+    if not str(url or "").lower().startswith(("http://", "https://")):
+        return True, ""
+    import urllib.request
+
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "okhttp/3.8.1",
+            "Range": "bytes=0-255",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            ctype = str(resp.headers.get("Content-Type") or "").lower()
+            head = resp.read(256) or b""
+    except Exception:
+        # 无法额外抓取响应头时不误杀已通过 playback.verify_playback 的流
+        return True, ""
+    if any(bad in ctype for bad in ("video/mp4", "video/quicktime", "audio/")):
+        return False, f"disallowed_ctype:{ctype}"
+    if b"ftyp" in head[:32]:
+        return False, "mp4_ftyp_magic"
+    # 允许 HLS (#EXTM3U)、MPEG-TS (0x47 sync byte)、FLV (b"FLV")
+    if head.startswith(b"#EXTM3U") or b"#EXTM3U" in head[:128]:
+        return True, ""
+    if head.startswith(b"FLV"):
+        return True, ""
+    if len(head) >= 189 and head[0] == 0x47 and head[188] == 0x47:
+        return True, ""
+    if head and "mpegurl" not in ctype and "mpegts" not in ctype and "mp2t" not in ctype and "flv" not in ctype:
+        return False, f"not_live_payload:{ctype}"
+    return True, ""
+
+
 def probe_route(url: str, extinf: str, timeout: int = 8,
                 ffprobe_timeout: int = 6,
                 max_latency_ms: int = 5000,
@@ -491,6 +527,13 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
         host_tracker.record(url, ok)
     if ok and max_latency_ms > 0 and latency > max_latency_ms * 2:
         return None
+
+    # 拒绝伪装成 php/api 的静态 MP4 或非直播流（如 hnws4k 返回 video/mp4 ftypisom）
+    if ok:
+        target_url = res.get("sniffed_url") or url
+        stream_ok, _reason = _probe_stream_header(target_url, timeout=5)
+        if not stream_ok:
+            return None
 
     # 分辨率优先级：M3U8 清单 > EXTINF 标记 > URL 推断 > ffprobe
     tier = None

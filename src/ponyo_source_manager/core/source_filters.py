@@ -37,6 +37,9 @@ PURE_ADULT_HOST_SUBSTRINGS = (
     "madou",
     "hanime",
     "missav",
+    "xingba222",
+    "jipinvip",
+    "mujiziyuan",
 )
 
 _NON_CONTENT_DENY_TOKENS = {"戏曲", "京剧", "越剧", "豫剧", "黄梅戏", "广场舞"}
