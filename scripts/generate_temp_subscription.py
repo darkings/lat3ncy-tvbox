@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -60,6 +61,64 @@ def _save_cache(cache: dict[str, list[str]]) -> None:
 
 
 # 成人分类名黑名单：无配置源净化分类时过滤（避免接口返回的成人分类出现在分类栏）
+def _probe_live_url_has_channels(url: str, timeout: int = 6, min_channels: int = 5) -> bool:
+    """实测直播列表 URL 是否返回足够的有效频道/流地址，拦截 0 频道空 M3U 头。"""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "okhttp/3.8.1"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) >= 400:
+                return False
+            body = resp.read(200_000).decode("utf-8", "replace")
+    except Exception:
+        return False
+    if not body or not body.strip():
+        return False
+    extinf_count = len(re.findall(r"(?m)^#EXTINF:", body))
+    http_count = len(re.findall(r"(?m)^https?://", body))
+    txt_count = len(re.findall(r",https?://", body))
+    return max(extinf_count, http_count, txt_count) >= min_channels
+
+
+def _probe_cms_status_and_format(api: str, timeout: int = 6) -> tuple[bool, bool, str | None]:
+    """探测 CMS ?ac=list 接口是否死站(403/404/410/5xx)以及实际响应是否为 JSON。
+
+    返回 (is_dead_http, is_json_payload, error_label)。
+    """
+    base = api.rstrip("/") + ("&" if "?" in api else "?")
+    try:
+        req = urllib.request.Request(base + "ac=list", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200))
+            if status in (403, 404, 410) or status >= 500:
+                return True, False, f"HTTP {status}"
+            body = resp.read(120_000).decode("utf-8", "replace").lstrip()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 404, 410) or exc.code >= 500:
+            return True, False, f"HTTP {exc.code}"
+        return False, False, f"HTTP {exc.code}"
+    except Exception:
+        return False, False, None
+    if body.startswith("{"):
+        try:
+            payload = json.loads(body)
+            if isinstance(payload, dict) and (
+                isinstance(payload.get("class"), list) or isinstance(payload.get("list"), list)
+            ):
+                return False, True, None
+        except Exception:
+            pass
+    return False, False, None
+
+
+def _detect_cms_site(api: str) -> tuple[list[str] | None, bool, bool, str | None]:
+    """并发检测单个 HTTP CMS 站点的顶级分类、是否死站、是否实际返回 JSON。"""
+    is_dead, is_json, err = _probe_cms_status_and_format(api)
+    if is_dead:
+        return None, True, False, err
+    cats = _detect_top_categories(api)
+    return cats, False, is_json, err
+
+
 def _fetch_json(url: str, timeout: int = 5) -> dict[str, Any] | None:
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -949,9 +1008,10 @@ def main() -> None:
 
     cache = _load_cache()
     _pure_adult_keys: set[str] = set()  # 被判定为纯色情站的源 key（整源剔除）
+    _dead_http_keys: set[str] = set()   # 实测 403/404/410/5xx 的死站 key（整源剔除）
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {
-            ex.submit(_detect_top_categories, str(s.get("api", "") or "")): s
+            ex.submit(_detect_cms_site, str(s.get("api", "") or "")): s
             for s in vod_sites
             if str(s.get("api", "") or "").startswith("http")
             and "127.0.0.1" not in str(s.get("api", ""))
@@ -960,7 +1020,15 @@ def main() -> None:
         for f in as_completed(futs):
             s = futs[f]
             api = str(s.get("api", "") or "")
-            cats = f.result()
+            cats, is_dead, is_json, err_label = f.result()
+            if is_json and s.get("type") == 0:
+                print(f"[cms-fix] 矫正类型 type=0 -> 1 (实际返回 JSON): {s.get('name')} ({api})")
+                s["type"] = 1
+            if is_dead and not cats:
+                print(f"[cms-dead] 剔除实测死站 ({err_label}): {s.get('name')} ({api})")
+                _dead_http_keys.add(str(s.get("key", "")))
+                cache.pop(api, None)
+                continue
             entry = cache.get(api)
             if cats:
                 s["categories"] = cats
@@ -993,6 +1061,11 @@ def main() -> None:
             elif isinstance(entry, list):
                 s["categories"] = list(entry)
                 s["category_provenance"] = "cache-legacy"
+    # 整源剔除实测 403/404/410/5xx 死站
+    if _dead_http_keys:
+        before = len(vod_sites)
+        vod_sites = [s for s in vod_sites if str(s.get("key", "")) not in _dead_http_keys]
+        print(f"[cms-dead] 剔除 {before - len(vod_sites)} 个死站: {sorted(_dead_http_keys)}")
     # 整源剔除纯色情站（名字干净但分类全为成人内容，如"森林" slapibf.com）
     if _pure_adult_keys:
         before = len(vod_sites)
@@ -1022,6 +1095,8 @@ def main() -> None:
         if _is_blocked_host(_api) or _is_loopback_api(_api):
             continue
         _normalize_site_type(_s)
+        if _s.get("type") in (0, 1) and _s.get("searchable") is None:
+            _s["searchable"] = 1
         final_sites.append(_s)
     result = dict(template)
     result["sites"] = final_sites
@@ -1052,7 +1127,10 @@ def main() -> None:
     }
     injected_live = False
     existing_lives = _filter_lives(list(template.get("lives", [])))
-    # 优先：咪咕直播置顶（全套央视/卫视），聚合直播紧随其后作为补充
+    migu_healthy = _probe_live_url_has_channels(MIGU_LIVE_ENTRY["url"], timeout=6, min_channels=5)
+    if not migu_healthy:
+        print("[live-check] 咪咕直播为空或不可达，跳过注入并置顶聚合直播")
+    # 优先：咪咕直播健康时置顶，否则直接置顶聚合直播
     if agg_m3u.exists() and agg_m3u.stat().st_size > 100:
         live_entry = {
             "name": "聚合直播",
@@ -1062,11 +1140,12 @@ def main() -> None:
             "epg": "http://epg.51zmt.top:8000/api/diyp/",
         }
         primary_urls = {MIGU_LIVE_ENTRY["url"], agg_cdn_url}
-        result["lives"] = [MIGU_LIVE_ENTRY, live_entry] + [
+        head_lives = [MIGU_LIVE_ENTRY, live_entry] if migu_healthy else [live_entry]
+        result["lives"] = head_lives + [
             l for l in existing_lives if l.get("url") not in primary_urls
         ]
         injected_live = True
-        print(f"Live: injected migu + aggregated m3u ({agg_m3u.stat().st_size}B)")
+        print(f"Live: injected {'migu + ' if migu_healthy else ''}aggregated m3u ({agg_m3u.stat().st_size}B)")
 
     # 兜底：live-report.json 的 official_url
     if not injected_live and live_report_path.exists():
@@ -1083,13 +1162,15 @@ def main() -> None:
                     "epg": "http://epg.51zmt.top:8000/api/diyp/",
                 }
                 primary_urls = {MIGU_LIVE_ENTRY["url"], official_url}
-                result["lives"] = [MIGU_LIVE_ENTRY, live_entry] + [
+                head_lives = [MIGU_LIVE_ENTRY, live_entry] if migu_healthy else [live_entry]
+                result["lives"] = head_lives + [
                     l for l in existing_lives if l.get("url") not in primary_urls
                 ]
         except Exception as e:
             print(f"Warning: failed to inject live source: {e}")
     elif not injected_live:
-        result["lives"] = [MIGU_LIVE_ENTRY] + [
+        head_lives = [MIGU_LIVE_ENTRY] if migu_healthy else []
+        result["lives"] = head_lives + [
             l for l in existing_lives if l.get("url") != MIGU_LIVE_ENTRY["url"]
         ]
 

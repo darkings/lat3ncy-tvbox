@@ -813,10 +813,22 @@ def save_results(
 
 
 def run_batch_test(
-    db_path, keywords_path, *, runner=_run_drpy, report_path=None, now=None
+    db_path,
+    keywords_path,
+    *,
+    runner=_run_drpy,
+    report_path=None,
+    now=None,
+    deadline_seconds: float | None = None,
 ) -> dict:
     """对数据库中所有活跃源执行批量功能链测试。"""
     now = now or _now()
+    if deadline_seconds is None:
+        try:
+            deadline_seconds = float(os.environ.get("PONYO_DRPY_DEADLINE_SECONDS", "2400.0"))
+        except ValueError:
+            deadline_seconds = 2400.0
+    batch_started = time.monotonic()
     run_id = f"drpy-{uuid.uuid4().hex}"
     adapter_version = _adapter_version()
     keyword_profiles = load_keyword_profiles(keywords_path)
@@ -879,6 +891,7 @@ def run_batch_test(
         "failed": 0,
         "skipped_backoff": skipped_backoff,
         "routed_out": len(discovered_rows) - len(rows) - skipped_backoff,
+        "stopped_early_deadline": False,
         "routing_counts": dict(sorted(routing_counts.items())),
         "keyword_profile_counts": dict(sorted(keyword_profile_counts.items())),
         "failure_stages": {},
@@ -909,6 +922,9 @@ def run_batch_test(
     all_results = []
 
     for fp, api, ext, name, origin, content_lane, reviewed_rule_url in rows:
+        if deadline_seconds and deadline_seconds > 0 and (time.monotonic() - batch_started) >= deadline_seconds:
+            summary["stopped_early_deadline"] = True
+            break
         rule_path = reviewed_rule_url or select_rule_path(api, ext, origin)
         if not rule_path:
             missing = classify_failure_stage(
@@ -1035,8 +1051,14 @@ def main() -> None:
     p.add_argument("--db", default=str(DATA_DIR / "sources.db"))
     p.add_argument("--keywords", default=str(CONFIG_DIR / "test_keywords.json"))
     p.add_argument("--report", default=str(REPORT_DIR / "drpy-test-report.json"))
+    p.add_argument("--deadline-seconds", type=float, default=None)
     args = p.parse_args()
-    result = run_batch_test(args.db, args.keywords, report_path=args.report)
+    result = run_batch_test(
+        args.db,
+        args.keywords,
+        report_path=args.report,
+        deadline_seconds=args.deadline_seconds,
+    )
     print(json.dumps(result, ensure_ascii=False))
 
 

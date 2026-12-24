@@ -146,7 +146,10 @@ def load_candidates(db_path: str | Path) -> list[MediaCandidate]:
 
     selected: list[MediaCandidate] = []
     for candidates in by_fingerprint.values():
-        candidates.sort(key=lambda item: (
+        usable = [c for c in candidates if c.quick_failure_stage != "ssrf"]
+        if not usable:
+            continue
+        usable.sort(key=lambda item: (
             not bool(
                 item.search_ok and item.keyword_hit and item.detail_ok
                 and item.playable_url_count > 0 and item.sample_urls
@@ -154,8 +157,12 @@ def load_candidates(db_path: str | Path) -> list[MediaCandidate]:
             keyword_order.get(item.keyword, len(keyword_order)),
             item.probe_id,
         ))
-        selected.append(candidates[0])
+        selected.append(usable[0])
     selected.sort(key=lambda item: (
+        not bool(
+            item.search_ok and item.keyword_hit and item.detail_ok
+            and item.playable_url_count > 0 and item.sample_urls
+        ),
         item.last_media_probe_at is not None,
         item.last_media_probe_at or "",
         item.raw_id,

@@ -208,6 +208,35 @@ def prune_old_history(
                     break
             deleted["security_finding"] = total
 
+    if _table_exists(con, "dependency_asset_evidence"):
+        where_sql = (
+            "COALESCE(scanned_at, last_seen_at, first_seen_at) < ? AND id NOT IN ("
+            "  SELECT MAX(id) FROM dependency_asset_evidence GROUP BY fingerprint, effective_url"
+            ")"
+        )
+        if dry_run:
+            cnt = con.execute(
+                f"SELECT COUNT(*) FROM dependency_asset_evidence WHERE {where_sql}",
+                (cutoff,),
+            ).fetchone()[0]
+            deleted["dependency_asset_evidence"] = int(cnt)
+        else:
+            total = 0
+            while True:
+                cur = con.execute(
+                    "DELETE FROM dependency_asset_evidence WHERE id IN ("
+                    "  SELECT id FROM dependency_asset_evidence "
+                    f"  WHERE {where_sql} LIMIT ?"
+                    ")",
+                    (cutoff, batch_size),
+                )
+                con.commit()
+                n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                total += n
+                if n < batch_size:
+                    break
+            deleted["dependency_asset_evidence"] = total
+
     total_deleted = sum(deleted.values())
     if vacuum and not dry_run and total_deleted > 0:
         try:

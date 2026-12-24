@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import re
 import sqlite3
@@ -150,6 +151,30 @@ def extract_play_urls(detail: dict[str, Any]) -> list[str]:
     return [item[3] for item in ranked]
 
 
+def _is_private_or_loopback_host(url: str) -> bool:
+    """无 DNS 快速拦截 localhost/.local/私网/回环/链路本地/CGNAT 字面 IP，避免浪费采集配额。"""
+    try:
+        host = (urlsplit(url).hostname or "").strip().lower().rstrip(".")
+    except Exception:
+        return True
+    if not host:
+        return True
+    if host == "localhost" or host.endswith((".localhost", ".local", ".localdomain")):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
 def load_endpoints_from_db(db_path: str | Path) -> list[str]:
     """Read only likely MacCMS APIs; discovery must not alter source state."""
     with sqlite3.connect(db_path) as con:
@@ -162,7 +187,7 @@ def load_endpoints_from_db(db_path: str | Path) -> list[str]:
         if is_adult_source(str(raw_name or ""), str(raw_url or "")):
             continue
         endpoint = normalize_endpoint(str(raw_url))
-        if endpoint and endpoint not in seen:
+        if endpoint and endpoint not in seen and not _is_private_or_loopback_host(endpoint):
             seen.add(endpoint)
             endpoints.append(endpoint)
     # Fair rotation: never-probed endpoints first, then the oldest evidence.
