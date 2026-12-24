@@ -593,7 +593,11 @@ def run_scan(
             except ValueError:
                 fetch_deadline_seconds = 1800.0
         else:
-            fetch_deadline_seconds = 1800.0 if scope == "all" else SCAN_FETCH_DEADLINE_SECONDS
+            fetch_deadline_seconds = (
+                min(1800.0, SCAN_FETCH_DEADLINE_SECONDS)
+                if scope == "all"
+                else SCAN_FETCH_DEADLINE_SECONDS
+            )
     # 扫描总预算从进入 run_scan 起算，给写库/出报告留出余量。
     scan_deadline_monotonic = time.monotonic() + float(fetch_deadline_seconds)
     rules = load_rules(rules_path)
