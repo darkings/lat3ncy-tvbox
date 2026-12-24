@@ -85,6 +85,10 @@ def test_clean_name_and_type_normalization():
     gts = _load_script("generate_temp_subscription")
     assert gts.clean_name("金鹰(12万)·382ms") == "金鹰"
     assert gts.clean_name("极速资源（5万+） 120ms") == "极速资源"
+    assert gts.clean_name("暴风 |") == "暴风"
+    assert gts.clean_name("量子 ｜") == "量子"
+    assert gts.normalize_name("暴风 |", False) == ("暴风", "暴风")
+    assert gts.normalize_name("量子 |", False) == ("量子", "量子")
 
     s1 = {"type": "cms", "api": "https://example.com/api.php/provide/vod/"}
     gts._normalize_site_type(s1)
