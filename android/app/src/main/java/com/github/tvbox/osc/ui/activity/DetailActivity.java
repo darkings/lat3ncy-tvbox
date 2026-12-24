@@ -417,7 +417,7 @@ public class DetailActivity extends BaseActivity {
                                 if (isFinishing() || isDestroyed()) return;
                                 ToastUtil.info(DetailActivity.this, !collected ? "已加入收藏夹" : "已移除收藏夹");
                                 if (tvCollect != null) {
-                                    tvCollect.setText(!collected ? "★ 已收藏" : "收藏");
+                                    tvCollect.setText(!collected ? "★ 已收藏" : "☆ 收藏");
                                 }
                                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_COLLECT_REFRESH));
                             }
@@ -699,7 +699,7 @@ public class DetailActivity extends BaseActivity {
     private void updateStateRail(View itemView, boolean selected) {
         View stateRail = itemView.findViewById(R.id.stateRail);
         if (stateRail != null) {
-            stateRail.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+            stateRail.setVisibility(selected && !itemView.hasFocus() ? View.VISIBLE : View.INVISIBLE);
         }
     }
 
@@ -919,9 +919,10 @@ public class DetailActivity extends BaseActivity {
     }
 
     private void applyThumbPreviewStyle() {
-        thumbContainer.setVisibility(showPreview ? View.GONE : View.VISIBLE);
+        // 默认保持右侧 2:3 竖海报 + 氛围光晕可见；仅在预览播放器真正出画后再切换小窗
+        thumbContainer.setVisibility(View.VISIBLE);
+        ivThumb.setVisibility(View.VISIBLE);
         llPlayerPlace.setVisibility(showPreview ? View.VISIBLE : View.GONE);
-        ivThumb.setVisibility(!showPreview ? View.VISIBLE : View.GONE);
         thumbContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT);
     }
 
@@ -1030,7 +1031,7 @@ public class DetailActivity extends BaseActivity {
                                     targetVodInfo.playerCfg = "";
                                     targetVodInfo.reverseSort = false;
                                 }
-                                tvPlay.setText(vodInfoRecord != null ? "继续播放" : "播放");
+                                tvPlay.setText(vodInfoRecord != null ? "▶ 继续播放" : "▶ 播放");
                                 updateSourceSummary();
                                 if (targetVodInfo.reverseSort) {
                                     targetVodInfo.reverse();
@@ -1055,9 +1056,12 @@ public class DetailActivity extends BaseActivity {
                                 }
                                 refreshList();
                                 if (showPreview) {
+                                    // 保持海报可见、小窗 INVISIBLE；仅在真正首帧渲染 (TYPE_PREVIEW_RESUME) 后切换
+                                    llPlayerFragmentContainer.setVisibility(View.INVISIBLE);
+                                    llPlayerFragmentContainerBlock.setVisibility(View.GONE);
+                                    if (thumbContainer != null) thumbContainer.setVisibility(View.VISIBLE);
+                                    if (ivThumb != null) ivThumb.setVisibility(View.VISIBLE);
                                     jumpToPlay();
-                                    llPlayerFragmentContainer.setVisibility(View.VISIBLE);
-                                    llPlayerFragmentContainerBlock.setVisibility(View.VISIBLE);
                                     toggleSubtitleTextSize();
                                 }
                             }
@@ -1071,25 +1075,45 @@ public class DetailActivity extends BaseActivity {
         }
     }
 
+    private static String cleanMetaToken(String raw) {
+        if (TextUtils.isEmpty(raw)) return "";
+        String s = raw.replaceAll("(?i)(?:资费|费用|地区|语言|类型|年份)\\s*[:：]\\s*[^\\s,，·|/]+", "").trim();
+        s = s.replaceAll("\\s+", " ").trim();
+        return s;
+    }
+
     private void bindDetailMeta() {
         if (mVideo == null) {
             return;
         }
         tvName.setText(mVideo.name);
         String srcName = VodPlayData.getSourceName(firstsourceKey);
+        String cleanType = cleanMetaToken(mVideo.type);
         if (tvDetailEyebrow != null) {
-            String eyebrow = TextUtils.isEmpty(mVideo.type) ? srcName : (srcName + "  ·  " + mVideo.type);
+            String eyebrow = TextUtils.isEmpty(cleanType) ? srcName : (srcName + "  ·  " + cleanType);
             tvDetailEyebrow.setText(eyebrow);
         }
-        setTextShow(tvSite, "", srcName);
-        setTextShow(tvYear, "", mVideo.year == 0 ? "" : String.valueOf(mVideo.year));
-        setTextShow(tvArea, "", mVideo.area);
-        setTextShow(tvLang, "", mVideo.lang);
-        if (!TextUtils.equals(firstsourceKey, sourceKey)) {
-            setTextShow(tvType, "", "[" + VodPlayData.getSourceName(sourceKey) + "]");
-        } else {
-            setTextShow(tvType, "", mVideo.type);
+        // Eyebrow 已显示 源名 · 分类，此处不再重复源名，仅保留整洁的 · 分隔元数据
+        java.util.List<String> metaParts = new java.util.ArrayList<>();
+        if (mVideo.year >= 1900 && mVideo.year <= 2100) {
+            metaParts.add(String.valueOf(mVideo.year));
         }
+        String cleanArea = cleanMetaToken(mVideo.area);
+        if (!TextUtils.isEmpty(cleanArea) && !cleanArea.equals(cleanType)) {
+            metaParts.add(cleanArea);
+        }
+        String cleanLang = cleanMetaToken(mVideo.lang);
+        if (!TextUtils.isEmpty(cleanLang)) {
+            metaParts.add(cleanLang);
+        }
+        if (!TextUtils.equals(firstsourceKey, sourceKey)) {
+            metaParts.add("已切源：" + VodPlayData.getSourceName(sourceKey));
+        }
+        setTextShow(tvSite, "", TextUtils.join("  ·  ", metaParts));
+        setTextShow(tvYear, "", "");
+        setTextShow(tvArea, "", "");
+        setTextShow(tvLang, "", "");
+        setTextShow(tvType, "", "");
         setTextShow(tvActor, "主演 ", mVideo.actor);
         setTextShow(tvDirector, "导演 ", mVideo.director);
         if (tvDirActorSep != null) {
@@ -1199,8 +1223,10 @@ public class DetailActivity extends BaseActivity {
             }
             refreshList();
             if (showPreview && previewVodInfo != null) {
-                llPlayerFragmentContainer.setVisibility(View.VISIBLE);
-                llPlayerFragmentContainerBlock.setVisibility(View.VISIBLE);
+                llPlayerFragmentContainer.setVisibility(View.INVISIBLE);
+                llPlayerFragmentContainerBlock.setVisibility(View.GONE);
+                if (thumbContainer != null) thumbContainer.setVisibility(View.VISIBLE);
+                if (ivThumb != null) ivThumb.setVisibility(View.VISIBLE);
             }
         } else {
             showEmptyPlaylist();
@@ -1217,7 +1243,7 @@ public class DetailActivity extends BaseActivity {
             return;
         }
         if (vodInfo == null || VodPlayData.isBlank(sourceKey) || VodPlayData.isBlank(vodInfo.id)) {
-            tvCollect.setText("收藏");
+            tvCollect.setText("☆ 收藏");
             return;
         }
         final String sk = sourceKey;
@@ -1230,7 +1256,7 @@ public class DetailActivity extends BaseActivity {
                     @Override
                     public void run() {
                         if (isFinishing() || isDestroyed() || tvCollect == null) return;
-                        tvCollect.setText(collected ? "★ 已收藏" : "收藏");
+                        tvCollect.setText(collected ? "★ 已收藏" : "☆ 收藏");
                     }
                 });
             }
@@ -2049,15 +2075,26 @@ public class DetailActivity extends BaseActivity {
     }
 
     private void showPreviewFallback() {
-        if (!showPreview || ivPreviewFallback == null) return;
-        if (ivPreviewFallback.getVisibility() == View.VISIBLE) return;
-        if (mVideo != null && !TextUtils.isEmpty(mVideo.pic)) {
-            com.github.tvbox.osc.util.ImgUtil.load(DefaultConfig.checkReplaceProxy(mVideo.pic), ivPreviewFallback, AutoSizeUtils.mm2px(mContext, 10), AutoSizeUtils.mm2px(mContext, 300), AutoSizeUtils.mm2px(mContext, 400), mVideo.name, ImageView.ScaleType.FIT_CENTER);
-        } else {
-            ivPreviewFallback.setImageDrawable(com.github.tvbox.osc.util.ImgUtil.createTextDrawable(mVideo == null ? "TVBox" : mVideo.name));
+        if (!showPreview) return;
+        // 回退时展示右侧干净的 2:3 竖海报与氛围光晕，避免出现 16:9 纯黑底框
+        if (ivPreviewFallback != null) {
+            ivPreviewFallback.setVisibility(View.GONE);
         }
-        ivPreviewFallback.setVisibility(View.VISIBLE);
-        tvPreviewHint.setVisibility(View.GONE);
+        if (llPlayerFragmentContainer != null) {
+            llPlayerFragmentContainer.setVisibility(View.GONE);
+        }
+        if (llPlayerFragmentContainerBlock != null) {
+            llPlayerFragmentContainerBlock.setVisibility(View.GONE);
+        }
+        if (thumbContainer != null) {
+            thumbContainer.setVisibility(View.VISIBLE);
+        }
+        if (ivThumb != null) {
+            ivThumb.setVisibility(View.VISIBLE);
+        }
+        if (tvPreviewHint != null) {
+            tvPreviewHint.setVisibility(View.GONE);
+        }
         if ((llPlayerFragmentContainerBlock != null && llPlayerFragmentContainerBlock.hasFocus()) || getCurrentFocus() == null) {
             if (tvPlay != null && tvPlay.getVisibility() == View.VISIBLE && tvPlay.isFocusable()) {
                 tvPlay.requestFocus();
@@ -2070,8 +2107,22 @@ public class DetailActivity extends BaseActivity {
     }
 
     private void hidePreviewFallback() {
-        if (ivPreviewFallback == null) return;
-        ivPreviewFallback.setVisibility(View.GONE);
-        tvPreviewHint.setVisibility(llPlayerFragmentContainerBlock.hasFocus() ? View.VISIBLE : View.GONE);
+        if (ivPreviewFallback != null) {
+            ivPreviewFallback.setVisibility(View.GONE);
+        }
+        if (showPreview) {
+            if (thumbContainer != null) {
+                thumbContainer.setVisibility(View.GONE);
+            }
+            if (llPlayerFragmentContainer != null) {
+                llPlayerFragmentContainer.setVisibility(View.VISIBLE);
+            }
+            if (llPlayerFragmentContainerBlock != null) {
+                llPlayerFragmentContainerBlock.setVisibility(View.VISIBLE);
+            }
+        }
+        if (tvPreviewHint != null && llPlayerFragmentContainerBlock != null) {
+            tvPreviewHint.setVisibility(llPlayerFragmentContainerBlock.hasFocus() ? View.VISIBLE : View.GONE);
+        }
     }
 }

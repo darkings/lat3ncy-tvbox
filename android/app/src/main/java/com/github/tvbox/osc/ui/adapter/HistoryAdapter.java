@@ -115,6 +115,19 @@ public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
         helper.setVisible(R.id.tvActor, false);
         PosterCardLayout.apply(helper.itemView, meta);
 
+        final android.widget.ProgressBar pb = helper.getView(R.id.pbWatchProgress);
+        if (pb != null) {
+            pb.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
+                    mContext, helper.itemView.hasFocus()
+                            ? R.drawable.bg_cinema_coral_bar_focus
+                            : R.drawable.bg_cinema_coral_bar));
+            helper.itemView.setOnFocusChangeListener((v, hasFocus) ->
+                    pb.setProgressDrawable(androidx.core.content.ContextCompat.getDrawable(
+                            mContext, hasFocus
+                                    ? R.drawable.bg_cinema_coral_bar_focus
+                                    : R.drawable.bg_cinema_coral_bar)));
+        }
+
         bindImage(helper.getView(R.id.ivThumb), item == null ? "" : item.pic, meta.title);
     }
 

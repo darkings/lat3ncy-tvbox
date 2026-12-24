@@ -62,7 +62,13 @@ public class SettingActivity extends BaseActivity {
         mViewPager = findViewById(R.id.mViewPager);
         TextView tvAppVersion = findViewById(R.id.tvAppVersion);
         if (tvAppVersion != null) {
-            tvAppVersion.setText(com.github.tvbox.osc.BuildConfig.VERSION_NAME);
+            String rawVer = com.github.tvbox.osc.BuildConfig.VERSION_NAME;
+            String shortVer = rawVer;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+\\.\\d+(?:\\.\\d+)?)").matcher(rawVer == null ? "" : rawVer);
+            if (m.find()) {
+                shortVer = "v" + m.group(1);
+            }
+            tvAppVersion.setText(shortVer);
         }
         // ViewPager 保留相邻页面用于切换，但设置页不能让相邻 Fragment 越界覆盖导航栏。
         mViewPager.setClipChildren(true);

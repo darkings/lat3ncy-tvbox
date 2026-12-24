@@ -21,16 +21,13 @@
         app:layout_constraintRight_toRightOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Spacer reserved for the floating top navigation bar -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/vs_70" />
-
+        <!-- Full-bleed ViewPager from y=0 so Home blurred poster backdrop spans behind top bar -->
         <com.github.tvbox.osc.ui.tv.widget.GridFilterPanel
             android:id="@+id/filterPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginLeft="@dimen/vs_36"
+            android:layout_marginTop="@dimen/vs_70"
             android:layout_marginRight="@dimen/vs_36"
             android:layout_marginBottom="@dimen/vs_8"
             android:visibility="gone" />
@@ -40,8 +37,8 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:clipChildren="false"
-            android:clipToPadding="false" />
+            android:clipChildren="true"
+            android:clipToPadding="true" />
     </LinearLayout>
 
     <!-- Whisper top feather scrim so floating top nav always stays legible over ambient backdrops -->
@@ -123,15 +120,15 @@
             android:layout_marginLeft="@dimen/vs_16"
             android:layout_marginRight="@dimen/vs_16"
             android:layout_weight="1"
-            android:clipChildren="false"
-            android:clipToPadding="false">
+            android:clipChildren="true"
+            android:clipToPadding="true">
 
             <com.owen.tvrecyclerview.widget.TvRecyclerView
                 android:id="@+id/mGridView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:clipChildren="false"
-                android:clipToPadding="false"
+                android:clipChildren="true"
+                android:clipToPadding="true"
                 android:fadingEdge="horizontal"
                 android:fadingEdgeLength="@dimen/vs_20"
                 android:nextFocusDown="@id/mViewPager"
@@ -139,6 +136,15 @@
                 android:nextFocusRight="@id/btnTopSearch"
                 android:requiresFadingEdge="horizontal"
                 app:tv_selectedItemIsCentered="false" />
+
+            <!-- Soft end feather scrim so truncated category tab text fades cleanly -->
+            <View
+                android:layout_width="@dimen/vs_36"
+                android:layout_height="match_parent"
+                android:layout_gravity="end"
+                android:background="@drawable/bg_cinema_cat_fade_end"
+                android:clickable="false"
+                android:focusable="false" />
         </FrameLayout>
 
         <!-- Right quick icon actions: Search, Live, History, Collect, Push, Setting -->

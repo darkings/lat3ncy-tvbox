@@ -33,11 +33,12 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/md3_space_2"
+                android:layout_marginBottom="@dimen/vs_14"
                 android:tag="group_general"
-                android:text="常规"
-                android:textColor="@color/md3_on_surface_variant"
-                android:textSize="@dimen/ts_14" />
+                android:text="通用设置"
+                android:textColor="@color/md3_on_surface"
+                android:textSize="@dimen/ts_26"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:id="@+id/llDebug"
@@ -224,7 +225,7 @@
             </LinearLayout>
 
             <!-- 内容 -->
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/md3_space_2" android:tag="group_content" android:text="内容" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_14" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/vs_14" android:tag="group_content" android:text="内容与搜索" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_26" android:textStyle="bold" />
             <LinearLayout
                 android:id="@+id/llHomeRec"
                 android:layout_width="match_parent"
@@ -357,7 +358,7 @@
             </LinearLayout>
 
             <!-- 播放 -->
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/md3_space_2" android:tag="group_player" android:text="播放" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_14" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/vs_14" android:tag="group_player" android:text="播放与解码" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_26" android:textStyle="bold" />
             <LinearLayout
                 android:id="@+id/llPlay"
                 android:layout_width="match_parent"
@@ -634,7 +635,7 @@
             </LinearLayout>
 
             <!-- 网络 -->
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/md3_space_2" android:tag="group_network" android:text="网络" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_14" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/vs_14" android:tag="group_network" android:text="网络与代理" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_26" android:textStyle="bold" />
             <LinearLayout
                 android:id="@+id/autoSwitchLine"
                 android:layout_width="match_parent"
@@ -684,7 +685,7 @@
             </LinearLayout>
 
             <!-- 外观 -->
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/md3_space_2" android:tag="group_appearance" android:text="外观" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_14" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/vs_14" android:tag="group_appearance" android:text="外观与动效" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_26" android:textStyle="bold" />
             <LinearLayout
                 android:id="@+id/llDynamicColor"
                 android:layout_width="match_parent"
@@ -777,7 +778,7 @@
             </LinearLayout>
 
             <!-- 数据与关于 -->
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/md3_space_2" android:tag="group_data" android:text="数据与关于" android:textColor="@color/md3_on_surface_variant" android:textSize="@dimen/ts_14" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/vs_14" android:tag="group_data" android:text="数据与关于" android:textColor="@color/md3_on_surface" android:textSize="@dimen/ts_26" android:textStyle="bold" />
             <LinearLayout
                 android:id="@+id/llClearCache"
                 android:layout_width="match_parent"

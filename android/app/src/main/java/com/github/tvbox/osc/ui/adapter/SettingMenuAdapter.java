@@ -26,7 +26,12 @@ public class SettingMenuAdapter extends BaseQuickAdapter<String, BaseViewHolder>
         helper.addOnClickListener(R.id.tvName);
         boolean selected = helper.getLayoutPosition() == selectedPosition;
         helper.itemView.setSelected(selected);
-        helper.<View>getView(R.id.stateRail).setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+        final View stateRail = helper.getView(R.id.stateRail);
+        stateRail.setVisibility(selected && !helper.itemView.hasFocus() ? View.VISIBLE : View.INVISIBLE);
+        helper.itemView.setOnFocusChangeListener((v, hasFocus) -> {
+            boolean isSel = v.isSelected();
+            stateRail.setVisibility(isSel && !hasFocus ? View.VISIBLE : View.INVISIBLE);
+        });
     }
 
     public void setSelectedPosition(int selectedPosition) {

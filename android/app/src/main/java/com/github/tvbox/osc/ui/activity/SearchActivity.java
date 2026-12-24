@@ -540,12 +540,12 @@ public class SearchActivity extends BaseActivity {
     private void refreshSearchHistoryWords() {
         ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
         historyWordGrid.removeAllViews();
-        int itemHeight = getResources().getDimensionPixelSize(R.dimen.vs_50);
-        int itemMargin = getResources().getDimensionPixelSize(R.dimen.vs_5);
-        int paddingH = getResources().getDimensionPixelSize(R.dimen.vs_10);
+        int itemHeight = getResources().getDimensionPixelSize(R.dimen.vs_42);
+        int itemMargin = getResources().getDimensionPixelSize(R.dimen.vs_6);
+        int paddingH = getResources().getDimensionPixelSize(R.dimen.vs_16);
         int maxWidth = getResources().getDimensionPixelSize(R.dimen.vs_220);
-        float textSize = getResources().getDimension(R.dimen.ts_22);
-        int textColor = getResources().getColor(R.color.md3_on_surface);
+        float textSize = getResources().getDimension(R.dimen.ts_18);
+        android.content.res.ColorStateList textColors = getResources().getColorStateList(R.color.cinema_secondary_btn_text);
         for (int i = 0; i < history.size(); i++) {
             final String word = history.get(i);
             TextView item = new TextView(this);
@@ -555,12 +555,12 @@ public class SearchActivity extends BaseActivity {
             item.setGravity(Gravity.CENTER);
             item.setIncludeFontPadding(false);
             item.setFocusable(true);
-            item.setTextColor(textColor);
+            item.setTextColor(textColors);
             item.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize);
             item.setMaxWidth(maxWidth);
             item.setMinWidth(getResources().getDimensionPixelSize(R.dimen.vs_80));
             item.setPadding(paddingH, 0, paddingH, 0);
-            item.setBackgroundResource(R.drawable.shape_search_row);
+            item.setBackgroundResource(R.drawable.bg_fast_search_word);
             item.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {

@@ -38,7 +38,9 @@ public class SeriesAdapter extends BaseQuickAdapter<VodInfo.VodSeries, BaseViewH
         helper.itemView.setSelected(item.selected);
         helper.itemView.setActivated(false);
         if (stateRail != null) {
-            stateRail.setVisibility(item.selected ? View.VISIBLE : View.INVISIBLE);
+            stateRail.setVisibility(item.selected && !helper.itemView.hasFocus() ? View.VISIBLE : View.INVISIBLE);
+            helper.itemView.setOnFocusChangeListener((v, hasFocus) ->
+                    stateRail.setVisibility(v.isSelected() && !hasFocus ? View.VISIBLE : View.INVISIBLE));
         }
         helper.setText(R.id.tvSeries, item.name);
 

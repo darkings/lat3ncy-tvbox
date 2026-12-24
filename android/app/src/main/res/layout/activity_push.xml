@@ -56,7 +56,9 @@
             android:layout_gravity="center"
             android:layout_marginTop="@dimen/vs_20"
             android:background="@drawable/g6_qr_surface"
-            android:contentDescription="手机推送二维码" />
+            android:clipToOutline="true"
+            android:contentDescription="手机推送二维码"
+            android:padding="@dimen/vs_12" />
 
         <TextView
             android:id="@+id/tvAddress"

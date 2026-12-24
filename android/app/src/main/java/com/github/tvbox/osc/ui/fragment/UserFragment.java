@@ -433,8 +433,11 @@ public class UserFragment extends BaseLazyFragment {
         if (tvHeroMeta != null) {
             String note = vod.note == null ? "" : vod.note.trim();
             if (!TextUtils.isEmpty(note)) {
-                if (note.matches("^[0-9]+(\\.[0-9]+)?(\\s*分)?$")) {
-                    tvHeroMeta.setText("★ " + note.replace("分", "").trim() + "  ·  豆瓣热播");
+                String positive = com.github.tvbox.osc.util.PosterTextUtil.positiveScore(note);
+                if (!TextUtils.isEmpty(positive)) {
+                    tvHeroMeta.setText("★ " + positive + "  ·  豆瓣热播");
+                } else if (note.matches("^[0-9]+(\\.[0-9]+)?(\\s*分)?$")) {
+                    tvHeroMeta.setText("豆瓣热播");
                 } else {
                     tvHeroMeta.setText(note);
                 }
@@ -448,12 +451,12 @@ public class UserFragment extends BaseLazyFragment {
                     : "轻按确定键进入影片详情或全源极速检索，享受无干扰影院级大屏体验。");
         }
         if (btnHeroPlay != null) {
-            btnHeroPlay.setText(isContinue ? "继续观看" : "立即观看");
+            btnHeroPlay.setText(isContinue ? "▶ 继续观看" : "▶ 立即播放");
         }
 
         if (ivHeroPoster != null) {
-            int w = AutoSizeUtils.mm2px(getContext(), 164);
-            int h = AutoSizeUtils.mm2px(getContext(), 246);
+            int w = AutoSizeUtils.mm2px(getContext(), 198);
+            int h = AutoSizeUtils.mm2px(getContext(), 297);
             int r = AutoSizeUtils.dp2px(getContext(), 16);
             String pic = vod.pic == null ? "" : vod.pic.trim();
             if (TextUtils.isEmpty(pic)) {

@@ -43,16 +43,19 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
             deleteLayer.setVisibility(showDelete ? View.VISIBLE : View.GONE);
         }
 
+        // 原型严格约定：海报画面 100% 纯净零角标，评分下移至海报下方副标行（杏金色）
         TextView rateView = helper.getView(R.id.tvRate);
         if (rateView != null) {
-            String badge = meta.badge;
-            if (!TextUtils.isEmpty(badge) && badge.matches("^[0-9]+(\\.[0-9]+)?(\\s*分)?$")) {
-                badge = "★ " + badge.replace("分", "").trim();
-            }
-            setOptional(rateView, badge);
+            rateView.setText("");
+            rateView.setVisibility(View.GONE);
         }
 
         PosterCardLayout.apply(helper.itemView, meta);
+        TextView noteView = helper.getView(R.id.tvNote);
+        if (noteView != null) {
+            bindBelowPosterMeta(noteView, meta.subtitle, meta.badge,
+                    androidx.core.content.ContextCompat.getColor(mContext, R.color.ponyo_gold));
+        }
         helper.itemView.setSelected(false);
         helper.itemView.setContentDescription(meta.contentDescription);
 
@@ -79,6 +82,41 @@ public class HomeHotVodAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHol
         } else {
             ImgUtil.load(pic, imageView, radius, width, height, label);
         }
+    }
+
+    public static void bindBelowPosterMeta(TextView noteView, String subtitle, String rawBadge, int goldColor) {
+        String score = "";
+        if (!TextUtils.isEmpty(rawBadge)) {
+            String trimmed = rawBadge.replace("分", "").trim();
+            if (trimmed.matches("^[0-9]+(\\.[0-9]+)?$")) {
+                try {
+                    if (Double.parseDouble(trimmed) > 0) {
+                        score = "★ " + trimmed;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        String sub = subtitle == null ? "" : subtitle.trim();
+        if (TextUtils.isEmpty(sub) && TextUtils.isEmpty(score)) {
+            noteView.setText("");
+            noteView.setVisibility(View.GONE);
+            return;
+        }
+        if (TextUtils.isEmpty(score)) {
+            noteView.setText(sub);
+            noteView.setVisibility(View.VISIBLE);
+            return;
+        }
+        String full = TextUtils.isEmpty(sub) ? score : (sub + "  ·  " + score);
+        android.text.SpannableString ss = new android.text.SpannableString(full);
+        int start = full.indexOf(score);
+        if (start >= 0) {
+            ss.setSpan(new android.text.style.ForegroundColorSpan(goldColor),
+                    start, start + score.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        noteView.setText(ss);
+        noteView.setVisibility(View.VISIBLE);
     }
 
     private static void setOptional(TextView view, String value) {

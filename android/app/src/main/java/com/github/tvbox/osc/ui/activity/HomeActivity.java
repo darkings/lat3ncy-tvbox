@@ -201,7 +201,7 @@ public class HomeActivity extends BaseActivity {
                             TextView textView = view.findViewById(R.id.tvTitle);
                             View underline = view.findViewById(R.id.sortSelectedBar);
                             textView.getPaint().setFakeBoldText(false);
-                            if (sortFocused == p) {
+                            if (sortFocused == p && view.isFocused()) {
                                 com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, true);
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(R.color.md3_focus_text));
                                 if (underline != null) underline.setVisibility(View.INVISIBLE);
@@ -209,7 +209,7 @@ public class HomeActivity extends BaseActivity {
                                 com.github.tvbox.osc.util.MotionHelper.applyFocusScale(view, false);
                                 contentLayout.invalidate();
                                 MovieSort.SortData selectedData = sortAdapter.getItem(p);
-                                boolean isSel = selectedData != null && selectedData.select;
+                                boolean isSel = sortFocused == p || (selectedData != null && selectedData.select);
                                 textView.setTextColor(HomeActivity.this.getResources().getColor(
                                         isSel ? R.color.md3_on_surface : R.color.md3_on_surface_variant));
                                 textView.getPaint().setFakeBoldText(isSel);

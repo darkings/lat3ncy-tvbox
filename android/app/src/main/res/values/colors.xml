@@ -21,6 +21,8 @@
     <color name="cinema_island_stroke">#14FFFFFF</color>
     <color name="cinema_tonal_card">#13FFFFFF</color>
     <color name="cinema_tonal_card_elev">#1FFFFFFF</color>
+    <color name="cinema_cta_coral">#D96857</color>
+    <color name="cinema_cta_coral_border">#4DFFFBF8</color>
     <color name="cinema_cta_coral_stroke">#73F1A494</color>
     <color name="cinema_focus_ring">#FFFBF8</color>
     <color name="cinema_focus_halo">#57F1A494</color>

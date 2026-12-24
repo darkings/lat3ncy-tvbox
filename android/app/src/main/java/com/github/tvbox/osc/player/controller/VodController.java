@@ -482,14 +482,32 @@ public class VodController extends BaseController {
 
     private void showErrorPanel() {
         if (mErrorPanel == null) return;
+        hideLoading();
+        if (mTvLoadStage != null) mTvLoadStage.setVisibility(View.GONE);
+        if (mPlayLoadNetSpeed != null) {
+            mPlayLoadNetSpeed.setVisibility(View.GONE);
+            if (mPlayLoadNetSpeed.getParent() instanceof View) {
+                View parent = (View) mPlayLoadNetSpeed.getParent();
+                if (parent != mErrorPanel && parent != this) {
+                    parent.setVisibility(View.GONE);
+                }
+            }
+        }
+        View loadingView = findViewWithTag("vod_control_loading");
+        if (loadingView != null) loadingView.setVisibility(View.GONE);
+        mErrorPanel.bringToFront();
         mErrorPanel.setVisibility(View.VISIBLE);
         if (mErrorRetryBtn != null) mErrorRetryBtn.requestFocus();
-        if (mTvLoadStage != null) mTvLoadStage.setVisibility(View.GONE);
-        if (mPlayLoadNetSpeed != null) mPlayLoadNetSpeed.setVisibility(View.GONE);
     }
 
     private void hideErrorPanel() {
         if (mErrorPanel != null) mErrorPanel.setVisibility(View.GONE);
+        if (mPlayLoadNetSpeed != null && mPlayLoadNetSpeed.getParent() instanceof View) {
+            View parent = (View) mPlayLoadNetSpeed.getParent();
+            if (parent != mErrorPanel && parent != this) {
+                parent.setVisibility(View.VISIBLE);
+            }
+        }
     }
 
     private void updateSubtitleSafeArea() {
@@ -1904,6 +1922,8 @@ public class VodController extends BaseController {
                 boolean errHandled = listener.errReplay();
                 if (!errHandled) {
                     errorActionsVisible = true;
+                    hideLoading();
+                    setBufferSpeedVisible(false);
                     mPlayerRetry.setVisibility(VISIBLE);
                     mPlayrefresh.setVisibility(VISIBLE);
                     showErrorPanel();

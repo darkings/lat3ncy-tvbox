@@ -150,8 +150,9 @@ public class ImgUtil {
             view.setImageDrawable(fallback);
             return;
         }
+        DecodeFormat decodeFormat = newWidth >= 200 ? DecodeFormat.PREFER_ARGB_8888 : DecodeFormat.PREFER_RGB_565;
         RequestOptions options = new RequestOptions()
-                .format(DecodeFormat.PREFER_RGB_565)
+                .format(decodeFormat)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .transform(new FitCenter(), new RoundedCorners(roundingRadius));
         if (MotionHelper.isReduceMotion()) {
@@ -165,7 +166,7 @@ public class ImgUtil {
                 .load(getUrl(url))
                 .placeholder(placeholder)
                 .error(fallback)
-                .listener(getListener(view, scaleType, fallback, url))
+                .listener(getListener(view, scaleType, fallback, url, roundingRadius, newWidth, newHeight, false))
                 .apply(options);
         if (!MotionHelper.isReduceMotion()) {
             builder = builder.transition(com.bumptech.glide.load.resource.bitmap.BitmapTransitionOptions.withCrossFade(120));
@@ -183,8 +184,9 @@ public class ImgUtil {
             view.setImageDrawable(fallback);
             return;
         }
+        DecodeFormat decodeFormat = newWidth >= 200 ? DecodeFormat.PREFER_ARGB_8888 : DecodeFormat.PREFER_RGB_565;
         RequestOptions options = new RequestOptions()
-                .format(DecodeFormat.PREFER_RGB_565)
+                .format(decodeFormat)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .transform(new CenterCrop(), new RoundedCorners(roundingRadius));
         if (MotionHelper.isReduceMotion()) {
@@ -198,7 +200,7 @@ public class ImgUtil {
                 .load(getUrl(url))
                 .placeholder(placeholder)
                 .error(fallback)
-                .listener(getListener(view, ImageView.ScaleType.CENTER_CROP, fallback, url))
+                .listener(getListener(view, ImageView.ScaleType.CENTER_CROP, fallback, url, roundingRadius, newWidth, newHeight, false))
                 .apply(options);
         if (!MotionHelper.isReduceMotion()) {
             builder = builder.transition(com.bumptech.glide.load.resource.bitmap.BitmapTransitionOptions.withCrossFade(120));
@@ -435,11 +437,15 @@ public class ImgUtil {
         return origin;
     }
 
-    private static RequestListener<Bitmap> getListener(final ImageView view, final ImageView.ScaleType scaleType, final Drawable fallback, final String originalUrl) {
-        return getListener(view, scaleType, fallback, originalUrl, false);
-    }
-
-    private static RequestListener<Bitmap> getListener(final ImageView view, final ImageView.ScaleType scaleType, final Drawable fallback, final String originalUrl, final boolean retriedWithReferer) {
+    private static RequestListener<Bitmap> getListener(
+            final ImageView view,
+            final ImageView.ScaleType scaleType,
+            final Drawable fallback,
+            final String originalUrl,
+            final int roundingRadius,
+            final int targetW,
+            final int targetH,
+            final boolean retriedWithReferer) {
         return new RequestListener<Bitmap>() {
             @Override
             public boolean onLoadFailed(@Nullable GlideException e, Object model, Target<Bitmap> target, boolean isFirstResource) {
@@ -456,12 +462,15 @@ public class ImgUtil {
                 String originRef = (!retriedWithReferer && !hasExplicitReferer && !modelHadReferer)
                         ? deriveOriginReferer(originalUrl) : null;
                 if (!TextUtils.isEmpty(originRef)) {
-                    final int retryW = view.getWidth();
-                    final int retryH = view.getHeight();
+                    final int retryW = targetW > 0 ? targetW : view.getWidth();
+                    final int retryH = targetH > 0 ? targetH : view.getHeight();
+                    final DecodeFormat decodeFormat = retryW >= 200 ? DecodeFormat.PREFER_ARGB_8888 : DecodeFormat.PREFER_RGB_565;
                     view.post(() -> {
                         RequestOptions retryOpts = new RequestOptions()
-                                .format(DecodeFormat.PREFER_RGB_565)
-                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC);
+                                .format(decodeFormat)
+                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                                .transform(scaleType == ImageView.ScaleType.FIT_CENTER ? new FitCenter() : new CenterCrop(),
+                                        new RoundedCorners(Math.max(1, roundingRadius)));
                         if (retryW > 0 && retryH > 0) {
                             retryOpts = retryOpts.override(retryW, retryH);
                         }
@@ -470,7 +479,7 @@ public class ImgUtil {
                                 .load(getUrl(originalUrl, originRef))
                                 .placeholder(fallback)
                                 .error(fallback)
-                                .listener(getListener(view, scaleType, fallback, originalUrl, true))
+                                .listener(getListener(view, scaleType, fallback, originalUrl, roundingRadius, retryW, retryH, true))
                                 .apply(retryOpts)
                                 .into(view);
                     });

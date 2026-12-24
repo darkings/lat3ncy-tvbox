@@ -208,19 +208,29 @@ public final class AmbientBackdropHelper {
 
     private static void applyAura(@Nullable View auraView, int argb) {
         if (auraView == null) return;
+        final int w = auraView.getWidth();
+        final int h = auraView.getHeight();
+        if (w <= 0 || h <= 0) {
+            auraView.setBackground(null);
+            final int color = argb;
+            auraView.post(() -> {
+                if (auraView.getWidth() > 0 && auraView.getHeight() > 0) {
+                    applyAura(auraView, color);
+                }
+            });
+            return;
+        }
         int rgb = argb & 0x00FFFFFF;
-        int center = 0x8C000000 | rgb; // ~55% alpha
-        int mid = 0x33000000 | rgb;    // ~20% alpha
+        int center = 0x78000000 | rgb; // ~47% alpha
+        int mid = 0x24000000 | rgb;    // ~14% alpha
         int edge = 0x00000000 | rgb;
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{center, mid, edge});
+        gd.setShape(GradientDrawable.OVAL);
         gd.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         gd.setGradientCenter(0.5f, 0.5f);
-        int w = auraView.getWidth();
-        int h = auraView.getHeight();
-        float radius = (w > 0 && h > 0) ? Math.max(w, h) * 0.55f : 320f;
-        gd.setGradientRadius(radius);
+        gd.setGradientRadius(Math.min(w, h) * 0.40f);
         auraView.setBackground(gd);
     }
 

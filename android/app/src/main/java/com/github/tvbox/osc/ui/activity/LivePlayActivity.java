@@ -1671,6 +1671,7 @@ public class LivePlayActivity extends BaseActivity {
                 }
                 int panelWidth = livePanelSlideWidth(tvLeftChannelListLayout, params);
                 hideCenterLoadingOverlays();
+                if (ll_epg != null) ll_epg.setVisibility(View.GONE);
                 tvLeftChannelListLayout.setVisibility(View.VISIBLE);
                 focusCurrentGroupInMenu();
                 long duration = livePanelAnimationDuration();
@@ -1724,7 +1725,7 @@ public class LivePlayActivity extends BaseActivity {
         if (currentChannelGroupIndex < 0) return;
         mChannelGroupView.setVisibility(View.VISIBLE);
         divEpg.setVisibility(View.GONE);
-        divLoadEpg.setVisibility(epgListAdapter != null && epgListAdapter.getData() != null && !epgListAdapter.getData().isEmpty() ? View.VISIBLE : View.GONE);
+        divLoadEpg.setVisibility(View.GONE);
         liveChannelGroupAdapter.setSelectedGroupIndex(currentChannelGroupIndex);
         liveChannelItemAdapter.setSelectedChannelIndex(currentLiveChannelIndex);
         liveChannelGroupAdapter.setFocusedGroupIndex(currentChannelGroupIndex);

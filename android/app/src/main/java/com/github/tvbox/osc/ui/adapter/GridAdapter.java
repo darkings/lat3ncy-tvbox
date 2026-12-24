@@ -46,8 +46,14 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
             return;
         }
 
-        TextViewState.setBadge(helper.getView(R.id.tvYear), meta.badge);
+        // 原型严格约定：海报画面 100% 纯净零角标，评分下移至海报下方副标行（杏金色）
+        TextViewState.setBadge(helper.getView(R.id.tvYear), "");
         PosterCardLayout.apply(helper.itemView, meta);
+        android.widget.TextView noteView = helper.getView(R.id.tvNote);
+        if (noteView != null) {
+            HomeHotVodAdapter.bindBelowPosterMeta(noteView, meta.subtitle, meta.badge,
+                    androidx.core.content.ContextCompat.getColor(mContext, R.color.ponyo_gold));
+        }
         helper.setVisible(R.id.tvLang, false);
         helper.setVisible(R.id.tvArea, false);
         helper.setVisible(R.id.tvActor, false);
