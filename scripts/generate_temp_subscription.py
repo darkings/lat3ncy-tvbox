@@ -594,8 +594,8 @@ def normalize_name(name: str, is_builtin: bool) -> tuple[str, str]:
     if is_builtin:
         return n, n
     fallback = strip_seq_prefix(n)
-    fallback = re.sub(r"\[[^\]]*\]", "", fallback).replace("(DS)", "").strip(" -")
-    fallback = re.sub(r"-(GH|变体)$", "", fallback, flags=re.I).strip(" -")
+    fallback = re.sub(r"\[[^\]]*\]", "", fallback).replace("(DS)", "").strip(" -·•|｜")
+    fallback = re.sub(r"-(GH|变体)$", "", fallback, flags=re.I).strip(" -·•|｜")
     for alias_key, alias_name in _DOMAIN_ALIASES:
         if alias_key in fallback.lower():
             return alias_name, alias_name
@@ -607,7 +607,7 @@ def normalize_name(name: str, is_builtin: bool) -> tuple[str, str]:
             if len(remaining) >= 2 and (not remaining.isascii() or len(remaining) >= 3):
                 short = remaining
             break
-    short = short.strip(" -")
+    short = short.strip(" -·•|｜")
     return (short or fallback), (fallback or n)
 
 
@@ -859,11 +859,11 @@ def _assign_names(sites: list[dict[str, Any]]) -> None:
         # 评分降序：第一个使用简短名（最高分源优先），其余回退到保留词尾版
         if short not in used_short:
             used_short.add(short)
-            s["name"] = short
+            s["name"] = short.strip(" -·•|｜")
         elif fallback_counts[fallback] == 1:
-            s["name"] = fallback
+            s["name"] = fallback.strip(" -·•|｜")
         else:
-            s["name"] = clean_name(str(s.get("name", "") or ""))
+            s["name"] = clean_name(str(s.get("name", "") or "")).strip(" -·•|｜")
 
 
 def main() -> None:
