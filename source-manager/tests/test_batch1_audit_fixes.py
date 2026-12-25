@@ -306,14 +306,14 @@ def test_aggregate_live_segment_realtime_strict_ratio_and_fail_closed():
 
     pl_2s = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg1.ts\n"
     ticks_slow = iter([0.0, 0.2, 1.6])
-    with mock.patch.object(agg.urllib.request, "urlopen", return_value=_FakeSegResp()), \
+    with mock.patch("urllib.request.urlopen", return_value=_FakeSegResp()), \
          mock.patch.object(agg.time, "monotonic", side_effect=lambda: next(ticks_slow, 1.6)):
         ok, reason = agg._probe_segment_realtime_ok("https://example.com/live.m3u8", pl_2s)
         assert ok is False and "segment_too_slow" in reason
 
     pl_4s = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg1.ts\n"
     ticks_fast = iter([0.0, 0.2, 0.5])
-    with mock.patch.object(agg.urllib.request, "urlopen", return_value=_FakeSegResp()), \
+    with mock.patch("urllib.request.urlopen", return_value=_FakeSegResp()), \
          mock.patch.object(agg.time, "monotonic", side_effect=lambda: next(ticks_fast, 0.5)):
         ok, reason = agg._probe_segment_realtime_ok("https://example.com/live.m3u8", pl_4s)
         assert ok is True and reason == ""
