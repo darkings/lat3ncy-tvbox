@@ -528,6 +528,9 @@ def verify_playback(play_url: str, mode: str = "fast", ext_str: str = "", _sniff
     result["segments_total"] = len(segments)
     result["discontinuity_count"] = int(parsed.get("discontinuity_count") or 0)
     result["ad_suspected"] = bool(parsed.get("ad_suspected", False))
+    result["hls_has_endlist"] = bool(parsed.get("has_endlist"))
+    if parsed.get("has_endlist") and parsed.get("duration_s"):
+        result["hls_duration_s"] = round(float(parsed["duration_s"]), 2)
 
     if not segments:
         result["error"] = "m3u8 has no segments"

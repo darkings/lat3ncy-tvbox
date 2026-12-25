@@ -184,10 +184,17 @@ def prune_old_history(
                 deleted["score_snapshot"] = deleted.get("score_snapshot", 0) + z_total
 
     if _table_exists(con, "candidate_version"):
+        has_list_state_cv = _table_exists(con, "list_state")
+        deny_cv_clause = (
+            " OR EXISTS (SELECT 1 FROM list_state ls "
+            "   WHERE ls.fingerprint = candidate_version.fingerprint AND ls.state = 'deny')"
+            if has_list_state_cv
+            else ""
+        )
         where_sql = (
-            "discovered_at < ? AND id NOT IN ("
-            "  SELECT MAX(id) FROM candidate_version GROUP BY upstream_id, fingerprint"
-            ")"
+            "discovered_at < ? AND ("
+            "  id NOT IN (SELECT MAX(id) FROM candidate_version GROUP BY upstream_id, fingerprint)"
+            f"{deny_cv_clause})"
         )
         if dry_run:
             cnt = con.execute(

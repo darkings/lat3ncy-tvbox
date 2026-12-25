@@ -339,11 +339,17 @@ def estimate_hls_duration(
 
     def _default_fetch(target: str) -> str:
         safe_url = net.check_public_url(target, timeout=float(timeout))
-        if request_headers:
-            req = urllib.request.Request(safe_url, headers=dict(request_headers))
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read(2_097_152).decode("utf-8", errors="replace")
-        return net.fetch_text(safe_url, timeout=float(timeout), max_bytes=2_097_152, limiter=None)
+        hdrs = dict(request_headers) if request_headers else {}
+        if not any(k.lower() == "user-agent" for k in hdrs) or "ponyo-source-manager" in str(
+            next((v for k, v in hdrs.items() if k.lower() == "user-agent"), "")
+        ):
+            hdrs["User-Agent"] = (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36"
+            )
+        req = urllib.request.Request(safe_url, headers=hdrs)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read(2_097_152).decode("utf-8", errors="replace")
 
     fetcher = fetch_text or _default_fetch
     try:

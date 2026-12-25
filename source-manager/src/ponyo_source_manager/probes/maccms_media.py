@@ -16,7 +16,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -336,16 +336,21 @@ class MacCMSMediaBridge:
         candidate: MediaCandidate,
         play_url: str,
         headers: dict[str, str],
+        *,
+        hls_duration_s: float | None = None,
     ) -> dict[str, Any]:
         raw = self.ffprobe_runner(play_url, request_headers=headers)
         info = media_quality.analyze_stream(raw)
         ffprobe_success = int(bool(info.get("success")))
         if info.get("duration_s") is None and _is_hls(play_url):
-            est = media_quality.estimate_hls_duration(
-                play_url, request_headers=headers
-            )
-            if est is not None:
-                info["duration_s"] = est
+            if hls_duration_s is not None and hls_duration_s > 0:
+                info["duration_s"] = round(float(hls_duration_s), 2)
+            else:
+                est = media_quality.estimate_hls_duration(
+                    play_url, request_headers=headers
+                )
+                if est is not None:
+                    info["duration_s"] = est
         duration = media_quality.evaluate_duration(
             info.get("duration_s"), candidate.content_type
         )
@@ -405,7 +410,12 @@ class MacCMSMediaBridge:
                 if not result["success"]:
                     result["failure_stage"] = playback_stage
                 continue
-            quality = self._quality_result(candidate, play_url, headers)
+            quality = self._quality_result(
+                candidate,
+                play_url,
+                headers,
+                hls_duration_s=playback_result.get("hls_duration_s"),
+            )
             url_evidence["quality"] = quality
             if quality.get("success"):
                 ad_free = 1 if not playback_result.get("ad_suspected") else 0
@@ -477,10 +487,13 @@ class MacCMSMediaBridge:
                         f"via_playback_{'ffprobe' if _pb.get('video_width') else 'm3u8_label'}"
                     )
 
-        # HLS #EXTINF 时长兜底：若 playback 成功但 ffprobe 未给出总时长，用 VOD m3u8 列表累加补齐真实时长门禁
+        # HLS #EXTINF 时长兜底：优先复用 playback 已解析的 hls_duration_s（零额外 HTTP 请求）
         if final_quality.get("duration_s") is None and _pb.get("success") and _is_hls(final_url):
-            est = media_quality.estimate_hls_duration(final_url, request_headers=headers)
-            if est is not None:
+            est = _pb.get("hls_duration_s")
+            if not (isinstance(est, (int, float)) and est > 0):
+                est = media_quality.estimate_hls_duration(final_url, request_headers=headers)
+            if est is not None and est > 0:
+                est = round(float(est), 2)
                 dur = media_quality.evaluate_duration(est, candidate.content_type)
                 final_quality["duration_s"] = est
                 final_quality.update(dur)
@@ -547,20 +560,18 @@ class MacCMSMediaBridge:
                         break
                     pending[pool.submit(self._run_one, cand, run_id)] = cand
                 while pending:
-                    done_futs = list(as_completed(pending))
-                    if not done_futs:
-                        break
-                    fut = done_futs[0]
-                    pending.pop(fut, None)
-                    results.append(fut.result())
-                    if deadline_seconds and deadline_seconds > 0 and (time.monotonic() - started) >= deadline_seconds:
-                        stopped_early = True
-                        continue
-                    try:
-                        cand = next(it)
-                        pending[pool.submit(self._run_one, cand, run_id)] = cand
-                    except StopIteration:
-                        pass
+                    done_set, _ = wait(pending.keys(), return_when=FIRST_COMPLETED)
+                    for fut in done_set:
+                        pending.pop(fut, None)
+                        results.append(fut.result())
+                        if deadline_seconds and deadline_seconds > 0 and (time.monotonic() - started) >= deadline_seconds:
+                            stopped_early = True
+                            continue
+                        try:
+                            cand = next(it)
+                            pending[pool.submit(self._run_one, cand, run_id)] = cand
+                        except StopIteration:
+                            pass
 
         return {
             "generated_at": self.now(),

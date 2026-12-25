@@ -9,6 +9,7 @@
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -134,7 +135,8 @@ def _fetch_json(url: str, timeout: int = 5) -> dict[str, Any] | None:
 EXEMPT_KEYS = {"drpy_js_豆瓣"}
 
 # 暂不收录：央视大全（drpyS WASM 签名规则，App 端 QuickJS 无 WebAssembly，详情/播放不可用）
-BLOCKED_KEYS = {"drpyS_央视大全[官]"}
+# 以及测试夹具源 public_domain_movies
+BLOCKED_KEYS = {"drpyS_央视大全[官]", "public_domain_movies"}
 
 # 官源（VIP 解析源）：腾讯/芒果/爱奇艺/优酷 官方源。它们 play 返回 VIP 页面地址 + jx 标记，
 # 必须依赖可用解析器才能出流。策略：只有检测到"能出流的解析器"时才收录，否则不收录
@@ -390,7 +392,7 @@ SITE_GROUPS: list[list[str]] = [
     ["cj.yayazy.net", "yayazy.net"],
     ["wolongzyw.com", "collect.wolongzyw.com", "collect.wolongzy.cc"],
     ["mozhuazy.com"],
-    ["tyyszy.com"],
+    ["tyyszy.com", "tyyszyapi.com"],
     ["apiyutu.com"],
     ["api.wwzy.tv", "wwzy.tv"],
     ["apilj.com"],
@@ -770,14 +772,32 @@ DEAD_PARSE_HOSTS = {
     "api.tyun77.cn",
 }
 
-# 禁止发布到直播列表的轮播房 / 失效集合
+# 禁止发布到直播列表的轮播房 / 失效集合 / 纯 IPv6 列表
 BLOCKED_LIVE_PATTERNS = (
     "ottiptv.cc",
     "虎牙一起看",
     "斗鱼一起看",
     "B站直播",
     "YY轮播",
+    "范明明",
+    "需开启V6",
 )
+
+
+def _sync_spider_jar_md5(result: dict[str, Any], sm_root: Path) -> str | None:
+    """用线上实际 approved spider.jar 的真实 MD5 覆盖 result['spider']，杜绝模板漂移。"""
+    jar_path = sm_root / "data" / "approved-assets" / "jar" / "spider.jar"
+    if not jar_path.is_file() or jar_path.stat().st_size <= 0:
+        return None
+    actual_md5 = hashlib.md5(jar_path.read_bytes()).hexdigest()
+    raw_spider = str(result.get("spider") or "").strip()
+    base_url = raw_spider.split(";md5;", 1)[0].strip() if raw_spider else ""
+    if not base_url:
+        base_url = "https://api.ponyo.fun/assets/jar/spider.jar"
+    if "api.ponyo.fun/assets/jar/spider.jar" in base_url:
+        result["spider"] = f"{base_url};md5;{actual_md5}"
+        return actual_md5
+    return None
 
 
 def _clean_maccms_api_url(api: str) -> str:
@@ -1071,7 +1091,7 @@ def main() -> None:
             s = futs[f]
             api = str(s.get("api", "") or "")
             cats, is_dead, is_json, err_label = f.result()
-            if is_json and s.get("type") in (0, 2):
+            if is_json and s.get("type") in (0, 2, 3):
                 print(f"[cms-fix] 矫正类型 type={s.get('type')} -> 1 (实际返回 JSON): {s.get('name')} ({api})")
                 s["type"] = 1
             if is_dead and not cats:
@@ -1149,6 +1169,9 @@ def main() -> None:
             _s["searchable"] = 1
         final_sites.append(_s)
     result = dict(template)
+    synced_md5 = _sync_spider_jar_md5(result, sm_root)
+    if synced_md5:
+        print(f"[spider-md5] 同步真实 MD5: {synced_md5}")
     result["sites"] = final_sites
     result["parses"] = _clean_parses(list(template.get("parses", [])))
     result["lives"] = _filter_lives(list(template.get("lives", [])))
