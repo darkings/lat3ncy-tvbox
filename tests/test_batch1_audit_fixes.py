@@ -265,3 +265,55 @@ def test_scheduler_deep_deadlines_fit_within_90m_window():
     assert drpy_args[drpy_args.index("--deadline-seconds") + 1] == "1800"
     scan_args = calls["scan_security_full"]
     assert scan_args[scan_args.index("--fetch-deadline") + 1] == "1500"
+
+
+def test_aggregate_live_blocks_eu_cdn_redge():
+    agg = _load_script("aggregate_live")
+    url = "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/cctv_4/live.livx/playlist.m3u8"
+    assert agg._is_blocked_live_host(url) is True
+    with mock.patch.object(agg.playback, "verify_playback") as vp:
+        assert agg.probe_route(url, "#EXTINF:-1,CCTV4") is None
+        vp.assert_not_called()
+
+
+def test_aggregate_live_segment_realtime_strict_ratio_and_fail_closed():
+    agg = _load_script("aggregate_live")
+    master = (
+        "#EXTM3U\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=3000000\n"
+        "sub.m3u8\n"
+    )
+    with mock.patch.object(agg.net, "fetch_text", side_effect=RuntimeError("timeout")):
+        ok, reason = agg._probe_segment_realtime_ok("https://example.com/master.m3u8", master)
+        assert ok is False and reason == "sub_playlist_fetch_failed"
+
+    with mock.patch.object(agg.net, "fetch_text", return_value=""):
+        ok, reason = agg._probe_segment_realtime_ok("https://example.com/master.m3u8", master)
+        assert ok is False and reason == "sub_playlist_empty"
+
+    class _FakeSegResp:
+        def __init__(self):
+            self._chunks = [b"x" * 1024, b""]
+
+        def read(self, _n: int = -1) -> bytes:
+            return self._chunks.pop(0)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    pl_2s = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg1.ts\n"
+    ticks_slow = iter([0.0, 0.2, 1.6])
+    with mock.patch.object(agg.urllib.request, "urlopen", return_value=_FakeSegResp()), \
+         mock.patch.object(agg.time, "monotonic", side_effect=lambda: next(ticks_slow, 1.6)):
+        ok, reason = agg._probe_segment_realtime_ok("https://example.com/live.m3u8", pl_2s)
+        assert ok is False and "segment_too_slow" in reason
+
+    pl_4s = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg1.ts\n"
+    ticks_fast = iter([0.0, 0.2, 0.5])
+    with mock.patch.object(agg.urllib.request, "urlopen", return_value=_FakeSegResp()), \
+         mock.patch.object(agg.time, "monotonic", side_effect=lambda: next(ticks_fast, 0.5)):
+        ok, reason = agg._probe_segment_realtime_ok("https://example.com/live.m3u8", pl_4s)
+        assert ok is True and reason == ""
