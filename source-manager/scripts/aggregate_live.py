@@ -125,6 +125,7 @@ BLOCKED_LIVE_HOSTS = (
     "t.061899.xyz",
     "148.135.93.213",
     "kwimgs.com",
+    "cdn-redge.media",
 )
 
 STATIC_VOD_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv")
@@ -551,9 +552,9 @@ def _probe_segment_realtime_ok(
             try:
                 sub_text = net.fetch_text(sub_url, timeout=int(min(5, timeout)), limiter=None) or ""
             except Exception:
-                return True, ""
+                return False, "sub_playlist_fetch_failed"
             if not sub_text:
-                return True, ""
+                return False, "sub_playlist_empty"
             cur_url = sub_url
             text = sub_text
             continue
@@ -574,7 +575,8 @@ def _probe_segment_realtime_ok(
     if not seg_url.lower().startswith(("http://", "https://")):
         return True, ""
 
-    budget = min(float(timeout), max(2.0, target_dur * 0.95))
+    max_elapsed = target_dur * 0.65
+    budget = min(float(timeout), max(1.2, max_elapsed))
     req = urllib.request.Request(seg_url, headers={"User-Agent": "okhttp/3.8.1"})
     t0 = time.monotonic()
     try:
@@ -591,7 +593,7 @@ def _probe_segment_realtime_ok(
         return False, f"segment_timeout_or_error:{type(exc).__name__}"
 
     elapsed = time.monotonic() - t0
-    if elapsed > target_dur * 0.95:
+    if elapsed > max_elapsed:
         return False, f"segment_too_slow:{elapsed:.2f}s>target{target_dur:.1f}s"
     if total_bytes <= 0:
         return False, "segment_empty"
