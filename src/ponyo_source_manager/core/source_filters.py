@@ -42,6 +42,7 @@ PURE_ADULT_HOST_SUBSTRINGS = (
     "jipinvip",
     "mujiziyuan",
     "hsckzy",
+    "apiyutu",
 )
 
 _MACCMS_HTTP_RE = re.compile(r"provide/vod|api\.php/provide", re.I)
