@@ -178,7 +178,8 @@ def main() -> None:
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    # 方案1：下载订阅中相对路径的 api/ext 依赖到发布仓库，保持相对路径可用
+    # 方案1：下载订阅中相对路径的 api/ext 依赖到发布仓库，保持相对路径可用；
+    # 上游 404 的失效相对路径站点自动剔除并同步回写 SERVE_TARGET，避免拖垮整次发布。
     materialize_script = SM_DIR / "scripts" / "materialize_relative_assets.py"
     sh([
         str(SM_DIR / ".venv/bin/python"),
@@ -186,6 +187,8 @@ def main() -> None:
         "--subscription", str(GIT_TARGET),
         "--db", str(DB),
         "--output", str(PUBLISH_REPO / "subscription"),
+        "--prune-failed",
+        "--also-update", str(SERVE_TARGET),
     ], timeout=600)
 
     # 把依赖文件一并加入 git（subscription 目录下所有变化）

@@ -45,7 +45,14 @@ def _safe_rel_path(value: str) -> Path | None:
     return Path(*parts)
 
 
-def materialize(subscription_path: Path, db_path: str, output_root: Path) -> dict:
+def materialize(
+    subscription_path: Path,
+    db_path: str,
+    output_root: Path,
+    *,
+    prune_failed: bool = False,
+    also_update: list[Path] | None = None,
+) -> dict:
     data = json.loads(subscription_path.read_text(encoding="utf-8"))
     sites = data.get("sites", [])
     origins = _site_origins(db_path)
@@ -53,6 +60,7 @@ def materialize(subscription_path: Path, db_path: str, output_root: Path) -> dic
     downloaded: list[dict] = []
     failed: list[dict] = []
     skipped: list[dict] = []
+    failed_keys: set[str] = set()
 
     for site in sites:
         key = site.get("key", "")
@@ -68,11 +76,13 @@ def materialize(subscription_path: Path, db_path: str, output_root: Path) -> dic
             resolved, status = resolve_asset_url(origin, value)
             if status != "resolved" or not resolved:
                 failed.append({"key": key, "field": field, "value": value, "reason": status})
+                failed_keys.add(key)
                 continue
 
             rel = _safe_rel_path(value)
             if rel is None:
                 failed.append({"key": key, "field": field, "value": value, "reason": "unsafe_path"})
+                failed_keys.add(key)
                 continue
 
             target = output_root / rel
@@ -100,8 +110,19 @@ def materialize(subscription_path: Path, db_path: str, output_root: Path) -> dic
                     "url": resolved,
                     "error": f"{type(exc).__name__}: {str(exc)[:200]}",
                 })
+                failed_keys.add(key)
 
-    return {"downloaded": downloaded, "failed": failed, "skipped": skipped}
+    pruned: list[str] = []
+    if prune_failed and failed_keys:
+        data["sites"] = [s for s in sites if s.get("key", "") not in failed_keys]
+        pruned = sorted(failed_keys)
+        serialized = json.dumps(data, ensure_ascii=False, indent=2)
+        subscription_path.write_text(serialized, encoding="utf-8")
+        for extra in also_update or []:
+            if extra.parent.is_dir():
+                extra.write_text(serialized, encoding="utf-8")
+
+    return {"downloaded": downloaded, "failed": failed, "skipped": skipped, "pruned": pruned}
 
 
 def main() -> None:
@@ -109,15 +130,28 @@ def main() -> None:
     p.add_argument("--subscription", required=True, help="生成的 ponyo.json 路径")
     p.add_argument("--db", default=str(DATA_DIR / "sources.db"))
     p.add_argument("--output", required=True, help="发布仓库 subscription 目录")
+    p.add_argument(
+        "--prune-failed",
+        action="store_true",
+        help="剔除相对路径依赖下载失败的站点并继续发布，避免单个上游 404 拖垮整次发布",
+    )
+    p.add_argument(
+        "--also-update",
+        action="append",
+        default=[],
+        help="剔除失效站点后同步回写的其它订阅文件路径",
+    )
     args = p.parse_args()
 
     result = materialize(
         Path(args.subscription),
         args.db,
         Path(args.output),
+        prune_failed=args.prune_failed,
+        also_update=[Path(p) for p in args.also_update],
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    if result["failed"]:
+    if result["failed"] and not args.prune_failed:
         sys.exit(1)
 
 
