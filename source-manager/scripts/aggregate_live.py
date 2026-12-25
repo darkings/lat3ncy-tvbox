@@ -802,6 +802,14 @@ def sample_routes(
             order.append(k)
         by_src[k].append((u, e))
 
+    # 每个源内部按稳定性优先级排序：官方国内 CDN > 可信域名 > 普通 IP/中转
+    for k in order:
+        by_src[k].sort(
+            key=lambda item: (
+                0 if is_official_cdn(item[0]) else (1 if is_trusted_host(item[0]) else 2)
+            )
+        )
+
     picked: list[tuple[str, str, str]] = []
     seen: set[tuple[str, str]] = set()
 
@@ -1052,7 +1060,7 @@ def main() -> None:
 
     # 全局内容指纹表 {指纹: 首个占用频道名}, 用于跨频道串台识别
     global_fp: dict = {}
-    host_tracker = HostFailTracker(threshold=5)
+    host_tracker = HostFailTracker(threshold=3)
     for i, norm in enumerate(sorted(target_set), 1):
         routes = pool.get(norm)
         if not routes:

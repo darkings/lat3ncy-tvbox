@@ -41,7 +41,23 @@ PURE_ADULT_HOST_SUBSTRINGS = (
     "xingba222",
     "jipinvip",
     "mujiziyuan",
+    "hsckzy",
 )
+
+_MACCMS_HTTP_RE = re.compile(r"provide/vod|api\.php/provide", re.I)
+
+
+def is_maccms_http_source(raw_type: object, raw_api: object) -> bool:
+    """Return True when a source is an HTTP(S) MacCMS endpoint, including dirty type values."""
+    api = str(raw_api or "").strip()
+    if not api.lower().startswith(("http://", "https://")):
+        return False
+    type_str = str(raw_type).strip().lower() if raw_type is not None else ""
+    if type_str in ("0", "1"):
+        return True
+    if type_str in ("", "none", "cms") and _MACCMS_HTTP_RE.search(api):
+        return True
+    return False
 
 _NON_CONTENT_DENY_TOKENS = {"戏曲", "京剧", "越剧", "豫剧", "黄梅戏", "广场舞"}
 

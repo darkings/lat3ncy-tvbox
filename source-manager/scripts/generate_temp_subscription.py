@@ -307,7 +307,23 @@ def _apply_category_quota(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # 同站点多入口去重：discovery 会从不同配置仓库采集同一站点的多个入口（不同 api 格式/线路），
 # 发布层每组只保留评分最高的一个。新增同站别名时在此补充（域名已归一化，去 www. 前缀）。
 SITE_GROUPS: list[list[str]] = [
-    ["360zyzz.com", "360zy.com", "360zy.tv"],
+    [
+        "360zyzz.com",
+        "360zy.com",
+        "caiji.360zy.com",
+        "360zy.tv",
+        "360zy.net",
+        "360zy0.com",
+        "360zy1.com",
+        "360zy2.com",
+        "360zy3.com",
+        "360zy4.com",
+        "360zy5.com",
+        "360zy6.com",
+        "360zy7.com",
+        "360zy8.com",
+        "360zy9.com",
+    ],
     [
         "cj.ffzyapi.com",
         "api.ffzyapi.com",
@@ -445,8 +461,21 @@ def _normalize_site_type(site: dict[str, Any]) -> None:
             site["type"] = 1
 
 
+_MIRROR_STEMS = ("360zy", "ffzy", "lzizy", "dyttzy", "bfzy", "jisuzy", "hongniuzy")
+_NUMBERED_MIRROR_RE = re.compile(
+    r"^(?:caiji\.|api\.|cj\.|m3u8\.)?([a-z0-9-]+?)\d+\.(com|net|tv|cc|xyz|top|me|org)$"
+)
+
+
+def _normalize_mirror_host(host: str) -> str:
+    m = _NUMBERED_MIRROR_RE.match(host)
+    if m and m.group(1) in _MIRROR_STEMS:
+        return f"{m.group(1)}.{m.group(2)}"
+    return host
+
+
 def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """同站点多入口去重：SITE_GROUPS、归一化域名、MacCMS from= 标识均只保留评分降序中的第一个。"""
+    """同站点多入口去重：SITE_GROUPS、归一化域名、数字镜像、MacCMS from= 标识均只保留评分降序中的第一个。"""
     seen_groups: set[tuple[str, ...]] = set()
     seen_hosts: set[str] = set()
     seen_from_flags: set[str] = set()
@@ -456,6 +485,7 @@ def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
         h = _host_of(api)
         if h:
             h = h.split(":")[0]
+            h = _normalize_mirror_host(h)
         from_flag = _extract_maccms_from_flag(api)
         group = None
         if h:
@@ -698,7 +728,22 @@ BLOCKED_HOSTS = {
     "shayuapi.com",
     "shayuzy.com",
     "19q.cc",
+    "hsckzy.xyz",
 }
+
+# 国内不可用/冗余内置工具 API（禁止进入公开订阅）
+BLOCKED_APIS = {
+    "csp_config",
+    "csp_youtube",
+    "csp_local",
+    "csp_localfile",
+    "csp_market",
+}
+
+
+def _is_blocked_api(api: str) -> bool:
+    """判断 API 是否命中禁止发布的内置工具/境外接口黑名单。"""
+    return str(api or "").strip().lower() in BLOCKED_APIS
 
 # 已确认失效的 MacCMS 域名（飘零/速博/无忧/官采）
 DEAD_MACCMS_HOSTS = {
@@ -867,7 +912,12 @@ def _load_sites(con, limit: int) -> list[dict[str, Any]]:
         if key in BLOCKED_KEYS:
             continue
         raw_api = str(obj.get("api", "") or "")
-        if _is_dead_maccms_api(raw_api) or _is_blocked_host(raw_api) or _is_loopback_api(raw_api):
+        if (
+            _is_dead_maccms_api(raw_api)
+            or _is_blocked_host(raw_api)
+            or _is_loopback_api(raw_api)
+            or _is_blocked_api(raw_api)
+        ):
             continue
         obj["api"] = _clean_maccms_api_url(raw_api)
         # 该平台无可用解析器时，官源（VIP 解析源）不收录（按平台逐判，不全局一刀切）
@@ -1021,8 +1071,8 @@ def main() -> None:
             s = futs[f]
             api = str(s.get("api", "") or "")
             cats, is_dead, is_json, err_label = f.result()
-            if is_json and s.get("type") == 0:
-                print(f"[cms-fix] 矫正类型 type=0 -> 1 (实际返回 JSON): {s.get('name')} ({api})")
+            if is_json and s.get("type") in (0, 2):
+                print(f"[cms-fix] 矫正类型 type={s.get('type')} -> 1 (实际返回 JSON): {s.get('name')} ({api})")
                 s["type"] = 1
             if is_dead and not cats:
                 print(f"[cms-dead] 剔除实测死站 ({err_label}): {s.get('name')} ({api})")
@@ -1092,7 +1142,7 @@ def main() -> None:
     final_sites = []
     for _s in tool_sites + vod_sites:
         _api = str(_s.get("api", "") or "")
-        if _is_blocked_host(_api) or _is_loopback_api(_api):
+        if _is_blocked_host(_api) or _is_loopback_api(_api) or _is_blocked_api(_api):
             continue
         _normalize_site_type(_s)
         if _s.get("type") in (0, 1) and _s.get("searchable") is None:

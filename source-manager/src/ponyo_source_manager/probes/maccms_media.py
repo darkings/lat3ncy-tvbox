@@ -13,7 +13,10 @@ import argparse
 import hashlib
 import json
 import sqlite3
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -185,6 +188,7 @@ class MacCMSMediaBridge:
         self.ffprobe_runner = ffprobe_runner
         self.safety_check = safety_check
         self.now = now
+        self._db_lock = threading.Lock()
 
     def _save_test_rows(
         self,
@@ -240,14 +244,15 @@ class MacCMSMediaBridge:
                 json.dumps(quality_result, ensure_ascii=False, sort_keys=True),
                 timestamp,
             ))
-        with sqlite3.connect(self.db_path) as con:
-            con.executemany(
-                "INSERT INTO drpy_test_result"
-                "(fingerprint,test_type,keyword,success,result_count,latency_ms,error,"
-                "failure_stage,run_id,adapter_version,evidence_json,tested_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                rows,
-            )
+        with self._db_lock:
+            with sqlite3.connect(self.db_path, timeout=30.0) as con:
+                con.executemany(
+                    "INSERT INTO drpy_test_result"
+                    "(fingerprint,test_type,keyword,success,result_count,latency_ms,error,"
+                    "failure_stage,run_id,adapter_version,evidence_json,tested_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    rows,
+                )
 
     def _save_media_probe(
         self,
@@ -255,25 +260,26 @@ class MacCMSMediaBridge:
         play_url: str,
         quality: dict[str, Any],
     ) -> None:
-        with sqlite3.connect(self.db_path) as con:
-            con.execute(
-                "INSERT INTO media_probe"
-                "(fingerprint,content_title,play_url,width,height,video_codec,"
-                "video_bitrate,audio_codec,frame_rate,duration_s,quality_tier,"
-                "success,error,probed_at,content_type,min_duration_s,duration_pass,"
-                "duration_reason,ffprobe_success) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    candidate.fingerprint, candidate.title, play_url,
-                    quality.get("width"), quality.get("height"),
-                    quality.get("video_codec"), quality.get("video_bitrate"),
-                    quality.get("audio_codec"), quality.get("frame_rate"),
-                    quality.get("duration_s"), quality.get("quality_tier"),
-                    int(bool(quality.get("success"))), quality.get("error"), self.now(),
-                    quality["content_type"], quality["min_duration_s"],
-                    quality["duration_pass"], quality["duration_reason"],
-                    quality["ffprobe_success"],
-                ),
-            )
+        with self._db_lock:
+            with sqlite3.connect(self.db_path, timeout=30.0) as con:
+                con.execute(
+                    "INSERT INTO media_probe"
+                    "(fingerprint,content_title,play_url,width,height,video_codec,"
+                    "video_bitrate,audio_codec,frame_rate,duration_s,quality_tier,"
+                    "success,error,probed_at,content_type,min_duration_s,duration_pass,"
+                    "duration_reason,ffprobe_success) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        candidate.fingerprint, candidate.title, play_url,
+                        quality.get("width"), quality.get("height"),
+                        quality.get("video_codec"), quality.get("video_bitrate"),
+                        quality.get("audio_codec"), quality.get("frame_rate"),
+                        quality.get("duration_s"), quality.get("quality_tier"),
+                        int(bool(quality.get("success"))), quality.get("error"), self.now(),
+                        quality["content_type"], quality["min_duration_s"],
+                        quality["duration_pass"], quality["duration_reason"],
+                        quality["ffprobe_success"],
+                    ),
+                )
 
     def _save_evidence(
         self,
@@ -281,40 +287,41 @@ class MacCMSMediaBridge:
         evidence: dict[str, Any],
     ) -> None:
         timestamp = self.now()
-        with sqlite3.connect(self.db_path) as con:
-            row = con.execute(
-                "SELECT evidence_json FROM maccms_probe_result WHERE id=?",
-                (candidate.probe_id,),
-            ).fetchone()
-            current = _safe_json(row[0] if row else "{}")
-            current["media_attempt"] = evidence
-            current["media_verified"] = bool(evidence.get("success"))
-            con.execute(
-                "UPDATE maccms_probe_result SET evidence_json=? WHERE id=?",
-                (json.dumps(current, ensure_ascii=False, sort_keys=True), candidate.probe_id),
-            )
-            artifact_url = candidate.endpoint
-            artifact = con.execute(
-                "SELECT id,metadata_json FROM discovered_artifact "
-                "WHERE connector='maccms' AND artifact_url=?",
-                (artifact_url,),
-            ).fetchone()
-            if artifact:
-                metadata = _safe_json(artifact[1])
-                metadata.update({
-                    "media_verified": bool(evidence.get("success")),
-                    "last_media_attempt_at": timestamp,
-                    "last_media_failure_stage": evidence.get("failure_stage"),
-                    "media_fingerprint": candidate.fingerprint,
-                })
+        with self._db_lock:
+            with sqlite3.connect(self.db_path, timeout=30.0) as con:
+                row = con.execute(
+                    "SELECT evidence_json FROM maccms_probe_result WHERE id=?",
+                    (candidate.probe_id,),
+                ).fetchone()
+                current = _safe_json(row[0] if row else "{}")
+                current["media_attempt"] = evidence
+                current["media_verified"] = bool(evidence.get("success"))
                 con.execute(
-                    "UPDATE discovered_artifact SET metadata_json=?,last_seen_at=? WHERE id=?",
-                    (
-                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
-                        timestamp,
-                        artifact[0],
-                    ),
+                    "UPDATE maccms_probe_result SET evidence_json=? WHERE id=?",
+                    (json.dumps(current, ensure_ascii=False, sort_keys=True), candidate.probe_id),
                 )
+                artifact_url = candidate.endpoint
+                artifact = con.execute(
+                    "SELECT id,metadata_json FROM discovered_artifact "
+                    "WHERE connector='maccms' AND artifact_url=?",
+                    (artifact_url,),
+                ).fetchone()
+                if artifact:
+                    metadata = _safe_json(artifact[1])
+                    metadata.update({
+                        "media_verified": bool(evidence.get("success")),
+                        "last_media_attempt_at": timestamp,
+                        "last_media_failure_stage": evidence.get("failure_stage"),
+                        "media_fingerprint": candidate.fingerprint,
+                    })
+                    con.execute(
+                        "UPDATE discovered_artifact SET metadata_json=?,last_seen_at=? WHERE id=?",
+                        (
+                            json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                            timestamp,
+                            artifact[0],
+                        ),
+                    )
 
     @staticmethod
     def _playback_failure_stage(url: str, result: dict[str, Any]) -> str | None:
@@ -333,6 +340,12 @@ class MacCMSMediaBridge:
         raw = self.ffprobe_runner(play_url, request_headers=headers)
         info = media_quality.analyze_stream(raw)
         ffprobe_success = int(bool(info.get("success")))
+        if info.get("duration_s") is None and _is_hls(play_url):
+            est = media_quality.estimate_hls_duration(
+                play_url, request_headers=headers
+            )
+            if est is not None:
+                info["duration_s"] = est
         duration = media_quality.evaluate_duration(
             info.get("duration_s"), candidate.content_type
         )
@@ -442,8 +455,8 @@ class MacCMSMediaBridge:
         # 方向②: 若 URL 级 ffprobe(_quality_result) 没能读出清晰度(quality_tier 为空),
         # 但 playback 的切片级 ffprobe/m3u8 已解析出清晰度, 则用 playback 的清晰度回填,
         # 让通过播放验证的源不因 URL 级 ffprobe 超时/鉴权失败而丢失画质证据。
+        _pb = final_playback or {}
         if not final_quality.get("quality_tier"):
-            _pb = final_playback or {}
             _w = _pb.get("video_width") or _pb.get("m3u8_width") or 0
             _h = _pb.get("video_height") or _pb.get("m3u8_height") or 0
             if _w and _h:
@@ -463,6 +476,19 @@ class MacCMSMediaBridge:
                     final_quality["error"] = (
                         f"via_playback_{'ffprobe' if _pb.get('video_width') else 'm3u8_label'}"
                     )
+
+        # HLS #EXTINF 时长兜底：若 playback 成功但 ffprobe 未给出总时长，用 VOD m3u8 列表累加补齐真实时长门禁
+        if final_quality.get("duration_s") is None and _pb.get("success") and _is_hls(final_url):
+            est = media_quality.estimate_hls_duration(final_url, request_headers=headers)
+            if est is not None:
+                dur = media_quality.evaluate_duration(est, candidate.content_type)
+                final_quality["duration_s"] = est
+                final_quality.update(dur)
+                if dur["duration_pass"] and final_quality.get("quality_tier"):
+                    final_quality["success"] = 1
+                    final_quality["error"] = None
+                    result["success"] = True
+                    result["failure_stage"] = None
         self._save_media_probe(candidate, final_url, final_quality)
         self._save_test_rows(
             candidate, run_id, final_playback, final_quality, result["failure_stage"]
@@ -470,32 +496,79 @@ class MacCMSMediaBridge:
         self._save_evidence(candidate, result)
         return result
 
-    def run(self, *, limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
+    def _run_one(self, candidate: MediaCandidate, run_id: str) -> dict[str, Any]:
+        try:
+            return self.probe_candidate(candidate, run_id)
+        except Exception as exc:
+            return {
+                "raw_id": candidate.raw_id,
+                "fingerprint": candidate.fingerprint,
+                "endpoint": candidate.endpoint,
+                "keyword": candidate.keyword,
+                "quick_probe_ready": bool(candidate.sample_urls),
+                "attempts": [],
+                "success": False,
+                "failure_stage": "bridge_exception",
+                "error": f"{type(exc).__name__}: {exc}"[:500],
+            }
+
+    def run(
+        self,
+        *,
+        limit: int = DEFAULT_LIMIT,
+        workers: int = 1,
+        deadline_seconds: float | None = None,
+    ) -> dict[str, Any]:
         candidates = load_candidates(self.db_path)
         selected = candidates[:max(1, min(int(limit), 100))]
         run_id = f"maccms-media-{uuid.uuid4().hex}"
-        results = []
-        for candidate in selected:
-            try:
-                results.append(self.probe_candidate(candidate, run_id))
-            except Exception as exc:
-                results.append({
-                    "raw_id": candidate.raw_id,
-                    "fingerprint": candidate.fingerprint,
-                    "endpoint": candidate.endpoint,
-                    "keyword": candidate.keyword,
-                    "quick_probe_ready": bool(candidate.sample_urls),
-                    "attempts": [],
-                    "success": False,
-                    "failure_stage": "bridge_exception",
-                    "error": f"{type(exc).__name__}: {exc}"[:500],
-                })
+        results: list[dict[str, Any]] = []
+        started = time.monotonic()
+        stopped_early = False
+
+        max_workers = max(1, int(workers or 1))
+        if max_workers <= 1 or len(selected) <= 1:
+            for candidate in selected:
+                if deadline_seconds and deadline_seconds > 0 and (time.monotonic() - started) >= deadline_seconds:
+                    stopped_early = True
+                    break
+                results.append(self._run_one(candidate, run_id))
+        else:
+            it = iter(selected)
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                pending = {}
+                for _ in range(min(max_workers, len(selected))):
+                    if deadline_seconds and deadline_seconds > 0 and (time.monotonic() - started) >= deadline_seconds:
+                        stopped_early = True
+                        break
+                    try:
+                        cand = next(it)
+                    except StopIteration:
+                        break
+                    pending[pool.submit(self._run_one, cand, run_id)] = cand
+                while pending:
+                    done_futs = list(as_completed(pending))
+                    if not done_futs:
+                        break
+                    fut = done_futs[0]
+                    pending.pop(fut, None)
+                    results.append(fut.result())
+                    if deadline_seconds and deadline_seconds > 0 and (time.monotonic() - started) >= deadline_seconds:
+                        stopped_early = True
+                        continue
+                    try:
+                        cand = next(it)
+                        pending[pool.submit(self._run_one, cand, run_id)] = cand
+                    except StopIteration:
+                        pass
+
         return {
             "generated_at": self.now(),
             "run_id": run_id,
             "connector": "maccms_media",
             "candidate_count": len(candidates),
             "selected_count": len(selected),
+            "stopped_early_deadline": stopped_early,
             "results": results,
             "summary": {
                 "selected": len(selected),
@@ -519,11 +592,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", default=str(DATA_DIR / "sources.db"))
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--deadline-seconds", type=float, default=600.0)
     parser.add_argument(
         "--report", default=str(REPORT_DIR / "maccms-media-report.json")
     )
     args = parser.parse_args()
-    report = MacCMSMediaBridge(args.db).run(limit=args.limit)
+    report = MacCMSMediaBridge(args.db).run(
+        limit=args.limit,
+        workers=args.workers,
+        deadline_seconds=args.deadline_seconds,
+    )
     output = Path(args.report)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
