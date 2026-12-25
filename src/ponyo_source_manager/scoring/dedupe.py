@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
-from ponyo_source_manager.core.source_filters import canonical_api_key
+from ponyo_source_manager.core.source_filters import canonical_api_key, is_maccms_http_source
 
 
 def _load(path):
@@ -67,9 +67,9 @@ def run_dedupe(db_path, policy_path, report_path) -> dict:
 
         groups = defaultdict(list)
         for row in rows:
-            raw_type = str(row["raw_type"]).strip() if row["raw_type"] is not None else ""
+            raw_type = row["raw_type"]
             raw_api = str(row["raw_api"] or "").strip()
-            if raw_type in ("0", "1") and raw_api.lower().startswith(("http://", "https://")):
+            if is_maccms_http_source(raw_type, raw_api):
                 ckey = canonical_api_key(raw_api)
                 group_key = f"api:{ckey}" if ckey else f"fp:{row['fp']}"
             else:

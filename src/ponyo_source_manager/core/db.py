@@ -145,6 +145,44 @@ def prune_old_history(
                     break
             deleted["score_snapshot"] = total
 
+        ss_cols = {
+            r[1] for r in con.execute("PRAGMA table_info(score_snapshot)").fetchall()
+        }
+        if (
+            {"total_score", "hard_pass"} <= ss_cols
+            and _table_exists(con, "list_state")
+            and _table_exists(con, "conn_probe")
+            and _table_exists(con, "media_probe")
+            and _table_exists(con, "drpy_test_result")
+        ):
+            zombie_where = (
+                "total_score = 0 AND hard_pass = 0 "
+                "AND fingerprint NOT IN (SELECT fingerprint FROM list_state WHERE state = 'allow') "
+                "AND fingerprint NOT IN (SELECT DISTINCT fingerprint FROM conn_probe) "
+                "AND fingerprint NOT IN (SELECT DISTINCT fingerprint FROM media_probe) "
+                "AND fingerprint NOT IN (SELECT DISTINCT fingerprint FROM drpy_test_result)"
+            )
+            if dry_run:
+                z_cnt = con.execute(
+                    f"SELECT COUNT(*) FROM score_snapshot WHERE {zombie_where}"
+                ).fetchone()[0]
+                deleted["score_snapshot"] = deleted.get("score_snapshot", 0) + int(z_cnt)
+            else:
+                z_total = 0
+                while True:
+                    cur = con.execute(
+                        "DELETE FROM score_snapshot WHERE id IN ("
+                        f"  SELECT id FROM score_snapshot WHERE {zombie_where} LIMIT ?"
+                        ")",
+                        (batch_size,),
+                    )
+                    con.commit()
+                    n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                    z_total += n
+                    if n < batch_size:
+                        break
+                deleted["score_snapshot"] = deleted.get("score_snapshot", 0) + z_total
+
     if _table_exists(con, "candidate_version"):
         where_sql = (
             "discovered_at < ? AND id NOT IN ("
@@ -209,10 +247,17 @@ def prune_old_history(
             deleted["security_finding"] = total
 
     if _table_exists(con, "dependency_asset_evidence"):
+        has_list_state = _table_exists(con, "list_state")
+        deny_dep_clause = (
+            " OR EXISTS (SELECT 1 FROM list_state ls "
+            "   WHERE ls.fingerprint = dependency_asset_evidence.fingerprint AND ls.state = 'deny')"
+            if has_list_state
+            else ""
+        )
         where_sql = (
-            "COALESCE(scanned_at, last_seen_at, first_seen_at) < ? AND id NOT IN ("
-            "  SELECT MAX(id) FROM dependency_asset_evidence GROUP BY fingerprint, effective_url"
-            ")"
+            "COALESCE(scanned_at, last_seen_at, first_seen_at) < ? AND ("
+            "  id NOT IN (SELECT MAX(id) FROM dependency_asset_evidence GROUP BY fingerprint, effective_url)"
+            f"{deny_dep_clause})"
         )
         if dry_run:
             cnt = con.execute(

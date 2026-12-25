@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
 from ponyo_source_manager.core.db import utc_cutoff_iso
-from ponyo_source_manager.core.source_filters import is_adult_source
+from ponyo_source_manager.core.source_filters import is_adult_source, is_maccms_http_source
 
 WEIGHTS = {
     "play_success": 35,
@@ -390,9 +390,7 @@ def _is_pure_http_maccms(con: sqlite3.Connection, fp: str) -> bool:
     if not rows:
         return False
     for raw_type, raw_api in rows:
-        if str(raw_type).strip() not in ("0", "1"):
-            return False
-        if not str(raw_api or "").strip().lower().startswith(("http://", "https://")):
+        if not is_maccms_http_source(raw_type, raw_api):
             return False
     return True
 

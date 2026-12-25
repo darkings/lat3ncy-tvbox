@@ -314,6 +314,66 @@ def analyze_stream(probe_result: dict) -> dict:
     }
 
 
+def estimate_hls_duration(
+    url: str,
+    *,
+    request_headers: dict[str, str] | None = None,
+    timeout: int = 10,
+    fetch_text=None,
+) -> float | None:
+    """当 ffprobe 无法读取 HLS 总时长时，解析 VOD m3u8 的 #EXTINF 秒数累加估算时长。
+
+    - 仅接受含 #EXTM3U 且含 #EXT-X-ENDLIST 的点播列表（避免误把直播滑窗当成点播）。
+    - 支持主清单到子清单最多 2 层跳转。
+    - 默认走 net.check_public_url 做 SSRF 校验。
+    """
+    from urllib.parse import urljoin, urlsplit
+    import urllib.request
+    from ponyo_source_manager.core import net
+
+    cur_url = str(url or "").strip()
+    if not cur_url.lower().startswith(("http://", "https://")):
+        return None
+    if ".m3u8" not in cur_url.lower() and ".m3u" not in urlsplit(cur_url).path.lower():
+        return None
+
+    def _default_fetch(target: str) -> str:
+        safe_url = net.check_public_url(target, timeout=float(timeout))
+        if request_headers:
+            req = urllib.request.Request(safe_url, headers=dict(request_headers))
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read(2_097_152).decode("utf-8", errors="replace")
+        return net.fetch_text(safe_url, timeout=float(timeout), max_bytes=2_097_152, limiter=None)
+
+    fetcher = fetch_text or _default_fetch
+    try:
+        for _ in range(3):
+            text = fetcher(cur_url) or ""
+            if "#EXTM3U" not in text:
+                return None
+            if "#EXT-X-STREAM-INF" in text:
+                entries = [
+                    ln.strip()
+                    for ln in text.splitlines()
+                    if ln.strip() and not ln.strip().startswith("#")
+                ]
+                if not entries:
+                    return None
+                cur_url = urljoin(cur_url, entries[0])
+                continue
+            if "#EXT-X-ENDLIST" not in text:
+                return None
+            durations = [
+                float(m.group(1))
+                for m in re.finditer(r"#EXTINF:(\d+(?:\.\d+)?)", text)
+            ]
+            total = round(sum(durations), 2)
+            return total if total > 0 else None
+    except Exception:
+        return None
+    return None
+
+
 def probe_and_save(
     db_path: str,
     fingerprint: str,
@@ -332,6 +392,10 @@ def probe_and_save(
     )
     info = analyze_stream(raw)
     ffprobe_success = int(bool(info.get("success")))
+    if ffprobe_success and info.get("duration_s") is None:
+        est = estimate_hls_duration(play_url, request_headers=request_headers)
+        if est is not None:
+            info["duration_s"] = est
     duration = evaluate_duration(info.get("duration_s"), content_type)
     info.update(duration)
     if ffprobe_success and not duration["duration_pass"]:

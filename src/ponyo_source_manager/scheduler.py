@@ -310,6 +310,10 @@ def _run_discovery_pipeline(
             db_path,
             "--limit",
             "70",
+            "--workers",
+            os.getenv("PONYO_MACCMS_MEDIA_WORKERS", "6"),
+            "--deadline-seconds",
+            os.getenv("PONYO_MACCMS_MEDIA_DEADLINE_SECONDS", "600"),
             "--report",
             str(REPORT_DIR / "maccms-media-report.json"),
         ],
@@ -725,8 +729,9 @@ def generate_crontab(db_path: str, python: str = None) -> str:
     base = f"cd {PONYO_ROOT} && {runtime}"
     lines = [
         "# BEGIN PONYO MANAGED",
-        "# 1. 快速检测（四时段：08:00 / 13:00 / 20:00 / 23:00 CST）",
-        f"0 8,13,20,23 * * * {base} --phase quick --db {db_path} >> {LOG_DIR}/scheduler-quick.log 2>&1",
+        "# 1. 快速检测（早/晚/夜仅连通采样；午间 13:00 含发现与媒体探测）",
+        f"0 8,20,23 * * * {base} --phase quick --no-discovery --db {db_path} >> {LOG_DIR}/scheduler-quick.log 2>&1",
+        f"0 13 * * * {base} --phase quick --db {db_path} >> {LOG_DIR}/scheduler-quick.log 2>&1",
         "# 2. 深度检测（每日 02:30 CST）",
         f"30 2 * * * {base} --phase deep --db {db_path} >> {LOG_DIR}/scheduler-deep.log 2>&1",
         "# 3. 评分与晋降级（每日 04:00 CST）",
@@ -791,6 +796,11 @@ def main() -> None:
         choices=["quick", "deep", "scoring", "publish", "full", "crontab"],
         required=True,
     )
+    p.add_argument(
+        "--no-discovery",
+        action="store_true",
+        help="quick/deep 阶段跳过发现与 maccms_media，专注连通/深度探测",
+    )
     args = p.parse_args()
 
     if args.phase == "crontab":
@@ -812,7 +822,10 @@ def main() -> None:
         "scoring": run_scoring,
         "publish": run_publish,
     }
-    result = dispatch[args.phase](args.db, recorder=recorder)
+    if args.no_discovery and args.phase in ("quick", "deep"):
+        result = dispatch[args.phase](args.db, run_discovery=False, recorder=recorder)
+    else:
+        result = dispatch[args.phase](args.db, recorder=recorder)
     recorder.write_report()
     _alert_on_failures(args.phase, result)
     print(json.dumps(result, ensure_ascii=False, indent=2))
