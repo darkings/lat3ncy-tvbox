@@ -731,6 +731,7 @@ BLOCKED_HOSTS = {
     "shayuzy.com",
     "19q.cc",
     "hsckzy.xyz",
+    "apiyutu.com",
 }
 
 # 国内不可用/冗余内置工具 API（禁止进入公开订阅）
