@@ -303,6 +303,19 @@ async def ponyo_local_subscription():
         data,
         headers={"Cache-Control": "no-store"},
     )
+@app.get("/version.json")
+async def app_version_manifest():
+    """Android TV 客户端 OTA 版本检查清单（无 CDN 缓存，发布即时生效）。"""
+    target = SUB_DIR / "version.json"
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="version manifest not found")
+    return FileResponse(
+        target,
+        media_type="application/json; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/aggregated-live.m3u")
 async def aggregated_live_m3u():
     """聚合直播 M3U（自有托管，无 CDN 缓存，发布即时生效）。"""
