@@ -317,3 +317,48 @@ def test_aggregate_live_segment_realtime_strict_ratio_and_fail_closed():
          mock.patch.object(agg.time, "monotonic", side_effect=lambda: next(ticks_fast, 0.5)):
         ok, reason = agg._probe_segment_realtime_ok("https://example.com/live.m3u8", pl_4s)
         assert ok is True and reason == ""
+
+
+def test_probe_stream_header_uses_okhttp_and_fails_closed_on_timeout_or_403():
+    import urllib.error
+
+    agg = _load_script("aggregate_live")
+    captured_headers: list[dict[str, str]] = []
+
+    def _fake_timeout(req, timeout=5):
+        captured_headers.append(dict(req.header_items()))
+        raise TimeoutError("timed out")
+
+    with mock.patch("urllib.request.urlopen", side_effect=_fake_timeout):
+        ok, reason = agg._probe_stream_header("http://223.78.65.165:9901/tsfile/live/0006_1.m3u8")
+    assert ok is False
+    assert reason == "okhttp_probe_failed:TimeoutError"
+    assert captured_headers[-1].get("User-agent") == "okhttp/3.15"
+    assert "Range" not in captured_headers[-1]
+
+    def _fake_403(req, timeout=5):
+        captured_headers.append(dict(req.header_items()))
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+    with mock.patch("urllib.request.urlopen", side_effect=_fake_403):
+        ok, reason = agg._probe_stream_header("http://example.com/live.m3u8")
+    assert ok is False
+    assert reason == "okhttp_http_403"
+
+    class _FakeM3uResp:
+        status = 200
+        headers = {"Content-Type": "application/vnd.apple.mpegurl"}
+
+        def read(self, _n: int = -1) -> bytes:
+            return b"#EXTM3U\n#EXT-X-VERSION:3\n"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    with mock.patch("urllib.request.urlopen", return_value=_FakeM3uResp()):
+        ok, reason = agg._probe_stream_header("http://bp-resource-dfl.bestv.cn/148/3/video.m3u8")
+    assert ok is True
+    assert reason == ""
