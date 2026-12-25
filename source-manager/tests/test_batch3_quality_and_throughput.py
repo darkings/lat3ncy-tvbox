@@ -184,3 +184,39 @@ def test_prune_old_history_cleans_denied_dependency_evidence(tmp_path):
 
     assert deleted["dependency_asset_evidence"] == 1
     assert remaining == ["fp_ok"]
+
+
+def test_materialize_relative_assets_prunes_404_sites(tmp_path):
+    mat = _load_script("materialize_relative_assets")
+    db = tmp_path / "m.db"
+    init_db(str(db))
+    con = sqlite3.connect(str(db))
+    con.execute(
+        "INSERT INTO raw_source(id,import_batch,origin,site_key,name,type,api,ext,raw_json) "
+        "VALUES(1,'b','https://raw.example/box/m.json','dead_py','热播',3,'./py/dead.py','','{}')"
+    )
+    con.execute("INSERT INTO dedup_group(fingerprint,member_count,primary_raw_id,member_ids) VALUES('fp1',1,1,'[1]')")
+    con.commit()
+    con.close()
+
+    sub = tmp_path / "ponyo.json"
+    serve = tmp_path / "serve.json"
+    sub.write_text(
+        json.dumps(
+            {
+                "sites": [
+                    {"key": "ok1", "name": "好源", "type": 1, "api": "https://ok.example/vod"},
+                    {"key": "dead_py", "name": "热播", "type": 3, "api": "./py/dead.py"},
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    with mock.patch.object(mat.net, "fetch_bytes", side_effect=RuntimeError("HTTP 404")):
+        res = mat.materialize(sub, str(db), tmp_path / "out", prune_failed=True, also_update=[serve])
+
+    assert res["pruned"] == ["dead_py"]
+    assert [s["key"] for s in json.loads(sub.read_text(encoding="utf-8"))["sites"]] == ["ok1"]
+    assert [s["key"] for s in json.loads(serve.read_text(encoding="utf-8"))["sites"]] == ["ok1"]
