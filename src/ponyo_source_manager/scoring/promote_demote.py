@@ -279,14 +279,23 @@ def _set_state(con: sqlite3.Connection, fp: str, state: str,
 
 
 def run_promote_demote(db_path: str, *, report_path: str | None = None,
-                       now: str | None = None) -> dict:
-    """执行一轮晋级/淘汰评估。"""
+                       now: str | None = None,
+                       bootstrap: bool = False) -> dict:
+    """执行一轮晋级/淘汰评估。
+
+    bootstrap=True 时用于冷启动补齐正式池：当当前 allow 数量 < ALLOW_QUOTA，
+    允许本轮一次性放宽晋级配额至 ALLOW_QUOTA - allow_count；日常定时任务保持 False。
+    """
     now = now or _now()
     today = now[:10]  # YYYY-MM-DD
     con = db_connect(db_path)
 
     daily_changes = get_daily_change_count(con, today)
     remaining = MAX_DAILY_CHANGES - daily_changes
+    if bootstrap:
+        allow_count = get_allow_count(con)
+        if allow_count < ALLOW_QUOTA:
+            remaining = max(remaining, ALLOW_QUOTA - allow_count)
 
     total_fps = con.execute(
         "SELECT COUNT(DISTINCT fingerprint) FROM norm_source"
@@ -377,8 +386,10 @@ def main() -> None:
     p.add_argument("--db", default=str(HERE / "data" / "sources.db"))
     p.add_argument("--report",
                    default=str(HERE / "reports" / "promotion-report.json"))
+    p.add_argument("--bootstrap", action="store_true",
+                   help="冷启动模式：若 allow 池未满 30，本轮允许一次性补齐至正式配额")
     args = p.parse_args()
-    result = run_promote_demote(args.db, report_path=args.report)
+    result = run_promote_demote(args.db, report_path=args.report, bootstrap=args.bootstrap)
     print(json.dumps(result, ensure_ascii=False))
 
 

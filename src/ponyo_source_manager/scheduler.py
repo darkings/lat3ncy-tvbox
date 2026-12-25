@@ -311,7 +311,7 @@ def _run_discovery_pipeline(
             "--limit",
             "70",
             "--workers",
-            os.getenv("PONYO_MACCMS_MEDIA_WORKERS", "6"),
+            os.getenv("PONYO_MACCMS_MEDIA_WORKERS", "4"),
             "--deadline-seconds",
             os.getenv("PONYO_MACCMS_MEDIA_DEADLINE_SECONDS", "600"),
             "--report",
