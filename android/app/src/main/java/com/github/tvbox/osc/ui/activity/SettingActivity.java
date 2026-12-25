@@ -71,8 +71,12 @@ public class SettingActivity extends BaseActivity {
             tvAppVersion.setText(shortVer);
         }
         // ViewPager 保留相邻页面用于切换，但设置页不能让相邻 Fragment 越界覆盖导航栏。
+        mViewPager.setPageMargin(0);
         mViewPager.setClipChildren(true);
         mViewPager.setClipToPadding(true);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            mViewPager.setClipToOutline(true);
+        }
         sortAdapter = new SettingMenuAdapter();
         mGridView.setAdapter(sortAdapter);
         mGridView.setLayoutManager(new V7LinearLayoutManager(this.mContext, 1, false));

@@ -117,6 +117,18 @@ public class HistoryAdapter extends BaseQuickAdapter<VodInfo, BaseViewHolder> {
         helper.setVisible(R.id.tvArea, false);
         helper.setVisible(R.id.tvActor, false);
         PosterCardLayout.apply(helper.itemView, meta);
+        if (source != null && !TextUtils.isEmpty(source.getName())) {
+            TextView noteView = helper.getView(R.id.tvNote);
+            if (noteView != null) {
+                CharSequence existing = noteView.getText();
+                if (existing != null && existing.length() > 0) {
+                    noteView.setText(existing + " · " + source.getName());
+                } else {
+                    noteView.setText(source.getName());
+                }
+                noteView.setVisibility(View.VISIBLE);
+            }
+        }
 
         final android.widget.ProgressBar pb = helper.getView(R.id.pbHistoryProgress);
         if (pb != null) {

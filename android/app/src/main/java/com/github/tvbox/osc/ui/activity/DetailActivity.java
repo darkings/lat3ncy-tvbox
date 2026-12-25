@@ -878,10 +878,27 @@ public class DetailActivity extends BaseActivity {
     private String removeHtmlTag(String info) {
         if (info == null)
             return "";
-        // 只去掉 HTML 标签，保留换行和普通空格，避免简介被压成一行。
-        return info.replaceAll("(?i)<br\\s*/?>", "\n")
+        // 只去掉 HTML 标签并解码常见实体（如 &nbsp;），保留换行和普通空格。
+        String cleaned = info.replaceAll("(?i)<br\\s*/?>", "\n")
                 .replaceAll("\\<.*?\\>", "")
-                .replaceAll("[ \\t\\x0B\\f\\r]+", " ")
+                .replace("&nbsp;", " ")
+                .replace("&#160;", " ")
+                .replace("\u00A0", " ")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&apos;", "'")
+                .replace("&ldquo;", "\u201C")
+                .replace("&rdquo;", "\u201D")
+                .replace("&amp;", "&");
+        if (cleaned.contains("&#")) {
+            try {
+                cleaned = Html.fromHtml(cleaned.replace("\n", "<br/>")).toString().replace("\u00A0", " ");
+            } catch (Throwable ignored) {
+            }
+        }
+        return cleaned.replaceAll("[ \\t\\x0B\\f\\r]+", " ")
                 .replaceAll(" *\\n *", "\n")
                 .trim();
     }
