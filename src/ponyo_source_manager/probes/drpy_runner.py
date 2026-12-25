@@ -95,18 +95,29 @@ def _resolve_drpy2_rule_url(source: dict) -> str:
     return ""
 
 
+_FATAL_SEARCH_SIGNATURES = frozenset(
+    {
+        "t4_http_500",
+        "timeout",
+        "drpy_endpoint_required",
+        "invalid_url",
+        "placeholder_response",
+    }
+)
+
+
 def _backoff_fingerprints(
     db_path: str | Path,
     *,
     min_fails: int | None = None,
     hours: int | None = None,
 ) -> set[str]:
-    """Identify fingerprints with repeated consecutive failed drpy runs."""
+    """Identify fingerprints with repeated consecutive failed drpy runs (exponential backoff)."""
     if min_fails is None:
         try:
-            min_fails = int(os.environ.get("PONYO_DRPY_BACKOFF_FAILS", "5"))
+            min_fails = int(os.environ.get("PONYO_DRPY_BACKOFF_FAILS", "3"))
         except ValueError:
-            min_fails = 5
+            min_fails = 3
     if hours is None:
         try:
             hours = int(os.environ.get("PONYO_DRPY_BACKOFF_HOURS", "72"))
@@ -114,7 +125,6 @@ def _backoff_fingerprints(
             hours = 72
     if min_fails <= 0 or hours <= 0:
         return set()
-    cutoff = utc_cutoff_iso(hours=hours)
     try:
         con = sqlite3.connect(str(db_path))
         try:
@@ -139,7 +149,7 @@ def _backoff_fingerprints(
         if len(history) < min_fails:
             continue
         latest_ok, latest_at = history[0]
-        if latest_ok or latest_at < cutoff:
+        if latest_ok:
             continue
         streak = 0
         for ok, _at in history:
@@ -147,7 +157,10 @@ def _backoff_fingerprints(
                 break
             streak += 1
         if streak >= min_fails:
-            skipped.add(fp)
+            effective_hours = min(336, hours * (2 ** min(4, streak - min_fails)))
+            cutoff = utc_cutoff_iso(hours=effective_hours)
+            if latest_at >= cutoff:
+                skipped.add(fp)
     return skipped
 
 DEFAULT_KEYWORD_PROFILES = {
@@ -919,6 +932,19 @@ def run_batch_test(
                     json.dumps(summary["keyword_profile_counts"], ensure_ascii=False),
                 ),
             )
+    # 优先测未测过或历史通过的源，避免截止时间把新源饿死在老失败源后面
+    last_ok_by_fp: dict[str, int] = {}
+    try:
+        with sqlite3.connect(str(db_path)) as hist_con:
+            for hfp, hok in hist_con.execute(
+                "SELECT fingerprint, MAX(success) FROM drpy_test_result "
+                "GROUP BY fingerprint"
+            ).fetchall():
+                last_ok_by_fp[str(hfp)] = int(bool(hok))
+    except sqlite3.OperationalError:
+        pass
+    rows.sort(key=lambda r: 1 if last_ok_by_fp.get(str(r[0])) == 0 else 0)
+
     all_results = []
 
     for fp, api, ext, name, origin, content_lane, reviewed_rule_url in rows:
@@ -987,6 +1013,13 @@ def run_batch_test(
                     ] += 1
             if not chain_results or not all(r["success"] for r in chain_results):
                 source_success = False
+            if (
+                len(chain_results) == 1
+                and chain_results[0].get("test_type") == "search"
+                and not chain_results[0].get("success")
+                and chain_results[0].get("failure_signature") in _FATAL_SEARCH_SIGNATURES
+            ):
+                break
 
         summary["tested"] += 1
         if source_success:
