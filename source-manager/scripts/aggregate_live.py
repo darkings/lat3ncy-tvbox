@@ -492,25 +492,29 @@ class HostFailTracker:
 
 
 def _probe_stream_header(url: str, timeout: int = 5) -> tuple[bool, str]:
-    """检测 HTTP 直播响应头和首包字节，拦截伪装成 .php 的静态 MP4 / HTML / 非直播流。"""
+    """检测 HTTP 直播响应头和首包字节，拦截伪装成 .php 的静态 MP4 / HTML / 非直播流或对安卓 okhttp 超时/拒访的源。"""
     if not str(url or "").lower().startswith(("http://", "https://")):
         return True, ""
+    import urllib.error
     import urllib.request
 
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "okhttp/3.8.1",
-            "Range": "bytes=0-255",
+            "User-Agent": "okhttp/3.15",
         },
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200))
+            if status >= 400:
+                return False, f"http_status:{status}"
             ctype = str(resp.headers.get("Content-Type") or "").lower()
             head = resp.read(256) or b""
-    except Exception:
-        # 无法额外抓取响应头时不误杀已通过 playback.verify_playback 的流
-        return True, ""
+    except urllib.error.HTTPError as exc:
+        return False, f"okhttp_http_{exc.code}"
+    except Exception as exc:
+        return False, f"okhttp_probe_failed:{type(exc).__name__}"
     if any(bad in ctype for bad in ("video/mp4", "video/quicktime", "audio/")):
         return False, f"disallowed_ctype:{ctype}"
     if b"ftyp" in head[:32]:
@@ -577,7 +581,7 @@ def _probe_segment_realtime_ok(
 
     max_elapsed = target_dur * 0.65
     budget = min(float(timeout), max(1.2, max_elapsed))
-    req = urllib.request.Request(seg_url, headers={"User-Agent": "okhttp/3.8.1"})
+    req = urllib.request.Request(seg_url, headers={"User-Agent": "okhttp/3.15"})
     t0 = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=budget + 0.5) as resp:
