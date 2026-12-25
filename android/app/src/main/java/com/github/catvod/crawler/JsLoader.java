@@ -26,8 +26,18 @@ import okhttp3.Response;
 public class JsLoader {
     private static final ConcurrentHashMap<String, Spider> spiders = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Class<?>> classes = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> keyLocks = new ConcurrentHashMap<>();
     //当前的Js爬虫key
     private volatile String recentKey = "";
+
+    private Object lockForKey(String key) {
+        String safeKey = key == null ? "" : key;
+        Object existing = keyLocks.get(safeKey);
+        if (existing != null) return existing;
+        Object created = new Object();
+        Object prev = keyLocks.putIfAbsent(safeKey, created);
+        return prev != null ? prev : created;
+    }
 
     public static void destroy() {
         for (Spider spider : spiders.values()){
@@ -43,6 +53,7 @@ public class JsLoader {
         }
         spiders.clear();
         classes.clear();
+        keyLocks.clear();
         recentKey = "";
     }
 
@@ -94,10 +105,22 @@ public class JsLoader {
     }
 
     private Class<?> loadJarInternal(String jar, String md5, String key) {
-        if (classes.containsKey(key)){
+        Class<?> cachedClass = classes.get(key);
+        if (cachedClass != null){
             Log.i("JSLoader", "echo-loadJarInternal cached");
-            return classes.get(key);
+            return cachedClass;
         }
+        synchronized (lockForKey("jar:" + key)) {
+            cachedClass = classes.get(key);
+            if (cachedClass != null){
+                Log.i("JSLoader", "echo-loadJarInternal cached");
+                return cachedClass;
+            }
+            return loadJarInternalLocked(jar, md5, key);
+        }
+    }
+
+    private Class<?> loadJarInternalLocked(String jar, String md5, String key) {
         File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/csp/" + key + ".jar");
         if (!md5.isEmpty()) {
             if (cache.exists() && MD5.getFileMd5(cache).equalsIgnoreCase(md5)) {
@@ -141,31 +164,43 @@ public class JsLoader {
         return null;
     }
 
-    public synchronized Spider getSpider(String key, String api, String ext, String jar) {
-        recentKey = key;
-        if (spiders.containsKey(key)){
-            Log.i("JSLoader", "echo-getSpider cached "+key);
-            return spiders.get(key);
+    public Spider getSpider(String key, String api, String ext, String jar) {
+        String safeKey = key == null ? "" : key;
+        String safeApi = api == null ? "" : api;
+        String safeExt = ext == null ? "" : ext;
+        String safeJar = jar == null ? "" : jar;
+        recentKey = safeKey;
+        Spider cached = spiders.get(safeKey);
+        if (cached != null) {
+            Log.i("JSLoader", "echo-getSpider cached " + safeKey);
+            return cached;
         }
-        Class<?> classLoader = null;
-        if (!jar.isEmpty()) {
-            String[] urls = jar.split(";md5;");
-            String jarUrl = urls[0];
-            String jarKey = MD5.string2MD5(jarUrl);
-            String jarMd5 = urls.length > 1 ? urls[1].trim() : "";
-            classLoader = loadJarInternal(jarUrl, jarMd5, jarKey);
+        synchronized (lockForKey(safeKey)) {
+            cached = spiders.get(safeKey);
+            if (cached != null) {
+                Log.i("JSLoader", "echo-getSpider cached " + safeKey);
+                return cached;
+            }
+            Class<?> classLoader = null;
+            if (!safeJar.isEmpty()) {
+                String[] urls = safeJar.split(";md5;");
+                String jarUrl = urls[0];
+                String jarKey = MD5.string2MD5(jarUrl);
+                String jarMd5 = urls.length > 1 ? urls[1].trim() : "";
+                classLoader = loadJarInternal(jarUrl, jarMd5, jarKey);
+            }
+            try {
+                Log.i("JSLoader", "echo-getSpider load");
+                Spider sp = new JsSpider(safeKey, safeApi, classLoader);
+                sp.siteKey = safeKey;
+                sp.init(App.getInstance(), safeExt);
+                spiders.put(safeKey, sp);
+                return sp;
+            } catch (Throwable th) {
+                LOG.i("echo-getSpider-error " + th.getMessage());
+            }
+            return new SpiderNull();
         }
-        try {
-            Log.i("JSLoader", "echo-getSpider load");
-            Spider sp = new JsSpider(key, api, classLoader);
-            sp.siteKey = key;
-            sp.init(App.getInstance(), ext);
-            spiders.put(key, sp);
-            return sp;
-        } catch (Throwable th) {
-            LOG.i("echo-getSpider-error "+th.getMessage());
-        }
-        return new SpiderNull();
     }
 
     public Object[] proxyInvoke(Map<String, String> params) {

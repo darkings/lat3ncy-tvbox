@@ -63,8 +63,17 @@ public class HlsCacheProxy {
     private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36";
 
     private static final ExecutorService prefetchPool = Executors.newFixedThreadPool(3);
-    // 独立直播轮询线程池，防止 160s 阻塞轮询占满 prefetchPool 导致预取饿死
-    private static final ExecutorService livePollPool = Executors.newCachedThreadPool();
+    // 独立直播轮询线程池，防止 160s 阻塞轮询占满 prefetchPool 导致预取饿死（有界上限防线程泄漏）
+    private static final ExecutorService livePollPool = new java.util.concurrent.ThreadPoolExecutor(
+            0, 4, 30L, java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(32),
+            r -> {
+                Thread t = new Thread(r, "hls-live-poll");
+                t.setDaemon(true);
+                return t;
+            },
+            new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()
+    );
     private static volatile java.util.concurrent.Future<?> activePollFuture = null;
     // 播放列表地址 -> 有序分片地址（已绝对化，未编码）
     private static final ConcurrentHashMap<String, List<String>> playlists = new ConcurrentHashMap<>();

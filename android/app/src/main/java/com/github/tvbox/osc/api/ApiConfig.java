@@ -200,6 +200,36 @@ public class ApiConfig {
         }
         return new ConfigUrlResult(configUrl, key);
     }
+    public static final String PRIMARY_SUBSCRIPTION_URL = "https://api.ponyo.fun/ponyo.json";
+    public static final String BACKUP_SUBSCRIPTION_URL = "https://cdn.jsdelivr.net/gh/darkings/lat3ncy-tvbox@main/subscription/ponyo.json";
+    private static final String SELF_HOSTED_MAIN_JAR_URL = "https://api.ponyo.fun/assets/jar/spider.jar";
+
+    public static String getFallbackSubscriptionUrl(String requestUrl) {
+        if (requestUrl == null || requestUrl.isEmpty()) return null;
+        if (requestUrl.equals(PRIMARY_SUBSCRIPTION_URL) || requestUrl.startsWith(PRIMARY_SUBSCRIPTION_URL + "?")) {
+            return BACKUP_SUBSCRIPTION_URL;
+        }
+        return null;
+    }
+
+    public static boolean isTrustedSelfHostedMainJar(String jarUrl, String md5) {
+        if (jarUrl == null || jarUrl.trim().isEmpty() || md5 == null || md5.trim().isEmpty()) return false;
+        String cleanUrl = jarUrl.trim();
+        if (cleanUrl.startsWith("img+")) {
+            cleanUrl = cleanUrl.substring(4).trim();
+        }
+        return cleanUrl.equals(SELF_HOSTED_MAIN_JAR_URL)
+                || cleanUrl.startsWith(SELF_HOSTED_MAIN_JAR_URL + "?");
+    }
+
+    public static boolean isSlowRemoteScriptApi(String api) {
+        if (api == null || api.isEmpty()) return false;
+        String lower = api.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("ghproxy")
+                || lower.contains("github.com")
+                || lower.contains("githubusercontent");
+    }
+
     private static final long CONFIG_CACHE_TTL_MS = 6L * 60 * 60 * 1000L;
 
     public void loadConfig(boolean useCache, LoadConfigCallback callback, Activity activity) {
@@ -430,36 +460,56 @@ public class ApiConfig {
         void error(String error);
     }
 
+    private String[] executeConfigRequest(final String apiUrl, final String requestUrl, final String configKey) {
+        String result = "";
+        String error = "";
+        okhttp3.Response response = null;
+        try {
+            okhttp3.Request request = new okhttp3.Request.Builder()
+                    .url(requestUrl)
+                    .build();
+            okhttp3.OkHttpClient client = OkGoHelper.getDefaultClient();
+            if (client == null) client = com.github.catvod.net.OkHttp.client();
+            response = client.newCall(request).execute();
+            if (!response.isSuccessful()) {
+                error = "HTTP " + response.code();
+            } else if (response.body() == null) {
+                error = "empty body";
+            } else {
+                result = FindResult(response.body().string(), configKey);
+                if (apiUrl.startsWith("clan")) {
+                    result = clanContentFix(clanToAddress(apiUrl), result);
+                }
+                result = fixContentPath(apiUrl, result);
+            }
+        } catch (Throwable th) {
+            error = th.getMessage();
+            if (TextUtils.isEmpty(error)) error = th.toString();
+        } finally {
+            if (response != null) closeQuietly(response.body());
+        }
+        return new String[]{result, error};
+    }
+
     private void fetchConfigAsync(final String apiUrl, final String requestUrl, final String configKey, final ConfigFetchCallback callback) {
-        warmSpiderExecutor.execute(new Runnable() {
+        configLoadExecutor.execute(new Runnable() {
             @Override
             public void run() {
-                String result = "";
-                String error = "";
-                okhttp3.Response response = null;
-                try {
-                    okhttp3.Request request = new okhttp3.Request.Builder()
-                            .url(requestUrl)
-                            .build();
-                    okhttp3.OkHttpClient client = OkGoHelper.getDefaultClient();
-                    if (client == null) client = com.github.catvod.net.OkHttp.client();
-                    response = client.newCall(request).execute();
-                    if (!response.isSuccessful()) {
-                        error = "HTTP " + response.code();
-                    } else if (response.body() == null) {
-                        error = "empty body";
-                    } else {
-                        result = FindResult(response.body().string(), configKey);
-                        if (apiUrl.startsWith("clan")) {
-                            result = clanContentFix(clanToAddress(apiUrl), result);
+                String[] primary = executeConfigRequest(apiUrl, requestUrl, configKey);
+                String result = primary[0];
+                String error = primary[1];
+                if (!TextUtils.isEmpty(error)) {
+                    String fallbackUrl = getFallbackSubscriptionUrl(requestUrl);
+                    if (!TextUtils.isEmpty(fallbackUrl)) {
+                        LOG.i("echo-config primary failed (" + error + "), failover to " + fallbackUrl);
+                        String[] backup = executeConfigRequest(fallbackUrl, fallbackUrl, null);
+                        if (TextUtils.isEmpty(backup[1])) {
+                            result = backup[0];
+                            error = "";
+                        } else {
+                            error = error + " / backup: " + backup[1];
                         }
-                        result = fixContentPath(apiUrl, result);
                     }
-                } catch (Throwable th) {
-                    error = th.getMessage();
-                    if (TextUtils.isEmpty(error)) error = th.toString();
-                } finally {
-                    if (response != null) closeQuietly(response.body());
                 }
                 final String finalResult = result;
                 final String finalError = error;
@@ -478,12 +528,16 @@ public class ApiConfig {
     }
 
     private void loadJarAsync(File file, JarLoadCallback callback) {
+        loadJarAsync(file, false, callback);
+    }
+
+    private void loadJarAsync(File file, boolean trustedMain, JarLoadCallback callback) {
         jarLoadExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 boolean success = false;
                 try {
-                    success = file != null && file.exists() && jarLoader.load(file.getAbsolutePath());
+                    success = file != null && file.exists() && jarLoader.load(file.getAbsolutePath(), trustedMain);
                 } catch (Throwable th) {
                     LOG.e("echo---jar Loader threw exception: " + th.getMessage());
                 }
@@ -602,13 +656,14 @@ public class ApiConfig {
         String[] urls = spider.split(";md5;");
         String jarUrl = urls[0];
         String md5 = urls.length > 1 ? urls[1].trim() : "";
+        final boolean trustedMain = isTrustedSelfHostedMainJar(jarUrl, md5);
         File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/csp/"+MD5.string2MD5(jarUrl)+".jar");
 
         if (!md5.isEmpty() || useCache) {
             boolean md5Ok = md5.isEmpty() || (cache.exists() && MD5.getFileMd5(cache).equalsIgnoreCase(md5));
             if (cache.exists() && md5Ok && (useCache || !md5.isEmpty())) {
                 if (cache.exists()) {
-                    loadJarAsync(cache, new JarLoadCallback() {
+                    loadJarAsync(cache, trustedMain, new JarLoadCallback() {
                         @Override
                         public void complete(boolean success) {
                             if (success) {
@@ -620,7 +675,7 @@ public class ApiConfig {
                     });
                     return;
                 }
-                if (jarLoader.load(cache.getAbsolutePath())) {
+                if (jarLoader.load(cache.getAbsolutePath(), trustedMain)) {
                     callback.success();
                 } else {
                     callback.error("md5缓存失效");
@@ -631,7 +686,7 @@ public class ApiConfig {
             if (Boolean.parseBoolean(jarCache) && cache.exists() && !FileUtils.isWeekAgo(cache)) {
                 LOG.i("echo-load jar jarCache:"+jarUrl);
                 if (cache.exists()) {
-                    loadJarAsync(cache, new JarLoadCallback() {
+                    loadJarAsync(cache, trustedMain, new JarLoadCallback() {
                         @Override
                         public void complete(boolean success) {
                             if (success) {
@@ -654,7 +709,7 @@ public class ApiConfig {
                     });
                     return;
                 }
-                if (jarLoader.load(cache.getAbsolutePath())) {
+                if (jarLoader.load(cache.getAbsolutePath(), trustedMain)) {
                     callback.success();
                     return;
                 }
@@ -679,7 +734,7 @@ public class ApiConfig {
             @Override
             public void complete(File file, String error) {
                 if (file != null && file.exists()) {
-                    loadJarAsync(file, new JarLoadCallback() {
+                    loadJarAsync(file, trustedMain, new JarLoadCallback() {
                         @Override
                         public void complete(boolean success) {
                             if (success) {
@@ -700,7 +755,7 @@ public class ApiConfig {
                 // G11: MD5 校验失败时禁止回退加载未验签旧缓存
                 boolean md5Failed = error != null && error.contains("MD5");
                 if (cache.exists() && !md5Failed && (md5.isEmpty() || MD5.getFileMd5(cache).equalsIgnoreCase(md5))) {
-                    loadJarAsync(cache, new JarLoadCallback() {
+                    loadJarAsync(cache, trustedMain, new JarLoadCallback() {
                         @Override
                         public void complete(boolean success) {
                             if (success) {
@@ -1669,10 +1724,11 @@ public class ApiConfig {
                 int eligibleCount = 0;
                 for (SourceBean source : sources) {
                     if (source == null || source.getType() != 3 || !source.isSearchable()) continue;
+                    if (isSlowRemoteScriptApi(source.getApi())) continue;
                     if (home != null && TextUtils.equals(home.getKey(), source.getKey())) continue;
                     // 同类 Spider 可能通过静态状态保存 ext，不能在后台预热时交替初始化。
                     if (sharedSpiderApis.contains(source.getJar() + "|" + source.getApi())) continue;
-                    if (eligibleCount >= 10) break;
+                    if (eligibleCount >= 5) break;
                     eligibleCount++;
                     String warmKey = source.getKey() + "|" + source.getApi() + "|" + source.getJar() + "|" + source.getExt();
                     synchronized (warmedSearchSpiderKeys) {

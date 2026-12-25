@@ -45,7 +45,9 @@ import com.github.tvbox.osc.ui.dialog.ParseSettingDialog;
 import com.github.tvbox.osc.ui.dialog.SearchRemoteTvDialog;
 import com.github.tvbox.osc.ui.dialog.SelectDialog;
 import com.github.tvbox.osc.ui.dialog.XWalkInitDialog;
+import com.github.tvbox.osc.util.AppUpdateChecker;
 import com.github.tvbox.osc.util.DanmuHelper;
+import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.FastClickCheckUtil;
 import com.github.tvbox.osc.util.FileUtils;
 import com.github.tvbox.osc.util.HawkConfig;
@@ -294,25 +296,32 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 tvReduceMotion.setChecked(enable);
             }
         });
-        findViewById(R.id.llParseWebVew).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                FastClickCheckUtil.check(v);
-                boolean useSystem = !Hawk.get(HawkConfig.PARSE_WEBVIEW, true);
-                Hawk.put(HawkConfig.PARSE_WEBVIEW, useSystem);
-                tvParseWebView.setText(Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView");
-                if (!useSystem) {
-                    ToastUtil.info(mContext, "注意: XWalkView只适用于部分低Android版本，Android5.0以上推荐使用系统自带", Toast.LENGTH_LONG);
-                    XWalkInitDialog dialog = new XWalkInitDialog(mContext);
-                    dialog.setOnListener(new XWalkInitDialog.OnListener() {
-                        @Override
-                        public void onchange() {
-                        }
-                    });
-                    dialog.show();
+        View llParseWebView = findViewById(R.id.llParseWebVew);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            Hawk.put(HawkConfig.PARSE_WEBVIEW, true);
+            tvParseWebView.setText("系统自带");
+            if (llParseWebView != null) llParseWebView.setVisibility(View.GONE);
+        } else {
+            llParseWebView.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    FastClickCheckUtil.check(v);
+                    boolean useSystem = !Hawk.get(HawkConfig.PARSE_WEBVIEW, true);
+                    Hawk.put(HawkConfig.PARSE_WEBVIEW, useSystem);
+                    tvParseWebView.setText(Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView");
+                    if (!useSystem) {
+                        ToastUtil.info(mContext, "注意: XWalkView只适用于部分低Android版本，Android5.0以上推荐使用系统自带", Toast.LENGTH_LONG);
+                        XWalkInitDialog dialog = new XWalkInitDialog(mContext);
+                        dialog.setOnListener(new XWalkInitDialog.OnListener() {
+                            @Override
+                            public void onchange() {
+                            }
+                        });
+                        dialog.show();
+                    }
                 }
-            }
-        });
+            });
+        }
         findViewById(R.id.llBackup).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -339,6 +348,23 @@ public class ModelSettingFragment extends BaseLazyFragment {
         });
         refreshParseSettingVisibility();
         refreshParseSettingSummary();
+        TextView tvCheckUpdate = findViewById(R.id.tvCheckUpdate);
+        if (tvCheckUpdate != null) {
+            String ver = DefaultConfig.getAppVersionName(mContext);
+            if (ver != null && !ver.isEmpty()) {
+                tvCheckUpdate.setText(ver);
+            }
+        }
+        View llCheckUpdate = findViewById(R.id.llCheckUpdate);
+        if (llCheckUpdate != null) {
+            llCheckUpdate.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    FastClickCheckUtil.check(v);
+                    AppUpdateChecker.checkForUpdate(mActivity);
+                }
+            });
+        }
         findViewById(R.id.llAbout).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

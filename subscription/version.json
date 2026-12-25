@@ -1,0 +1,8 @@
+{
+  "version_code": 202612251,
+  "version_name": "Ponyo-20261225-jx3.0.3",
+  "apk_url": "https://github.com/darkings/lat3ncy-tvbox/releases/latest",
+  "sha256": "c3ebe3a3471bc897776a16f6dea617c096e92f91966482eebff733311aeaef88",
+  "notes": "1. 修复自有托管 MD5 校验主 spider.jar 加载被拦截的问题\n2. 解除 JsLoader 全局锁竞争，将配置拉取与搜索预热解耦并延迟至首页就绪后\n3. 新增 api.ponyo.fun → jsDelivr 订阅容灾回退与设置页检查更新（OTA）\n4. 修复直播页静态引用泄漏、有界化 HLS 轮询线程池，Android 5.0+ 隐藏失效 XWalkView\n5. targetSdkVersion 升级至 30",
+  "force": false
+}

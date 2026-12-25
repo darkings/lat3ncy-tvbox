@@ -202,8 +202,16 @@ public class LivePlayActivity extends BaseActivity {
     private ArrayList<Integer> channelGroupPasswordConfirmed = new ArrayList<>();
 
 //EPG   by 龍
-    private static LiveChannelItem  channel_Name = null;
-    private static Hashtable<String, ArrayList<Epginfo>> hsEpg = new Hashtable<>();
+    private LiveChannelItem channel_Name = null;
+    private static final int MAX_EPG_CACHE_ENTRIES = 80;
+    private static final java.util.Map<String, ArrayList<Epginfo>> hsEpg = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, ArrayList<Epginfo>>(MAX_EPG_CACHE_ENTRIES, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, ArrayList<Epginfo>> eldest) {
+                    return size() > MAX_EPG_CACHE_ENTRIES;
+                }
+            }
+    );
     private CountDownTimer countDownTimer;
 //    private CountDownTimer countDownTimerRightTop;
     private View ll_right_top_loading;
@@ -1619,6 +1627,7 @@ public class LivePlayActivity extends BaseActivity {
             countDownTimer3.cancel();
             countDownTimer3 = null;
         }
+        channel_Name = null;
         if (context == this) {
             context = null;
         }

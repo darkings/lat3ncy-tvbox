@@ -43,11 +43,21 @@ public class JarLoader {
     // jar 是否含自杀/环境检测（load 时由 ProtectedInitJar 扫描得出），危险的 jar 不实例化任何 spider
     private final ConcurrentHashMap<String, Boolean> dangerousJars = new ConcurrentHashMap<>();
     private final ProtectedInitJar protectedInitJar = new ProtectedInitJar();
+    private volatile boolean trustedMainJar = false;
     private volatile String recent = MAIN_KEY;
 
     public boolean load(String cache) {
+        return load(cache, false);
+    }
+
+    public boolean load(String cache, boolean trustedMain) {
         boolean success = load(MAIN_KEY, new File(cache));
-        if (success) recent = MAIN_KEY;
+        if (success) {
+            trustedMainJar = trustedMain;
+            recent = MAIN_KEY;
+        } else {
+            trustedMainJar = false;
+        }
         return success;
     }
 
@@ -79,6 +89,7 @@ public class JarLoader {
         siteJarKeys.clear();
         aliases.clear();
         dangerousJars.clear();
+        trustedMainJar = false;
         recent = MAIN_KEY;
     }
 
@@ -237,12 +248,15 @@ public class JarLoader {
             if (!MAIN_KEY.equals(jaKey)) parseJar(jaKey, jar);
             // 危险 jar（含 killProcess 自杀/包名检测）不实例化 spider，避免搜索时触发 jar 代码自杀
             if (Boolean.TRUE.equals(dangerousJars.get(jaKey))) {
-                // 纯工具类（配置中心/本地视频）例外：自杀代码仅在 Init.init（已被
-                // ProtectedInitJar 拦截不执行），Config/LocalFile 类本身无任何自杀调用，放行
-                String clzName = className(api);
-                if (!"Config".equals(clzName) && !"LocalFile".equals(clzName)) {
-                    Log.i(TAG, "getSpider skip dangerous jar key=" + jaKey);
-                    return new SpiderNull();
+                // 自有托管并经 MD5 校验的 main spider.jar 已由 ProtectedInitJar 拦截 Init.init，允许实例化其站点类；
+                // 其他危险 jar 仅放行无自杀调用的纯工具类（Config/LocalFile）
+                boolean allowTrustedMain = MAIN_KEY.equals(jaKey) && trustedMainJar;
+                if (!allowTrustedMain) {
+                    String clzName = className(api);
+                    if (!"Config".equals(clzName) && !"LocalFile".equals(clzName)) {
+                        Log.i(TAG, "getSpider skip dangerous jar key=" + jaKey);
+                        return new SpiderNull();
+                    }
                 }
             }
             DexClassLoader loader = loaders.get(jaKey);

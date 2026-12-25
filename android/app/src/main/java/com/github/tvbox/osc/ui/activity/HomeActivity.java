@@ -121,6 +121,9 @@ public class HomeActivity extends BaseActivity {
     /** 顶栏左右键仅预览，不改变当前来源；确定键才提交。 */
     private SourceBean pendingHomeSource;
     private boolean homeSortLoading = false;
+    private int homeSortAutoRetryCount = 0;
+    private static final int HOME_SORT_MAX_AUTO_RETRY = 1;
+    private final Runnable warmSearchSpidersRunnable = this::warmSearchSpidersOnce;
     private boolean refreshHomeRec = false;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private long mExitTime = 0;
@@ -395,9 +398,14 @@ public class HomeActivity extends BaseActivity {
                 }
                 tvName.clearAnimation();
                 homeSortLoading = false;
+                homeSortAutoRetryCount = 0;
                 loadingSourceKey = null;
                 previousHomeName = null;
                 previousHomeSource = null;
+                if (!useCacheConfig && !searchSpiderWarmStarted) {
+                    mHandler.removeCallbacks(warmSearchSpidersRunnable);
+                    mHandler.postDelayed(warmSearchSpidersRunnable, 6000L);
+                }
             }
         });
         sourceViewModel.sortError.observe(this, new Observer<AbsSortXml>() {
@@ -409,6 +417,16 @@ public class HomeActivity extends BaseActivity {
                     return;
                 }
                 homeSortLoading = false;
+                if (previousHomeSource == null && homeSortAutoRetryCount < HOME_SORT_MAX_AUTO_RETRY) {
+                    homeSortAutoRetryCount++;
+                    LOG.i("echo-home sort auto retry #" + homeSortAutoRetryCount);
+                    mHandler.postDelayed(() -> {
+                        if (!isActivityUnavailable() && previousHomeSource == null && !homeSortLoading) {
+                            loadHomeSort(false);
+                        }
+                    }, 1200L);
+                    return;
+                }
                 tvName.clearAnimation();
                 showHomeErrorState();
                 pendingHomeSource = null;
@@ -452,6 +470,7 @@ public class HomeActivity extends BaseActivity {
         if (isActivityUnavailable()) return;
         dismissHomeDialogs();
         homeSortLoading = false;
+        homeSortAutoRetryCount = 0;
         loadingSourceKey = null;
         homeSortRequestSeq = 0;
         initData();
@@ -480,8 +499,6 @@ public class HomeActivity extends BaseActivity {
             if (getIntent().getBooleanExtra("force_live", false)) {
                 jumpActivity(LivePlayActivity.class);
             }
-            //爬虫预热 仅首次加载
-            if(!useCacheConfig)warmSearchSpidersOnce();
             return;
         }
         tvNameAnimation();
