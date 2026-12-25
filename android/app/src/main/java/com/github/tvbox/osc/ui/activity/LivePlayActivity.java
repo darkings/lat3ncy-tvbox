@@ -693,16 +693,25 @@ public class LivePlayActivity extends BaseActivity {
         return epgStringAddress != null && !epgStringAddress.trim().isEmpty();
     }
 
+    private volatile okhttp3.Call activeEpgCall = null;
+    private boolean progressBarListenersBound = false;
+
     private void requestEpg(String url, Date date, String channelNameReal, String finalEpgTagName, String savedEpgKey,
                             ArrayList<String> epgQueryNames, SimpleDateFormat timeFormat, int queryIndex) {
         okhttp3.OkHttpClient client = OkGoHelper.getDefaultClient();
         if (client == null) client = com.github.catvod.net.OkHttp.client();
-        client.newCall(new okhttp3.Request.Builder().url(url).build()).enqueue(new okhttp3.Callback() {
+        okhttp3.Call prev = activeEpgCall;
+        if (prev != null) prev.cancel();
+        okhttp3.Call call = client.newCall(new okhttp3.Request.Builder().url(url).build());
+        activeEpgCall = call;
+        call.enqueue(new okhttp3.Callback() {
             @Override
             public void onFailure(okhttp3.Call call, IOException e) {
+                if (call.isCanceled() || isFinishing() || isDestroyed()) return;
                 mHandler.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (isFinishing() || isDestroyed()) return;
                         onEpgRequestFailure(date, channelNameReal, finalEpgTagName, savedEpgKey, epgQueryNames, timeFormat, queryIndex);
                     }
                 });
@@ -710,11 +719,16 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void onResponse(okhttp3.Call call, okhttp3.Response response) throws IOException {
+                if (call.isCanceled() || isFinishing() || isDestroyed()) {
+                    response.close();
+                    return;
+                }
                 if (response.code() != 200) {
                     response.close();
                     mHandler.post(new Runnable() {
                         @Override
                         public void run() {
+                            if (isFinishing() || isDestroyed()) return;
                             onEpgRequestFailure(date, channelNameReal, finalEpgTagName, savedEpgKey, epgQueryNames, timeFormat, queryIndex);
                         }
                     });
@@ -726,9 +740,11 @@ public class LivePlayActivity extends BaseActivity {
                 } finally {
                     response.close();
                 }
+                if (call.isCanceled() || isFinishing() || isDestroyed()) return;
                 mHandler.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (isFinishing() || isDestroyed()) return;
                         onEpgRequestResponse(body, date, channelNameReal, finalEpgTagName, savedEpgKey, epgQueryNames, timeFormat, queryIndex);
                     }
                 });
@@ -1578,6 +1594,10 @@ public class LivePlayActivity extends BaseActivity {
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         super.onDestroy();
         OkGo.getInstance().cancelTag("live_list");
+        if (activeEpgCall != null) {
+            activeEpgCall.cancel();
+            activeEpgCall = null;
+        }
         Hawk.put(HawkConfig.PLAYER_IS_LIVE, false);
         com.github.tvbox.osc.util.HlsCacheProxy.clear();
         hideSwitchChannelSnapshot();
@@ -2704,7 +2724,6 @@ public class LivePlayActivity extends BaseActivity {
                         break;
                     case VideoView.STATE_PREPARED:
                         // 仅准备好不算真正出画。死源也会 PREPARED，随后马上 COMPLETED/ERROR
-                        hideSwitchChannelSnapshot();
                         if (resolutionInfoPending) {
                             resolutionInfoRetryCount = 0;
                             mHandler.removeCallbacks(mUpdateResolutionInfoRun);
@@ -3526,15 +3545,15 @@ public class LivePlayActivity extends BaseActivity {
                         });
                         return;
                     }
-                    liveChannelGroupList.clear();
-                    liveChannelGroupList.addAll(list);
-                    if (currentChannelGroupIndex < 0 || currentChannelGroupIndex >= liveChannelGroupList.size()) {
-                        currentChannelGroupIndex = 0;
-                    }
                     mHandler.post(new Runnable() {
                         @Override
                         public void run() {
                             if (isFinishing() || isDestroyed()) return;
+                            liveChannelGroupList.clear();
+                            liveChannelGroupList.addAll(list);
+                            if (currentChannelGroupIndex < 0 || currentChannelGroupIndex >= liveChannelGroupList.size()) {
+                                currentChannelGroupIndex = 0;
+                            }
                             LivePlayActivity.this.showSuccess();
                             initLiveState();
                         }
@@ -3571,6 +3590,7 @@ public class LivePlayActivity extends BaseActivity {
                         mHandler.post(new Runnable() {
                             @Override
                             public void run() {
+                                if (isFinishing() || isDestroyed()) return;
                                 setEmptyLiveChannelList();
                             }
                         });
@@ -3584,6 +3604,7 @@ public class LivePlayActivity extends BaseActivity {
                     mHandler.post(new Runnable() {
                         @Override
                         public void run() {
+                            if (isFinishing() || isDestroyed()) return;
                             LivePlayActivity.this.showSuccess();
                             initLiveState();
                         }
@@ -3755,7 +3776,11 @@ public class LivePlayActivity extends BaseActivity {
                 mHandler.postDelayed(mUpdateResolutionInfoRun, RESOLUTION_INFO_RETRY_DELAY);
             }
         } else {
-            showResolutionAfterChannelSwitch();
+            resolutionInfoPending = false;
+            if (tvResolution != null) {
+                tvResolution.setText("");
+                tvResolution.setVisibility(View.GONE);
+            }
         }
     }
 
@@ -3791,10 +3816,25 @@ public class LivePlayActivity extends BaseActivity {
 
     private void updateResolutionText(int width, int height) {
         resolutionInfoPending = false;
-        if (tvResolution != null) {
+        if (tvResolution == null) return;
+        if (!Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false)) {
             tvResolution.setText("");
             tvResolution.setVisibility(View.GONE);
+            return;
         }
+        String label;
+        if (height >= 2160) {
+            label = "4K · " + width + "×" + height;
+        } else if (height >= 1080) {
+            label = "1080P · " + width + "×" + height;
+        } else if (height >= 720) {
+            label = "720P · " + width + "×" + height;
+        } else {
+            label = width + "×" + height;
+        }
+        mHandler.removeCallbacks(mHideResolutionInfoRun);
+        tvResolution.setText(label);
+        tvResolution.setVisibility(View.VISIBLE);
     }
 
     private void retryOrHideResolutionInfo() {
@@ -3806,8 +3846,13 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     void showTime() {
-        mHandler.post(mUpdateTimeRun);
-        if (tvTime != null) tvTime.setVisibility(View.VISIBLE);
+        mHandler.removeCallbacks(mUpdateTimeRun);
+        if (Hawk.get(HawkConfig.LIVE_SHOW_TIME, false)) {
+            mHandler.post(mUpdateTimeRun);
+            if (tvTime != null) tvTime.setVisibility(View.VISIBLE);
+        } else {
+            if (tvTime != null) tvTime.setVisibility(View.GONE);
+        }
     }
 
     private Runnable mUpdateTimeRun = new Runnable() {
@@ -3822,13 +3867,21 @@ public class LivePlayActivity extends BaseActivity {
 
     private void showNetSpeed() {
         mHandler.removeCallbacks(mUpdateNetSpeedRun);
-        if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
+        if (Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, true)) {
+            mHandler.post(mUpdateNetSpeedRun);
+        } else {
+            if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
+        }
     }
 
     private Runnable mUpdateNetSpeedRun = new Runnable() {
         @Override
         public void run() {
-            if (mVideoView == null) return;
+            if (mVideoView == null || tvNetSpeed == null) return;
+            if (!Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, true)) {
+                tvNetSpeed.setVisibility(View.GONE);
+                return;
+            }
             String speed = PlayerHelper.getDisplaySpeedBps(mVideoView.getTcpSpeed(), false);
             tvNetSpeed.setText(speed);
             tvNetSpeed.setVisibility(TextUtils.isEmpty(speed) ? View.GONE : View.VISIBLE);
@@ -4125,86 +4178,89 @@ public class LivePlayActivity extends BaseActivity {
 
 
 
-        iv_play.setOnClickListener(new View.OnClickListener() {
+        if (!progressBarListenersBound) {
+            progressBarListenersBound = true;
+            iv_play.setOnClickListener(new View.OnClickListener() {
 
-            @Override
-            public void onClick(View arg0) {
-                if (mVideoView != null) mVideoView.start();
-                iv_play.setVisibility(View.INVISIBLE);
-                if (countDownTimer != null) countDownTimer.start();
-                if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
-                iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
-            }
-        });
-
-        iv_playpause.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View arg0) {
-                if (mVideoView != null && mVideoView.isPlaying()) {
-                    mVideoView.pause();
-                    if (countDownTimer != null) countDownTimer.cancel();
-                    iv_play.setVisibility(View.VISIBLE);
-                    iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
-                } else {
+                @Override
+                public void onClick(View arg0) {
                     if (mVideoView != null) mVideoView.start();
                     iv_play.setVisibility(View.INVISIBLE);
                     if (countDownTimer != null) countDownTimer.start();
                     if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
                     iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
                 }
-            }
-        });
-        sBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            });
 
-
-            @Override
-            public void onStopTrackingTouch(SeekBar arg0) {
-
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar arg0) {
-
-            }
-
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromuser) {
-                if (fromuser) {
-                    if (mVideoView != null) {
-                        mVideoView.seekTo(progress);
-                    }
-                    if (countDownTimer3 != null) {
-                        countDownTimer3.cancel();
-                        countDownTimer3.start();
-                    } else if (countDownTimer != null) {
-                        countDownTimer.cancel();
-                        countDownTimer.start();
+            iv_playpause.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View arg0) {
+                    if (mVideoView != null && mVideoView.isPlaying()) {
+                        mVideoView.pause();
+                        if (countDownTimer != null) countDownTimer.cancel();
+                        iv_play.setVisibility(View.VISIBLE);
+                        iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
+                    } else {
+                        if (mVideoView != null) mVideoView.start();
+                        iv_play.setVisibility(View.INVISIBLE);
+                        if (countDownTimer != null) countDownTimer.start();
+                        if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                        iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
                     }
                 }
-            }
-        });
-        sBar.setOnKeyListener(new View.OnKeyListener() {
-            @Override
-            public boolean onKey(View arg0, int keycode, KeyEvent event) {
-                if(event.getAction()==KeyEvent.ACTION_DOWN){
-                    if(keycode==KeyEvent.KEYCODE_DPAD_CENTER||keycode==KeyEvent.KEYCODE_ENTER){
-                        if (mVideoView != null && mVideoView.isPlaying()) {
-                            mVideoView.pause();
-                            if (countDownTimer != null) countDownTimer.cancel();
-                            iv_play.setVisibility(View.VISIBLE);
-                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
-                        } else {
-                            if (mVideoView != null) mVideoView.start();
-                            iv_play.setVisibility(View.INVISIBLE);
-                            if (countDownTimer != null) countDownTimer.start();
-                            if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
-                            iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
+            });
+            sBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+
+
+                @Override
+                public void onStopTrackingTouch(SeekBar arg0) {
+
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar arg0) {
+
+                }
+
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromuser) {
+                    if (fromuser) {
+                        if (mVideoView != null) {
+                            mVideoView.seekTo(progress);
+                        }
+                        if (countDownTimer3 != null) {
+                            countDownTimer3.cancel();
+                            countDownTimer3.start();
+                        } else if (countDownTimer != null) {
+                            countDownTimer.cancel();
+                            countDownTimer.start();
                         }
                     }
                 }
-                return false;
-            }
-        });
+            });
+            sBar.setOnKeyListener(new View.OnKeyListener() {
+                @Override
+                public boolean onKey(View arg0, int keycode, KeyEvent event) {
+                    if(event.getAction()==KeyEvent.ACTION_DOWN){
+                        if(keycode==KeyEvent.KEYCODE_DPAD_CENTER||keycode==KeyEvent.KEYCODE_ENTER){
+                            if (mVideoView != null && mVideoView.isPlaying()) {
+                                mVideoView.pause();
+                                if (countDownTimer != null) countDownTimer.cancel();
+                                iv_play.setVisibility(View.VISIBLE);
+                                iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_play));
+                            } else {
+                                if (mVideoView != null) mVideoView.start();
+                                iv_play.setVisibility(View.INVISIBLE);
+                                if (countDownTimer != null) countDownTimer.start();
+                                if (countDownTimer3 != null) { countDownTimer3.cancel(); countDownTimer3.start(); }
+                                iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.this, R.drawable.icon_pause));
+                            }
+                        }
+                    }
+                    return false;
+                }
+            });
+        }
         if(mVideoView.isPlaying()){
             iv_play.setVisibility(View.INVISIBLE);
  iv_playpause.setBackground(ContextCompat.getDrawable(LivePlayActivity.context, R.drawable.icon_pause));

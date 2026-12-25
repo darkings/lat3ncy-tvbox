@@ -1507,12 +1507,15 @@ public class DetailActivity extends BaseActivity {
     }
 
     private String searchTitle = "";
+    private String quickSearchToken = "";
+    private QuickSearchDialog quickSearchDialog = null;
     private boolean hadQuickStart = false;
     private final List<Movie.Video> quickSearchData = new ArrayList<>();
     private final List<String> quickSearchWord = new ArrayList<>();
     private ExecutorService searchExecutorService = null;
 
     private void switchSearchWord(String word) {
+        quickSearchToken = java.util.UUID.randomUUID().toString();
         OkGo.getInstance().cancelTag("quick_search");
         quickSearchData.clear();
         searchTitle = word;
@@ -1524,6 +1527,7 @@ public class DetailActivity extends BaseActivity {
         if (hadQuickStart)
             return;
         hadQuickStart = true;
+        quickSearchToken = java.util.UUID.randomUUID().toString();
         OkGo.getInstance().cancelTag("quick_search");
         quickSearchWord.clear();
         searchTitle = (mVideo != null && !TextUtils.isEmpty(mVideo.name)) ? mVideo.name : vod_name;
@@ -1593,18 +1597,25 @@ public class DetailActivity extends BaseActivity {
             }
             siteKey.add(bean.getKey());
         }
+        final String token = quickSearchToken;
         for (String key : siteKey) {
             searchExecutorService.execute(new Runnable() {
                 @Override
                 public void run() {
-                    sourceViewModel.getQuickSearch(key, searchTitle);
+                    sourceViewModel.getQuickSearch(key, searchTitle, token);
                 }
             });
         }
     }
 
     private void searchData(AbsXml absXml) {
-        if (absXml != null && absXml.movie != null && absXml.movie.videoList != null && absXml.movie.videoList.size() > 0) {
+        if (absXml == null) return;
+        if (!TextUtils.isEmpty(quickSearchToken)
+                && !TextUtils.isEmpty(absXml.searchToken)
+                && !TextUtils.equals(quickSearchToken, absXml.searchToken)) {
+            return;
+        }
+        if (absXml.movie != null && absXml.movie.videoList != null && absXml.movie.videoList.size() > 0) {
             List<Movie.Video> data = new ArrayList<>();
             for (Movie.Video video : absXml.movie.videoList) {
                 if (video == null) continue;
@@ -1819,6 +1830,13 @@ public class DetailActivity extends BaseActivity {
         OkGo.getInstance().cancelTag("fenci");
         OkGo.getInstance().cancelTag("detail");
         OkGo.getInstance().cancelTag("quick_search");
+        if (quickSearchDialog != null) {
+            try {
+                if (quickSearchDialog.isShowing()) quickSearchDialog.dismiss();
+            } catch (Throwable ignored) {
+            }
+            quickSearchDialog = null;
+        }
         // 必须在 super.onDestroy() 之前移除 PlayFragment，避免 FragmentManager has been destroyed 崩溃
         releasePlayFragment();
         EventBus.getDefault().unregister(this);
@@ -2118,10 +2136,17 @@ public class DetailActivity extends BaseActivity {
         final boolean wasPreviewPlaying = showPreview && playFragment != null
                 && playFragment.getPlayer() != null && playFragment.getPlayer().isPlaying();
         startQuickSearch();
-        QuickSearchDialog quickSearchDialog = new QuickSearchDialog(DetailActivity.this);
+        if (quickSearchDialog != null && quickSearchDialog.isShowing()) {
+            try {
+                quickSearchDialog.dismiss();
+            } catch (Throwable ignored) {
+            }
+        }
+        final QuickSearchDialog dialogRef = new QuickSearchDialog(DetailActivity.this);
+        quickSearchDialog = dialogRef;
         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_QUICK_SEARCH, quickSearchData));
         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_QUICK_SEARCH_WORD, quickSearchWord));
-        quickSearchDialog.show();
+        dialogRef.show();
         if (pauseRunnable != null && pauseRunnable.size() > 0) {
             searchExecutorService = Executors.newFixedThreadPool(5);
             for (Runnable runnable : pauseRunnable) {
@@ -2130,9 +2155,12 @@ public class DetailActivity extends BaseActivity {
             pauseRunnable.clear();
             pauseRunnable = null;
         }
-        quickSearchDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+        dialogRef.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override
             public void onDismiss(DialogInterface dialog) {
+                if (quickSearchDialog == dialogRef) {
+                    quickSearchDialog = null;
+                }
                 try {
                     if (searchExecutorService != null) {
                         pauseRunnable = searchExecutorService.shutdownNow();

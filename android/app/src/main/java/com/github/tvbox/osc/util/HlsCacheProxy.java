@@ -6,7 +6,6 @@ import com.github.catvod.net.OkHttp;
 import com.orhanobut.hawk.Hawk;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -73,8 +72,11 @@ public class HlsCacheProxy {
     private static final ConcurrentHashMap<String, String> liveRawPlaylists = new ConcurrentHashMap<>();
     // 分片地址 -> 所在播放列表地址 + 序号（用于预取后续分片）
     private static final ConcurrentHashMap<String, SegRef> segIndex = new ConcurrentHashMap<>();
+    // 播放列表地址 -> 请求头（ua/referer/origin/cookie），供后台预取 fetchAndCache 复用
+    private static final ConcurrentHashMap<String, Map<String, String>> playlistHeaders = new ConcurrentHashMap<>();
     // 已入缓存的文件（分片地址 -> 缓存文件）
     private static final ConcurrentHashMap<String, File> cacheIndex = new ConcurrentHashMap<>();
+    private static volatile boolean cacheDirInitialized = false;
     // 正在下载的分片（去重：同一分片不重复提交下载）
     private static final Set<String> downloading = ConcurrentHashMap.newKeySet();
     // 每个直播播放列表钉死的起播分片，刷新列表时不能跟着直播边缘跑
@@ -287,6 +289,15 @@ public class HlsCacheProxy {
             }
         }
         if (!segs.isEmpty()) {
+            // 记录本播放列表的请求头，供后台预取 fetchAndCache() 透传 Referer/Cookie/Origin/UA
+            if (params != null && !params.isEmpty()) {
+                Map<String, String> hdrs = new java.util.HashMap<>();
+                for (String k : new String[]{"ua", "referer", "origin", "cookie"}) {
+                    String val = params.get(k);
+                    if (!TextUtils.isEmpty(val)) hdrs.put(k, val);
+                }
+                if (!hdrs.isEmpty()) playlistHeaders.put(baseUrl, hdrs);
+            }
             // 本播放列表的分片顺序记录下来，供后续分片请求触发预取
             playlists.put(baseUrl, segs);
             for (int i = 0; i < segs.size(); i++) {
@@ -749,10 +760,25 @@ public class HlsCacheProxy {
 
     private static InputStream streamAndCache(final Response resp, final String url) {
         final InputStream in = resp.body().byteStream();
-        final ByteArrayOutputStream acc = new ByteArrayOutputStream();
+        final File dir = cacheDir();
+        final String baseName = MD5.string2MD5(url);
+        final File tmpFile = dir == null ? null : new File(dir, baseName + ".stream.tmp");
+        final File targetFile = dir == null ? null : new File(dir, baseName + ".ts");
+        FileOutputStream tmpOutInit = null;
+        if (tmpFile != null) {
+            try {
+                if (tmpFile.exists()) tmpFile.delete();
+                tmpOutInit = new FileOutputStream(tmpFile);
+            } catch (Throwable ignored) {
+                tmpOutInit = null;
+            }
+        }
+        final FileOutputStream tmpOut = tmpOutInit;
         downloading.add(url);
         return new InputStream() {
             private boolean done;
+            private boolean cacheFailed = (tmpOut == null);
+            private long writtenBytes = 0L;
 
             @Override
             public int read() throws IOException {
@@ -763,13 +789,25 @@ public class HlsCacheProxy {
 
             @Override
             public int read(byte[] b, int off, int len) throws IOException {
-                int n = in.read(b, off, len);
-                if (n > 0) {
-                    acc.write(b, off, n);
-                } else if (n < 0) {
-                    finish(true);
+                try {
+                    int n = in.read(b, off, len);
+                    if (n > 0) {
+                        if (!cacheFailed && tmpOut != null) {
+                            try {
+                                tmpOut.write(b, off, n);
+                                writtenBytes += n;
+                            } catch (Throwable ignored) {
+                                cacheFailed = true;
+                            }
+                        }
+                    } else if (n < 0) {
+                        finish(true);
+                    }
+                    return n;
+                } catch (IOException e) {
+                    finish(false);
+                    throw e;
                 }
-                return n;
             }
 
             @Override
@@ -788,8 +826,48 @@ public class HlsCacheProxy {
                     resp.close();
                 } catch (Throwable ignored) {
                 }
-                if (complete) writeCache(url, acc.toByteArray());
-                downloading.remove(url);
+                if (tmpOut != null) {
+                    try {
+                        if (complete && !cacheFailed && writtenBytes > 0) tmpOut.flush();
+                    } catch (Throwable ignored) {
+                        cacheFailed = true;
+                    }
+                    try {
+                        tmpOut.close();
+                    } catch (Throwable ignored) {
+                        cacheFailed = true;
+                    }
+                }
+                try {
+                    if (complete && !cacheFailed && writtenBytes > 0 && tmpFile != null && targetFile != null && dir != null) {
+                        synchronized (HlsCacheProxy.class) {
+                            if (!cacheIndex.containsKey(url)) {
+                                if (targetFile.exists()) {
+                                    long oldLen = targetFile.length();
+                                    if (targetFile.delete()) cacheBytes = Math.max(0L, cacheBytes - oldLen);
+                                }
+                                if (tmpFile.renameTo(targetFile)) {
+                                    cacheIndex.put(url, targetFile);
+                                    cacheBytes += writtenBytes;
+                                    evictIfNeeded(dir);
+                                    clearFailCount(url);
+                                } else {
+                                    tmpFile.delete();
+                                }
+                            } else {
+                                tmpFile.delete();
+                            }
+                        }
+                    } else if (tmpFile != null && tmpFile.exists()) {
+                        tmpFile.delete();
+                    }
+                } catch (Throwable ignored) {
+                    if (tmpFile != null && tmpFile.exists()) {
+                        try { tmpFile.delete(); } catch (Throwable ignored2) {}
+                    }
+                } finally {
+                    downloading.remove(url);
+                }
             }
         };
     }
@@ -843,7 +921,10 @@ public class HlsCacheProxy {
                             clearFailCount(url);
                             return;
                         }
-                        Request.Builder rb = new Request.Builder().url(url).header("User-Agent", UA);
+                        Request.Builder rb = new Request.Builder().url(url);
+                        SegRef ref = segIndex.get(url);
+                        Map<String, String> hdrs = ref == null ? null : playlistHeaders.get(ref.playlist);
+                        applyHeaders(rb, hdrs);
                         if (retry > 0) LOG.i("echo-hls-prefetch-retry-" + retry + " " + url.substring(url.lastIndexOf('/') + 1));
                         else LOG.i("echo-hls-prefetch " + url.substring(url.lastIndexOf('/') + 1));
                         try (Response resp = OkHttp.client(SEGMENT_TIMEOUT_MS).newCall(rb.build()).execute()) {
@@ -880,13 +961,49 @@ public class HlsCacheProxy {
         return null;
     }
 
+    private static File cacheDir() {
+        try {
+            File dir = new File(FileUtils.getCachePath() + "/hls/");
+            if (!dir.exists()) dir.mkdirs();
+            if (!cacheDirInitialized) {
+                synchronized (HlsCacheProxy.class) {
+                    if (!cacheDirInitialized) {
+                        long total = 0L;
+                        File[] files = dir.listFiles();
+                        if (files != null) {
+                            for (File f : files) {
+                                if (f == null || !f.isFile()) continue;
+                                String name = f.getName();
+                                if (name.endsWith(".tmp")) {
+                                    try { f.delete(); } catch (Throwable ignored) {}
+                                } else if (name.endsWith(".ts")) {
+                                    total += f.length();
+                                }
+                            }
+                        }
+                        cacheBytes = total;
+                        cacheDirInitialized = true;
+                        evictIfNeeded(dir);
+                    }
+                }
+            }
+            return dir;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static synchronized void writeCache(String url, byte[] data) {
         if (data == null || data.length == 0) return;
         if (cacheIndex.containsKey(url)) return;
         try {
-            File dir = new File(FileUtils.getCachePath() + "/hls/");
-            if (!dir.exists()) dir.mkdirs();
+            File dir = cacheDir();
+            if (dir == null) return;
             File f = new File(dir, MD5.string2MD5(url) + ".ts");
+            if (f.exists()) {
+                long oldLen = f.length();
+                if (f.delete()) cacheBytes = Math.max(0L, cacheBytes - oldLen);
+            }
             try (FileOutputStream out = new FileOutputStream(f)) {
                 out.write(data);
                 out.flush();
@@ -921,6 +1038,7 @@ public class HlsCacheProxy {
         activePollFuture = null;
         polling.clear();
         playlists.clear();
+        playlistHeaders.clear();
         segIndex.clear();
         cacheIndex.clear();
         livePins.clear();

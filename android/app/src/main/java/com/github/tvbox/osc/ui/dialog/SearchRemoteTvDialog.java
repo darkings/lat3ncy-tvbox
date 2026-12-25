@@ -58,15 +58,11 @@ public class SearchRemoteTvDialog extends BaseDialog{
         if (!found) {
             // 未找到设备：在搜索对话框内显示结果文案（不依赖系统 Toast，避免被吞），
             // 1.5s 后自动关闭；不再弹 EmptyCallback 面板（无设备可点，面板无意义）
-            if (ModelSettingFragment.loadingSearchRemoteTvDialog != null) {
-                ModelSettingFragment.loadingSearchRemoteTvDialog.showResult("未找到附近TVBox");
-                ModelSettingFragment.loadingSearchRemoteTvDialog.dismissDelayed(1500);
-            }
+            showResult("未找到附近TVBox");
+            dismissDelayed(1500);
             return;
         }
-        if (ModelSettingFragment.loadingSearchRemoteTvDialog != null) {
-            ModelSettingFragment.loadingSearchRemoteTvDialog.dismiss();
-        }
+        dismiss();
         if (ModelSettingFragment.remoteTvHostList == null) {
             return;
         }

@@ -164,6 +164,16 @@ public class LivePlayerManager {
         }
         PlayerHelper.updateCfg(videoView, playerConfig);
 
+        try {
+            int pl = playerConfig.getInt("pl");
+            String ijk = playerConfig.getString("ijk");
+            defaultPlayerConfig.put("pl", pl);
+            defaultPlayerConfig.put("ijk", ijk);
+            Hawk.put(HawkConfig.LIVE_PLAY_TYPE, pl);
+        } catch (JSONException e) {
+            e.printStackTrace();
+        }
+
         if (playerConfig.toString().equals(defaultPlayerConfig.toString()))
             Hawk.delete(channelName);
         else

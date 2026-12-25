@@ -203,6 +203,13 @@ public class FileUtils {
         } catch (Exception e) {
             e.printStackTrace();
         }
+        try {
+            HlsCacheProxy.clear();
+            File hlsCacheDir = new File(getCachePath() + "/hls/");
+            if (hlsCacheDir.exists()) cleanDirectory(hlsCacheDir);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     public static void clearSpiderCacheFiles() {

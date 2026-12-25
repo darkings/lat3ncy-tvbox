@@ -352,10 +352,11 @@ public class ModelSettingFragment extends BaseLazyFragment {
             public void onClick(View v) {
                 FastClickCheckUtil.check(v);
                 if (!ApiConfig.get().wallpaper.isEmpty())
-                    OkGo.<File>get(ApiConfig.get().wallpaper).execute(new FileCallback(requireActivity().getFilesDir().getAbsolutePath(), "wp") {
+                    OkGo.<File>get(ApiConfig.get().wallpaper).tag("wp_download").execute(new FileCallback(requireActivity().getFilesDir().getAbsolutePath(), "wp") {
                         @Override
                         public void onSuccess(Response<File> response) {
-                            ((BaseActivity) requireActivity()).changeWallpaper(true);
+                            if (!isAdded() || getActivity() == null || getActivity().isFinishing()) return;
+                            ((BaseActivity) getActivity()).changeWallpaper(true);
                         }
 
                         @Override
@@ -934,16 +935,22 @@ public class ModelSettingFragment extends BaseLazyFragment {
             @Override
             public void onClick(View view) {
                 FastClickCheckUtil.check(view);
-                loadingSearchRemoteTvDialog = new SearchRemoteTvDialog(mActivity);
-                EventBus.getDefault().register(loadingSearchRemoteTvDialog);
-                loadingSearchRemoteTvDialog.setTip("搜索附近TVBox");
-                loadingSearchRemoteTvDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                final SearchRemoteTvDialog dialog = new SearchRemoteTvDialog(mActivity);
+                loadingSearchRemoteTvDialog = dialog;
+                EventBus.getDefault().register(dialog);
+                dialog.setTip("搜索附近TVBox");
+                dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
                     @Override
                     public void onDismiss(DialogInterface dialogInterface) {
-                        EventBus.getDefault().unregister(loadingSearchRemoteTvDialog);
+                        if (EventBus.getDefault().isRegistered(dialog)) {
+                            EventBus.getDefault().unregister(dialog);
+                        }
+                        if (loadingSearchRemoteTvDialog == dialog) {
+                            loadingSearchRemoteTvDialog = null;
+                        }
                     }
                 });
-                loadingSearchRemoteTvDialog.show();
+                dialog.show();
 
                 RemoteTVBox tv = new RemoteTVBox();
                 remoteTvHostList = new ArrayList<>();
@@ -1389,7 +1396,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
     }
 
 
-    public static SearchRemoteTvDialog loadingSearchRemoteTvDialog;
+    private SearchRemoteTvDialog loadingSearchRemoteTvDialog;
     public static List<String> remoteTvHostList;
     public static boolean foundRemoteTv;
 
@@ -1397,6 +1404,19 @@ public class ModelSettingFragment extends BaseLazyFragment {
 
     @Override
     public void onDestroyView() {
+        OkGo.getInstance().cancelTag("wp_download");
+        if (loadingSearchRemoteTvDialog != null) {
+            try {
+                if (loadingSearchRemoteTvDialog.isShowing()) {
+                    loadingSearchRemoteTvDialog.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
+            if (EventBus.getDefault().isRegistered(loadingSearchRemoteTvDialog)) {
+                EventBus.getDefault().unregister(loadingSearchRemoteTvDialog);
+            }
+            loadingSearchRemoteTvDialog = null;
+        }
         uiHandler.removeCallbacksAndMessages(null);
         if (rootView != null && focusMemoryListener != null
                 && rootView.getViewTreeObserver().isAlive()) {
