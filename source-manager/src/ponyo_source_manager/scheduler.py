@@ -357,21 +357,24 @@ def run_quick(
         recorder,
     )
 
-    results["scan_security"] = _run_subprocess(
-        [
-            sys.executable,
-            "-m",
-            "ponyo_source_manager.probes.scan_security",
-            "--db",
-            db_path,
-            "--scope",
-            "active",
-            "--report",
-            str(REPORT_DIR / "security-report.json"),
-        ],
-        "scan_security",
-        recorder,
-    )
+    # scan_security_full 已在每日 deep 阶段运行；quick 默认跳过以将耗时控制在 ~30 分钟内，
+    # 避免 4 时段调度重叠。如需手动开启可设置 PONYO_QUICK_SCAN_SECURITY=1。
+    if os.getenv("PONYO_QUICK_SCAN_SECURITY", "").strip().lower() in ("1", "true", "yes"):
+        results["scan_security"] = _run_subprocess(
+            [
+                sys.executable,
+                "-m",
+                "ponyo_source_manager.probes.scan_security",
+                "--db",
+                db_path,
+                "--scope",
+                "active",
+                "--report",
+                str(REPORT_DIR / "security-report.json"),
+            ],
+            "scan_security",
+            recorder,
+        )
 
     return {"phase": "quick", "timeslot": timeslot, "results": results}
 
@@ -733,6 +736,8 @@ def generate_crontab(db_path: str, python: str = None) -> str:
         f"0 19 * * * cd {PONYO_ROOT} && {python_exe} -u scripts/aggregate_live.py --workers 16 --max-keep 3 >> {LOG_DIR}/aggregate-live.log 2>&1",
         "# 5. 每日订阅发布（10:30 CST）",
         f"30 10 * * * cd {PONYO_ROOT} && {python_exe} scripts/daily_publish.py --push >> /var/log/ponyo-sub-publish.log 2>&1",
+        "# 6. 解析器测速刷新（每周三/周日 05:30 CST）",
+        f"30 5 * * 0,3 cd {PONYO_ROOT} && PONYO_ROOT={PONYO_ROOT} {python_exe} -u scripts/refresh_parsers.py >> {LOG_DIR}/refresh-parsers.log 2>&1",
         "# END PONYO MANAGED",
     ]
     return "\n".join(lines) + "\n"

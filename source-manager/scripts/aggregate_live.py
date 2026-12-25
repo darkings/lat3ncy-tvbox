@@ -428,6 +428,50 @@ def content_fingerprint(playlist_text: str) -> str:
     return ""
 
 
+# 稳定官方国内 CDN 域名白名单：优先作为首台和首选线路
+OFFICIAL_CDN_HOSTS = (
+    "bestv.cn",
+    "hebtv.com",
+    "hljtv.com",
+    "zohi.tv",
+    "cctv.cn",
+    "voc.com.cn",
+    "yunshicloud.com",
+    "fengshows.cn",
+)
+
+_IPV4_HOST_RE = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")
+
+
+def is_official_cdn(url: str) -> bool:
+    """判断直播 URL 主机是否属于稳定官方国内 CDN。"""
+    try:
+        host = (urlparse(str(url or "")).hostname or "").lower().strip(".")
+    except Exception:
+        return False
+    if not host:
+        return False
+    return any(host == d or host.endswith("." + d) for d in OFFICIAL_CDN_HOSTS)
+
+
+def _is_raw_ip_or_relay_stream(url: str) -> bool:
+    """识别裸 IP 或常见 IPTV 中转端口/路径流（易抖动，需二次连续探测防抖）。"""
+    raw = str(url or "")
+    try:
+        parsed = urlparse(raw)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+    except Exception:
+        return False
+    if _IPV4_HOST_RE.fullmatch(host):
+        return True
+    if port in (9901, 35455, 9977):
+        return True
+    if "/tsfile/live/" in raw or "key=txiptv" in raw:
+        return True
+    return False
+
+
 def is_trusted_host(url: str) -> bool:
     """URL 的主机（域名或IP）是否在可信白名单中（屏蔽域名优先拒绝）。"""
     if _is_blocked_live_host(url):
@@ -607,7 +651,8 @@ def _probe_segment_realtime_ok(
 def probe_route(url: str, extinf: str, timeout: int = 8,
                 ffprobe_timeout: int = 6,
                 max_latency_ms: int = 5000,
-                host_tracker: HostFailTracker | None = None) -> dict | None:
+                host_tracker: HostFailTracker | None = None,
+                stability_sleep: float = 1.0) -> dict | None:
     """测单条线路：verified（服务器可播）或 candidate（403但可信域名）。"""
     if _is_blocked_live_host(url) or _is_static_vod_url(url):
         return None
@@ -621,9 +666,9 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
     if ok and max_latency_ms > 0 and latency > int(max_latency_ms * 1.5):
         return None
 
+    target_url = (res.get("sniffed_url") or url) if ok else url
     # 拒绝伪装成 php/api 的静态 MP4 或非直播流（如 hnws4k 返回 video/mp4 ftypisom）
     if ok:
-        target_url = res.get("sniffed_url") or url
         stream_ok, _reason = _probe_stream_header(target_url, timeout=5)
         if not stream_ok:
             return None
@@ -643,6 +688,25 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
                 tier = parse_m3u8_resolution(playlist_text)
         except Exception:
             playlist_text = ""
+
+        # 裸 IP / :9901 中转流二次连续探测防抖，剔除偶发超时节点
+        if _is_raw_ip_or_relay_stream(target_url) and not is_official_cdn(target_url):
+            if stability_sleep > 0:
+                time.sleep(stability_sleep)
+            stream_ok2, _reason2 = _probe_stream_header(target_url, timeout=5)
+            if not stream_ok2:
+                return None
+            if "#EXTM3U" in playlist_text:
+                try:
+                    playlist_text2 = net.fetch_text(url, timeout=5, limiter=None) or ""
+                except Exception:
+                    return None
+                if not playlist_text2:
+                    return None
+                seg_ok2, _seg_reason2 = _probe_segment_realtime_ok(url, playlist_text2, timeout=6.0)
+                if not seg_ok2:
+                    return None
+
     if tier is None:
         tier = res_from_text(extinf + " " + url)
     if tier is None and ok:
@@ -660,6 +724,7 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
             "res_label": tier_label(tier),
             "status": status,
             "sniffed_url": sniffed_url,
+            "official_cdn": is_official_cdn(target_url),
             "fingerprint": content_fingerprint(playlist_text),
         }
 
@@ -675,6 +740,7 @@ def probe_route(url: str, extinf: str, timeout: int = 8,
             "res_tier": tier or RES_TIER["720"],
             "res_label": tier_label(tier),
             "status": "relay" if relay else "candidate",
+            "official_cdn": is_official_cdn(url),
             "fingerprint": "",
         }
 
@@ -801,10 +867,11 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
             return None
 
     def sort_key(r: dict) -> tuple:
-        # verified 直连最优先；sniffed(网页嗅探,播放器直放易失败)其次；candidate 最后
+        # verified 直连最优先；官方国内 CDN 优先于中转 IP；sniffed 其次；candidate 最后
         status_rank = {"verified": 0, "sniffed": 1, "candidate": 2, "relay": 3}.get(r["status"], 2)
+        official_rank = 0 if (r["status"] == "verified" and r.get("official_cdn")) else 1
         slow_penalty = 1 if (max_latency_ms > 0 and r["latency_ms"] > max_latency_ms) else 0
-        return (status_rank, slow_penalty, -r["res_tier"], r["latency_ms"])
+        return (status_rank, official_rank, slow_penalty, -r["res_tier"], r["latency_ms"])
 
     results.sort(key=sort_key)
 
@@ -882,6 +949,7 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
         "best_res": best["res_label"],
         "best_latency_ms": best["latency_ms"],
         "best_status": best["status"],
+        "best_official_cdn": bool(best.get("official_cdn")),
         "tested": len(uniq),
         "total_routes": len(routes),
         "playable": len(results),
@@ -889,6 +957,28 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
         "candidate": len(results) - verified_count - relay_count,
         "relay": relay_count,
     }
+
+
+def order_channels(
+    built: list[dict],
+    default_channels: list[str] = DEFAULT_CHANNELS,
+) -> list[dict]:
+    """排序聚合频道：稳定低延迟的官方国内 CDN 排首位，避免默认打开抖动中转。"""
+    order = {name: idx for idx, name in enumerate(default_channels)}
+
+    def _key(c: dict) -> tuple:
+        status = c.get("best_status")
+        is_official = bool(c.get("best_official_cdn"))
+        latency = int(c.get("best_latency_ms") or 9999)
+        if status == "verified" and is_official and latency <= 2500:
+            tier = 0
+        elif status == "verified":
+            tier = 1
+        else:
+            tier = 2
+        return (tier, order.get(c.get("channel"), 999))
+
+    return sorted(built, key=_key)
 
 
 def render_m3u(channels: list[dict], epg_url: str) -> str:
@@ -984,8 +1074,7 @@ def main() -> None:
         else:
             print(f"  [{i}/{len(target_set)}] {norm}: 全部不可用")
 
-    order = {name: idx for idx, name in enumerate(DEFAULT_CHANNELS)}
-    built.sort(key=lambda c: order.get(c["channel"], 999))
+    built = order_channels(built)
 
     m3u_text = render_m3u(built, args.epg)
     out_path.parent.mkdir(parents=True, exist_ok=True)

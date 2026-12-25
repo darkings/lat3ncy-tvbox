@@ -288,17 +288,19 @@ def run_promote_demote(db_path: str, *, report_path: str | None = None,
     daily_changes = get_daily_change_count(con, today)
     remaining = MAX_DAILY_CHANGES - daily_changes
 
-    fps = [r[0] for r in con.execute(
-        "SELECT DISTINCT fingerprint FROM norm_source").fetchall()]
+    total_fps = con.execute(
+        "SELECT COUNT(DISTINCT fingerprint) FROM norm_source"
+    ).fetchone()[0]
 
     actions = []
     just_demoted: set[str] = set()
 
-    # 先评估淘汰（高危安全淘汰直接入 deny 且不受日配额节流）
-    for fp in fps:
-        state = get_current_state(con, fp)
-        if state != "allow":
-            continue
+    # 先评估淘汰（仅查 allow 源；高危安全淘汰直接入 deny 且不受日配额节流）
+    allow_fps = [
+        r[0]
+        for r in con.execute("SELECT fingerprint FROM list_state WHERE state='allow'").fetchall()
+    ]
+    for fp in allow_fps:
         result = evaluate_demotion(con, fp)
         if result["action"] == "demote":
             is_sec = bool(result.get("security"))
@@ -313,28 +315,26 @@ def run_promote_demote(db_path: str, *, report_path: str | None = None,
             if not is_sec:
                 remaining -= 1
 
-    # 按最新评分降序排列候选源，确保高分源优先获得每日晋级配额；
+    # 仅评估最新评分通过硬性条件(hard_pass=1)的 candidate 源，按总分降序；
     # 排除本轮刚被降级的源，防止同轮「降级 -> 立刻重新晋级」振荡。
-    latest_scores = {
-        r[0]: float(r[1] or 0.0)
+    candidates = [
+        r[0]
         for r in con.execute(
-            "SELECT fingerprint, total_score FROM score_snapshot "
-            "WHERE id IN (SELECT MAX(id) FROM score_snapshot GROUP BY fingerprint)"
+            "SELECT s.fingerprint "
+            "FROM score_snapshot s "
+            "LEFT JOIN list_state ls ON ls.fingerprint = s.fingerprint "
+            "WHERE s.id IN (SELECT MAX(id) FROM score_snapshot GROUP BY fingerprint) "
+            "  AND s.hard_pass = 1 "
+            "  AND COALESCE(ls.state, 'candidate') = 'candidate' "
+            "ORDER BY s.total_score DESC"
         ).fetchall()
-    }
-    candidates = sorted(
-        (fp for fp in fps if fp not in just_demoted),
-        key=lambda fp: latest_scores.get(fp, 0.0),
-        reverse=True,
-    )
+        if r[0] not in just_demoted
+    ]
 
     # 再评估晋级
     for fp in candidates:
         if remaining <= 0:
             break
-        state = get_current_state(con, fp)
-        if state != "candidate":
-            continue
         result = evaluate_promotion(con, fp)
         if result["action"] == "promote":
             _set_state(con, fp, "allow", result["reason"], now)
@@ -355,7 +355,7 @@ def run_promote_demote(db_path: str, *, report_path: str | None = None,
     con.commit()
 
     summary = {
-        "evaluated": len(fps),
+        "evaluated": total_fps,
         "promoted": sum(1 for a in actions if a["action"] == "promote"),
         "demoted": sum(1 for a in actions if a["action"] == "demote"),
         "daily_changes_used": MAX_DAILY_CHANGES - remaining,

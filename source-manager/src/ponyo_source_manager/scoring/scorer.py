@@ -376,6 +376,27 @@ def compute_timeslot_completeness(
     }
 
 
+def _is_pure_http_maccms(con: sqlite3.Connection, fp: str) -> bool:
+    """Return True iff every raw_source mapped to fp is a pure HTTP MacCMS site (type 0/1)."""
+    try:
+        rows = con.execute(
+            "SELECT r.type, r.api FROM norm_source n "
+            "JOIN raw_source r ON r.id = n.raw_id "
+            "WHERE n.fingerprint = ?",
+            (fp,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return False
+    if not rows:
+        return False
+    for raw_type, raw_api in rows:
+        if str(raw_type).strip() not in ("0", "1"):
+            return False
+        if not str(raw_api or "").strip().lower().startswith(("http://", "https://")):
+            return False
+    return True
+
+
 def compute_dependency_gate(
     con: sqlite3.Connection,
     fp: str,
@@ -387,13 +408,25 @@ def compute_dependency_gate(
         "AND name='dependency_asset_evidence'"
     ).fetchone()
     if not exists:
-        return {"complete": True, "jar_total": 0, "statuses": {}}
-    rows = con.execute(
-        "SELECT validation_status,lower(content_sha256) "
-        "FROM dependency_asset_evidence "
-        "WHERE fingerprint=? AND asset_type='jar'",
-        (fp,),
-    ).fetchall()
+        return {"complete": True, "jar_total": 0, "statuses": {}, "exempted_inherited_jar": False}
+    exempt_inherited = _has_column(
+        con, "dependency_asset_evidence", "inherited_from_root"
+    ) and _is_pure_http_maccms(con, fp)
+    if exempt_inherited:
+        rows = con.execute(
+            "SELECT validation_status,lower(content_sha256) "
+            "FROM dependency_asset_evidence "
+            "WHERE fingerprint=? AND asset_type='jar' "
+            "AND COALESCE(inherited_from_root, 0)=0",
+            (fp,),
+        ).fetchall()
+    else:
+        rows = con.execute(
+            "SELECT validation_status,lower(content_sha256) "
+            "FROM dependency_asset_evidence "
+            "WHERE fingerprint=? AND asset_type='jar'",
+            (fp,),
+        ).fetchall()
     statuses: dict[str, int] = {}
     for status, _sha256 in rows:
         statuses[str(status)] = statuses.get(str(status), 0) + 1
@@ -458,6 +491,7 @@ def compute_dependency_gate(
         "jar_passed": passed,
         "statuses": statuses,
         "approval_statuses": approval_statuses,
+        "exempted_inherited_jar": exempt_inherited,
     }
 
 
@@ -670,20 +704,55 @@ def run_scoring(
     except sqlite3.OperationalError:
         pass
 
+    denied_fps: set[str] = set()
+    allow_fps: set[str] = set()
+    if _table_exists(con, "list_state"):
+        for fp_s, state_s in con.execute("SELECT fingerprint, state FROM list_state").fetchall():
+            if state_s == "deny":
+                denied_fps.add(str(fp_s))
+            elif state_s == "allow":
+                allow_fps.add(str(fp_s))
+
+    evidence_fps: set[str] = set(allow_fps)
+    for tbl in ("conn_probe", "media_probe", "drpy_test_result"):
+        if _table_exists(con, tbl):
+            try:
+                for (fp_e,) in con.execute(f"SELECT DISTINCT fingerprint FROM {tbl}").fetchall():
+                    if fp_e is not None:
+                        evidence_fps.add(str(fp_e))
+            except sqlite3.OperationalError:
+                pass
+
     scores = []
     skipped_adult = 0
+    skipped_unprobed_snapshots = 0
     for fp in fps:
+        fp_s = str(fp)
         # 跳过已 deny 的
-        state = con.execute(
-            "SELECT state FROM list_state WHERE fingerprint=?", (fp,)
-        ).fetchone()
-        if state and state[0] == "deny":
+        if fp_s in denied_fps:
             continue
-        name_m, api_m = meta_by_fp.get(str(fp), ("", ""))
+        name_m, api_m = meta_by_fp.get(fp_s, ("", ""))
         if is_adult_source(name_m, api_m):
             skipped_adult += 1
             continue
-        s = score_fingerprint(con, fp)
+        if fp_s not in evidence_fps:
+            skipped_unprobed_snapshots += 1
+            scores.append(
+                {
+                    "fingerprint": fp_s,
+                    "total_score": 0.0,
+                    "hard_pass": False,
+                    "evidence": {
+                        "func_applicable": False,
+                        "func_runs": 0,
+                        "play_applicable": False,
+                        "play_runs": 0,
+                        "adapters": [],
+                    },
+                }
+            )
+            continue
+        s = score_fingerprint(con, fp_s)
         save_score(con, s, timeslot, now)
         scores.append(s)
 
@@ -694,6 +763,7 @@ def run_scoring(
     summary = {
         "total_scored": len(scores),
         "skipped_adult": skipped_adult,
+        "skipped_unprobed_snapshots": skipped_unprobed_snapshots,
         "hard_pass": sum(1 for s in scores if s["hard_pass"]),
         "hard_fail": sum(1 for s in scores if not s["hard_pass"]),
         "evidence_coverage": {
