@@ -482,15 +482,15 @@ def _apply_site_dedup(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
     kept: list[dict[str, Any]] = []
     for s in sites:
         api = str(s.get("api", "") or "")
-        h = _host_of(api)
-        if h:
-            h = h.split(":")[0]
-            h = _normalize_mirror_host(h)
+        raw_h = _host_of(api)
+        if raw_h:
+            raw_h = raw_h.split(":")[0]
+        h = _normalize_mirror_host(raw_h) if raw_h else None
         from_flag = _extract_maccms_from_flag(api)
         group = None
-        if h:
+        if raw_h:
             for g in SITE_GROUPS:
-                if h in g:
+                if raw_h in g or (h and h in g):
                     group = tuple(g)
                     break
         if group is not None:

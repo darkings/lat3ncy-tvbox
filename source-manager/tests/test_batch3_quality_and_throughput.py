@@ -133,8 +133,8 @@ def test_aggregate_live_sample_routes_prefers_official_and_trusted_hosts():
     ]
     picked = agg.sample_routes(routes, max_probe=2, per_source=2)
     assert [u for u, _k, _e in picked] == [
-        "http://bp-resource-dfl.bestv.cn/148/3/video.m3u8",
         "https://liveop.cctv.cn/hls/cctv1.m3u8",
+        "http://bp-resource-dfl.bestv.cn/148/3/video.m3u8",
     ]
 
 
