@@ -202,3 +202,66 @@ def test_aggregate_live_drops_slow_candidate():
     url = "http://8.138.7.223/tv/api.php?id=hnws4k"
     with mock.patch.object(agg.playback, "verify_playback", return_value={"success": 0, "latency_ms": 16011}):
         assert agg.probe_route(url, "#EXTINF:-1,湖南卫视", max_latency_ms=5000) is None
+
+
+def test_probe_cms_uses_android_okhttp_ua_and_rejects_403():
+    import urllib.error
+
+    gen = _load_script("generate_temp_subscription")
+    captured_headers: list[dict[str, str]] = []
+
+    class _FakeJsonResp:
+        status = 200
+
+        def read(self, _n: int = -1) -> bytes:
+            return b'{"code":1,"class":[]}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def _fake_403(req, timeout=6):
+        captured_headers.append(dict(req.header_items()))
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+    with mock.patch.object(gen.urllib.request, "urlopen", side_effect=_fake_403):
+        is_dead, is_json, err = gen._probe_cms_status_and_format("https://yhzy.cc/api.php/provide/vod/")
+    assert is_dead is True
+    assert is_json is False
+    assert err == "HTTP 403 (okhttp/3.15)"
+    assert captured_headers[-1].get("User-agent") == "okhttp/3.15"
+
+    def _fake_ok(req, timeout=6):
+        captured_headers.append(dict(req.header_items()))
+        return _FakeJsonResp()
+
+    with mock.patch.object(gen.urllib.request, "urlopen", side_effect=_fake_ok):
+        is_dead, is_json, err = gen._probe_cms_status_and_format("https://ok.example/api.php/provide/vod/")
+    assert is_dead is False
+    assert is_json is True
+    assert err is None
+    assert captured_headers[-1].get("User-agent") == "okhttp/3.15"
+
+
+def test_scheduler_deep_deadlines_fit_within_90m_window():
+    from ponyo_source_manager import scheduler
+
+    calls: dict[str, list[str]] = {}
+
+    def _fake_run(args, name, recorder=None, timeout_seconds=None):
+        calls[name] = list(args)
+        return {"returncode": 0, "output": "", "duration_ms": 0, "error": None}
+
+    with mock.patch.dict("os.environ", {}, clear=False) as env:
+        env.pop("PONYO_DRPY_DEADLINE_SECONDS", None)
+        env.pop("PONYO_SCAN_FETCH_DEADLINE_SECONDS", None)
+        with mock.patch.object(scheduler, "check_env"), \
+             mock.patch.object(scheduler, "_run_subprocess", side_effect=_fake_run):
+            scheduler.run_deep("dummy.db", run_discovery=False)
+
+    drpy_args = calls["drpy_test"]
+    assert drpy_args[drpy_args.index("--deadline-seconds") + 1] == "1800"
+    scan_args = calls["scan_security_full"]
+    assert scan_args[scan_args.index("--fetch-deadline") + 1] == "1500"

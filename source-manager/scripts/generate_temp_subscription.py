@@ -86,16 +86,16 @@ def _probe_cms_status_and_format(api: str, timeout: int = 6) -> tuple[bool, bool
     """
     base = api.rstrip("/") + ("&" if "?" in api else "?")
     try:
-        req = urllib.request.Request(base + "ac=list", headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(base + "ac=list", headers={"User-Agent": "okhttp/3.15"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             status = int(getattr(resp, "status", 200))
             if status in (403, 404, 410) or status >= 500:
-                return True, False, f"HTTP {status}"
+                return True, False, f"HTTP {status} (okhttp/3.15)"
             body = resp.read(120_000).decode("utf-8", "replace").lstrip()
     except urllib.error.HTTPError as exc:
         if exc.code in (403, 404, 410) or exc.code >= 500:
-            return True, False, f"HTTP {exc.code}"
-        return False, False, f"HTTP {exc.code}"
+            return True, False, f"HTTP {exc.code} (okhttp/3.15)"
+        return False, False, f"HTTP {exc.code} (okhttp/3.15)"
     except Exception:
         return False, False, None
     if body.startswith("{"):
