@@ -1,5 +1,5 @@
 {
-  "spider": "https://api.ponyo.fun/assets/jar/spider.jar;md5;979a0f38641dc90f27fcb0f1209cf025",
+  "spider": "https://api.ponyo.fun/assets/jar/spider.jar;md5;0bee965f16e9128829fab50d6fa1d873",
   "lives": [
     {
       "name": "聚合直播",
@@ -68,6 +68,26 @@
       "category_provenance": "default_drpy"
     },
     {
+      "key": "cms_jinying",
+      "name": "金鹰",
+      "type": 1,
+      "api": "https://jyzyapi.com/provide/vod/?from=jinyingm3u8",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
+      "changeable": 1,
+      "categories": [
+        "电视剧",
+        "电影",
+        "动漫",
+        "综艺",
+        "体育",
+        "短剧",
+        "其他"
+      ],
+      "category_provenance": "detected"
+    },
+    {
       "key": "cms_guangsu",
       "name": "光速",
       "type": 1,
@@ -89,12 +109,12 @@
       "category_provenance": "detected"
     },
     {
-      "key": "cms_金鹰主站",
-      "name": "金鹰主站",
+      "key": "cms_huya",
+      "name": "虎牙",
       "type": 1,
-      "api": "https://jinyingzy.com/api.php/provide/vod/?from=jinyingm3u8",
-      "searchable": 0,
-      "quickSearch": 0,
+      "api": "https://www.huyaapi.com/api.php/provide/vod/?from=hym3u8",
+      "searchable": 1,
+      "quickSearch": 1,
       "filterable": 0,
       "changeable": 1,
       "categories": [
@@ -127,6 +147,24 @@
         "体育"
       ],
       "category_provenance": "detected"
+    },
+    {
+      "key": "srcX7",
+      "name": "subozy",
+      "type": 1,
+      "api": "https://subocj.com/api.php/provide/vod/from/subm3u8/at/json",
+      "categories": [
+        "电影",
+        "电视剧",
+        "动漫",
+        "综艺",
+        "纪录片",
+        "体育",
+        "短剧",
+        "其他"
+      ],
+      "category_provenance": "detected",
+      "searchable": 1
     },
     {
       "key": "sbe0af2",
@@ -186,44 +224,6 @@
       "category_provenance": "detected"
     },
     {
-      "key": "srcX7",
-      "name": "subozy",
-      "type": 1,
-      "api": "https://subocj.com/api.php/provide/vod/from/subm3u8/at/json",
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "纪录片",
-        "体育",
-        "短剧",
-        "其他"
-      ],
-      "category_provenance": "detected",
-      "searchable": 1
-    },
-    {
-      "key": "tim_虎牙",
-      "name": "虎牙",
-      "type": 1,
-      "api": "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "timeout": 20,
-      "categories": [
-        "电视剧",
-        "电影",
-        "动漫",
-        "综艺",
-        "体育",
-        "短剧",
-        "其他"
-      ],
-      "category_provenance": "detected"
-    },
-    {
       "key": "cms_非凡备用",
       "name": "非凡备用",
       "type": 1,
@@ -237,6 +237,32 @@
         "电视剧",
         "综艺",
         "动漫"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "searchable": 1,
+      "search": 1,
+      "quickSearch": 1,
+      "api": "http://api.11bat.com/api.php/provide/vod/",
+      "key": "蝙蝠",
+      "type": 1,
+      "name": "蝙蝠",
+      "categories": [
+        "国产自拍",
+        "欧美极品",
+        "中文字幕",
+        "动漫",
+        "人妖视频",
+        "重咸口味",
+        "独家擂台格斗",
+        "辣椒GIGA",
+        "HEYZO",
+        "独家DMM",
+        "HEY诱惑",
+        "高潮喷吹",
+        "绝美少女",
+        "首次亮相"
       ],
       "category_provenance": "detected"
     },
@@ -255,44 +281,6 @@
         "动漫",
         "短剧",
         "纪录片"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "php_360资源",
-      "name": "360资源(CMS)",
-      "type": 1,
-      "api": "https://www.360zy.com/api.php/provide/vod/",
-      "searchable": 1,
-      "quickSearch": 0,
-      "changeable": 0,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "体育",
-        "短剧"
-      ],
-      "category_provenance": "detected"
-    },
-    {
-      "key": "php_最大资源",
-      "name": "最大资源(CMS)",
-      "type": 1,
-      "api": "https://www.zuidazy.co/api.php/provide/vod/from/zuidam3u8/",
-      "searchable": 1,
-      "quickSearch": 0,
-      "changeable": 0,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "纪录片",
-        "体育",
-        "其他",
-        "短剧"
       ],
       "category_provenance": "detected"
     },
@@ -329,6 +317,44 @@
         "电视剧",
         "动漫",
         "综艺",
+        "体育",
+        "短剧"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "key": "php_最大资源",
+      "name": "最大资源(CMS)",
+      "type": 1,
+      "api": "https://www.zuidazy.co/api.php/provide/vod/from/zuidam3u8/",
+      "searchable": 1,
+      "quickSearch": 0,
+      "changeable": 0,
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
+        "纪录片",
+        "体育",
+        "其他",
+        "短剧"
+      ],
+      "category_provenance": "detected"
+    },
+    {
+      "key": "php_360资源",
+      "name": "360资源(CMS)",
+      "type": 1,
+      "api": "https://www.360zy.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 0,
+      "changeable": 0,
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
         "体育",
         "短剧"
       ],
@@ -671,7 +697,7 @@
         "Netflix",
         "布袋戏"
       ],
-      "category_provenance": "cache",
+      "category_provenance": "detected",
       "searchable": 1
     },
     {

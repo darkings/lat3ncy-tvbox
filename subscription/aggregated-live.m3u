@@ -13,12 +13,12 @@ https://event.pull.hebtv.com/live/live101.m3u8
 http://live.zohi.tv/video/s10001-fztv-3/index.m3u8
 #EXTINF:-1 tvg-name="东南卫视" tvg-logo="https://logo.wyfc.qzz.io/东南卫视.png" group-title="卫视",东南卫视
 http://8.138.7.223/tv/fjtv1.php?id=dnws
-#EXTINF:-1 tvg-name="CCTV5P" tvg-logo="https://logo.wyfc.qzz.io/cctv5p.png" group-title="央视",CCTV5P
-http://223.78.65.165:9901/tsfile/live/0006_1.m3u8?key=txiptv&playlive=1&authid=0
-#EXTINF:-1 tvg-name="浙江卫视" tvg-logo="https://logo.wyfc.qzz.io/浙江卫视.png" group-title="卫视",浙江卫视
-http://ali-xwl.cztv.com/live/channel011080Plxw.m3u8
+#EXTINF:-1 tvg-name="江西卫视" tvg-logo="https://logo.wyfc.qzz.io/江西卫视.png" group-title="卫视",江西卫视
+http://112.27.5.218:9901/tsfile/live/faacts/0138_1.m3u8?key=txiptv&playlive=1&authid=0
 #EXTINF:-1 tvg-name="凤凰中文" tvg-logo="https://logo.wyfc.qzz.io/凤凰中文.png" group-title="凤凰",凤凰中文
 http://43.152.224.209/qctv.fengshows.cn/live/0701pcc72.flv
+#EXTINF:-1 tvg-name="凤凰资讯" tvg-logo="https://logo.wyfc.qzz.io/凤凰资讯.png" group-title="凤凰",凤凰资讯
+http://43.152.224.209/qctv.fengshows.cn/live/0701pin72.flv
 #EXTINF:-1 tvg-name="凤凰香港" tvg-logo="https://logo.wyfc.qzz.io/凤凰香港.png" group-title="凤凰",凤凰香港
 http://43.152.224.209/qctv.fengshows.cn/live/0701phk72.flv
 #EXTINF:-1 tvg-name="哈哈炫动" tvg-logo="https://logo.wyfc.qzz.io/哈哈炫动.png" group-title="少儿",哈哈炫动
