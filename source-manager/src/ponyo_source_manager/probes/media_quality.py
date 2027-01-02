@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
-from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 
 DURATION_RULES = {
     "movie": 20 * 60,
@@ -419,7 +419,7 @@ def probe_and_save(
         info["error"] = duration["duration_reason"]
     info["ffprobe_success"] = ffprobe_success
 
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     con.execute(
         "INSERT INTO media_probe"
         "(fingerprint,content_title,play_url,width,height,video_codec,"
@@ -456,7 +456,7 @@ def probe_and_save(
 
 def reclassify_existing_media(db_path: str) -> dict:
     """Reclassify stored successful ffprobe evidence without network access."""
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     con.row_factory = sqlite3.Row
     cols = {
         r[1] for r in con.execute("PRAGMA table_info(media_probe)").fetchall()
@@ -497,7 +497,7 @@ def reclassify_existing_media(db_path: str) -> dict:
 
 def get_quality_stats(db_path: str, fingerprint: str, days: int = 7) -> dict:
     """获取某源近 N 天的高清比例统计。"""
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     rows = con.execute(
         "SELECT quality_tier, COUNT(*) FROM media_probe "
         "WHERE fingerprint=? AND success=1 "

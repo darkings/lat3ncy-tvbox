@@ -459,7 +459,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 btnUpdateNow.setEnabled(false);
                 btnUpdateNow.setText("下载中...");
                 if (btnUpdateCancel != null) btnUpdateCancel.setText("取消下载");
-                updateDownloadHandle = AppUpdateChecker.downloadApkAsync(mActivity, pendingUpdateInfo,
+                AppUpdateChecker.DownloadHandle started = AppUpdateChecker.downloadApkAsync(mActivity, pendingUpdateInfo,
                         new AppUpdateChecker.DownloadCallback() {
                             @Override
                             public void onProgress(long downloadedBytes, long totalBytes, int percent) {
@@ -520,6 +520,9 @@ public class ModelSettingFragment extends BaseLazyFragment {
                                 if (btnUpdateCancel != null) btnUpdateCancel.setText("收起");
                             }
                         });
+                if (started != null) {
+                    updateDownloadHandle = started;
+                }
             });
         }
         if (btnUpdateCancel != null) {

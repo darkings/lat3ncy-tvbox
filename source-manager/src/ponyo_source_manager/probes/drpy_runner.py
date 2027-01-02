@@ -28,7 +28,7 @@ from ponyo_source_manager.core.common import (
     PONYO_HOME,
     REPORT_DIR,
 )
-from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 from ponyo_source_manager.core.source_filters import strip_github_proxy
 from ponyo_source_manager.discovery.audit_types import audit_source
 from ponyo_source_manager.discovery.path_resolver import resolve_source_assets
@@ -134,7 +134,7 @@ def _backoff_fingerprints(
     if min_fails <= 0 or hours <= 0:
         return set()
     try:
-        con = sqlite3.connect(str(db_path))
+        con = db_connect(db_path)
         try:
             cols = {r[1] for r in con.execute("PRAGMA table_info(drpy_test_result)").fetchall()}
             if "test_type" in cols:
@@ -730,7 +730,7 @@ def _maybe_save_playback_quality(
     """
     # 同一 (fp,url) 若已有近1天的清晰度证据则跳过, 避免重复计数
     try:
-        con = sqlite3.connect(str(db_path))
+        con = db_connect(db_path)
         has = con.execute(
             "SELECT 1 FROM media_probe WHERE fingerprint=? AND play_url=? "
             "AND quality_tier IS NOT NULL AND quality_tier != '' "
@@ -756,7 +756,7 @@ def _maybe_save_playback_quality(
     now = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
 
     try:
-        con = sqlite3.connect(str(db_path))
+        con = db_connect(db_path)
         con.execute(
             "INSERT INTO media_probe"
             "(fingerprint,content_title,play_url,width,height,video_codec,"
@@ -805,7 +805,7 @@ def save_results(
 ) -> int:
     """将测试结果写入 drpy_test_result 表。"""
     now = now or _now()
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     columns = {row[1] for row in con.execute("PRAGMA table_info(drpy_test_result)")}
     extended = {
         "failure_stage",
@@ -878,7 +878,7 @@ def run_batch_test(
     run_id = f"drpy-{uuid.uuid4().hex}"
     adapter_version = _adapter_version()
     keyword_profiles = load_keyword_profiles(keywords_path)
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
 
     discovered_rows = con.execute("""
         SELECT DISTINCT n.fingerprint, r.api, r.ext, r.name, r.origin,
@@ -949,7 +949,7 @@ def run_batch_test(
     }
     failure_counts: Counter[str] = Counter()
     failure_signature_counts: Counter[str] = Counter()
-    with sqlite3.connect(str(db_path)) as run_con:
+    with db_connect(db_path) as run_con:
         has_run_table = run_con.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='drpy_run'"
         ).fetchone()
@@ -979,7 +979,7 @@ def run_batch_test(
     last_tested_by_fp: dict[str, str] = {}
     empty_search_runs_by_fp: dict[str, int] = {}
     try:
-        with sqlite3.connect(str(db_path)) as hist_con:
+        with db_connect(db_path) as hist_con:
             for (afp,) in hist_con.execute(
                 "SELECT fingerprint FROM list_state WHERE state='allow'"
             ).fetchall():
@@ -1152,7 +1152,7 @@ def run_batch_test(
     summary["failure_stages"] = dict(sorted(failure_counts.items()))
     summary["failure_signatures"] = dict(sorted(failure_signature_counts.items()))
     finished_at = _now()
-    with sqlite3.connect(str(db_path)) as run_con:
+    with db_connect(db_path) as run_con:
         has_run_table = run_con.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='drpy_run'"
         ).fetchone()

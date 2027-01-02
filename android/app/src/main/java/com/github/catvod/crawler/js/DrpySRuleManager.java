@@ -14,7 +14,9 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -38,6 +40,7 @@ public class DrpySRuleManager {
     private static final String DEFAULT_BASE = "https://api.ponyo.fun/drpys/";
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
     private static final Set<String> syncing = new HashSet<>();
+    private static boolean resyncRequested = false;
 
     public static File rulesDir() {
         File dir = new File(App.getInstance().getFilesDir(), "drpys");
@@ -47,17 +50,28 @@ public class DrpySRuleManager {
 
     public static void syncAsync() {
         synchronized (syncing) {
-            if (!syncing.isEmpty()) return;
+            if (!syncing.isEmpty()) {
+                resyncRequested = true;
+                return;
+            }
             syncing.add("busy");
+            resyncRequested = false;
         }
         executor.execute(() -> {
-            try {
-                sync();
-            } catch (Throwable e) {
-                Log.e(TAG, "sync error: " + e.getMessage());
-            } finally {
-                synchronized (syncing) {
-                    syncing.clear();
+            while (true) {
+                try {
+                    sync();
+                } catch (Throwable e) {
+                    Log.e(TAG, "sync error: " + e.getMessage());
+                } finally {
+                    synchronized (syncing) {
+                        if (resyncRequested) {
+                            resyncRequested = false;
+                            continue;
+                        }
+                        syncing.clear();
+                        break;
+                    }
                 }
             }
         });
@@ -95,16 +109,23 @@ public class DrpySRuleManager {
                 continue;
             }
             String js;
-            if (f.isFile() && sha.equals(sha256(f))) {
+            if (f.isFile() && sha.equalsIgnoreCase(sha256(f))) {
                 js = readFile(f); // 未变，读现有内容以扫描 _lib 依赖
             } else {
-                js = fetchRule(base, module);
-                if (js == null || js.trim().isEmpty() || js.trim().startsWith("{\"error\"")) continue;
-                if (!sha.equalsIgnoreCase(sha256String(js))) {
-                    LOG.i("echo-drpys-rule-sha-mismatch " + module);
+                byte[] rawBytes = fetchRule(base, module, sha);
+                if (rawBytes == null || rawBytes.length == 0) continue;
+                js = decodeUtf8NoBom(rawBytes);
+                String trimmed = js.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("{\"error\"")) continue;
+                String actualSha = sha256Bytes(rawBytes);
+                if (!sha.equalsIgnoreCase(actualSha)) {
+                    LOG.i("echo-drpys-rule-sha-mismatch " + module
+                            + " expected=" + shaPrefix(sha)
+                            + " actual=" + shaPrefix(actualSha)
+                            + " bytes=" + rawBytes.length);
                     continue;
                 }
-                writeFile(f, js);
+                writeBytes(f, rawBytes);
                 LOG.i("echo-drpys-rule-updated " + module);
             }
             libs.addAll(libDeps(js));
@@ -122,14 +143,20 @@ public class DrpySRuleManager {
             } catch (Throwable e) {
                 continue;
             }
-            if (f.isFile() && sha.equals(sha256(f))) continue;
-            String js = fetchRule(base, libModule);
-            if (js == null || js.trim().isEmpty() || js.trim().startsWith("{\"error\"")) continue;
-            if (!sha.equalsIgnoreCase(sha256String(js))) {
-                LOG.i("echo-drpys-lib-sha-mismatch " + lib);
+            if (f.isFile() && sha.equalsIgnoreCase(sha256(f))) continue;
+            byte[] rawBytes = fetchRule(base, libModule, sha);
+            if (rawBytes == null || rawBytes.length == 0) continue;
+            String trimmed = decodeUtf8NoBom(rawBytes).trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("{\"error\"")) continue;
+            String actualSha = sha256Bytes(rawBytes);
+            if (!sha.equalsIgnoreCase(actualSha)) {
+                LOG.i("echo-drpys-lib-sha-mismatch " + lib
+                        + " expected=" + shaPrefix(sha)
+                        + " actual=" + shaPrefix(actualSha)
+                        + " bytes=" + rawBytes.length);
                 continue;
             }
-            writeFile(f, js);
+            writeBytes(f, rawBytes);
             LOG.i("echo-drpys-lib-updated " + lib);
         }
     }
@@ -157,20 +184,15 @@ public class DrpySRuleManager {
     }
 
     private static String readFile(File f) {
-        try {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
             byte[] bytes = new byte[(int) f.length()];
-            java.io.FileInputStream in = new java.io.FileInputStream(f);
-            try {
-                int off = 0;
-                while (off < bytes.length) {
-                    int r = in.read(bytes, off, bytes.length - off);
-                    if (r < 0) break;
-                    off += r;
-                }
-            } finally {
-                in.close();
+            int off = 0;
+            while (off < bytes.length) {
+                int r = in.read(bytes, off, bytes.length - off);
+                if (r < 0) break;
+                off += r;
             }
-            return new String(bytes, "UTF-8");
+            return new String(bytes, 0, off, StandardCharsets.UTF_8);
         } catch (Throwable e) {
             return "";
         }
@@ -193,7 +215,7 @@ public class DrpySRuleManager {
         return modules;
     }
 
-    private static String moduleOf(String api) {
+    public static String moduleOf(String api) {
         try {
             java.net.URL u = new java.net.URL(api);
             String p = u.getPath();
@@ -201,6 +223,8 @@ public class DrpySRuleManager {
             if (idx < 0) return null;
             String module = p.substring(idx + 5);
             if (module.endsWith("/")) module = module.substring(0, module.length() - 1);
+            if (module.isEmpty()) return null;
+            module = URLDecoder.decode(module.replace("+", "%2B"), "UTF-8");
             return module.isEmpty() ? null : module;
         } catch (Throwable e) {
             return null;
@@ -233,10 +257,50 @@ public class DrpySRuleManager {
         }
     }
 
-    private static String fetchRule(String base, String module) {
+    private static String shaPrefix(String sha) {
+        if (sha == null || sha.isEmpty()) return "";
+        return sha.length() <= 8 ? sha : sha.substring(0, 8);
+    }
+
+    private static String decodeUtf8NoBom(byte[] rawBytes) {
+        String s = new String(rawBytes, StandardCharsets.UTF_8);
+        if (!s.isEmpty() && s.charAt(0) == '\uFEFF') {
+            return s.substring(1);
+        }
+        return s;
+    }
+
+    private static byte[] fetchRule(String base, String module, String expectedSha) {
         try {
-            return httpGet(base + "rule?name=" + URLEncoder.encode(module, "UTF-8"));
+            String url = base + "rule?name=" + URLEncoder.encode(module, "UTF-8");
+            String v = shaPrefix(expectedSha);
+            if (v.length() == 8) {
+                url += "&v=" + v;
+            }
+            return httpGetBytes(url, true);
         } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static byte[] httpGetBytes(String url, boolean noCache) {
+        try {
+            OkHttpClient client = OkGoHelper.getDefaultClient();
+            if (client == null) {
+                Log.w(TAG, "httpGetBytes skipped: default client is null");
+                return null;
+            }
+            Request.Builder rb = new Request.Builder().url(url)
+                    .header("User-Agent", "Mozilla/5.0");
+            if (noCache) {
+                rb.header("Cache-Control", "no-cache");
+            }
+            try (Response res = client.newCall(rb.get().build()).execute()) {
+                if (!res.isSuccessful() || res.body() == null) return null;
+                return res.body().bytes();
+            }
+        } catch (Throwable e) {
+            Log.e(TAG, "httpGetBytes error " + url + " " + e.getMessage());
             return null;
         }
     }
@@ -244,6 +308,10 @@ public class DrpySRuleManager {
     private static String httpGet(String url) {
         try {
             OkHttpClient client = OkGoHelper.getDefaultClient();
+            if (client == null) {
+                Log.w(TAG, "httpGet skipped: default client is null");
+                return null;
+            }
             Request request = new Request.Builder().url(url)
                     .header("User-Agent", "Mozilla/5.0").get().build();
             try (Response res = client.newCall(request).execute()) {
@@ -256,17 +324,22 @@ public class DrpySRuleManager {
         }
     }
 
-    public static String sha256String(String content) {
+    public static String sha256Bytes(byte[] content) {
         if (content == null) return "";
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] d = md.digest(content.getBytes("UTF-8"));
+            byte[] d = md.digest(content);
             StringBuilder sb = new StringBuilder();
             for (byte b : d) sb.append(String.format("%02x", b));
             return sb.toString();
         } catch (Throwable e) {
             return "";
         }
+    }
+
+    public static String sha256String(String content) {
+        if (content == null) return "";
+        return sha256Bytes(content.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String sha256(File f) {
@@ -286,25 +359,27 @@ public class DrpySRuleManager {
         }
     }
 
-    private static void writeFile(File f, String content) {
+    private static void writeBytes(File f, byte[] content) {
         File tmp = new File(f.getParentFile(), f.getName() + ".tmp." + Thread.currentThread().getId());
         try {
             try (FileOutputStream out = new FileOutputStream(tmp)) {
-                out.write(content.getBytes("UTF-8"));
+                out.write(content);
+                out.flush();
             }
             if (!tmp.renameTo(f)) {
                 // 某些文件系统目标已存在时 renameTo 失败，先删后重命名
                 if (f.exists()) f.delete();
                 if (!tmp.renameTo(f)) {
                     try (FileOutputStream out = new FileOutputStream(f)) {
-                        out.write(content.getBytes("UTF-8"));
+                        out.write(content);
+                        out.flush();
                     }
                     tmp.delete();
                 }
             }
         } catch (Throwable e) {
             tmp.delete();
-            Log.e(TAG, "writeFile error: " + e.getMessage());
+            Log.e(TAG, "writeBytes error: " + e.getMessage());
         }
     }
 }

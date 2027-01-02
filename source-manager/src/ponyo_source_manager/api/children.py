@@ -117,7 +117,9 @@ ALLOWED_JX_HOST_SUFFIXES = (
     "douyin.com",
     "yangshipin.cn",
 )
-_REQ_LIB_RE = re.compile(r"""(?:require|\$\.require)\s*\(\s*['"]\./([^'"]+\.js)['"]\s*\)""")
+_REQ_LIB_RE = re.compile(
+    r"""(?:(?:require|\$\.require|import)\s*\(\s*|import\s+[^'"\n]*?\s+from\s+)['"]\./([^'"\s]+?(?:\.js)?)['"]"""
+)
 _manifest_cache: dict = {"sig": None, "data": {}}
 
 
@@ -635,8 +637,11 @@ async def drpys_manifest():
 
 
 @app.get("/drpys/rule")
-async def drpys_rule(name: str = Query(...)):
-    """返回单个已授权的 drpy 规则 JS 源文件。"""
+async def drpys_rule(
+    name: str = Query(...),
+    v: str | None = Query(None, max_length=32),
+):
+    """返回单个已授权的 drpy 规则 JS 源文件；支持可选 v=<sha前缀> 避免 CDN 缓存时间差。"""
     module = _safe_module(name)
     if not module:
         raise HTTPException(status_code=404, detail="rule not found")
@@ -647,14 +652,28 @@ async def drpys_rule(name: str = Query(...)):
     target = (root / f"{module}.js").resolve()
     if not target.is_relative_to(root) or not target.is_file():
         raise HTTPException(status_code=404, detail="rule not found")
+    expected_sha = manifest[module]
+    cache_control = "public, max-age=300"
+    if v and not expected_sha.lower().startswith(v.strip().lower()):
+        cache_control = "no-cache"
     return FileResponse(
         target,
         media_type="application/javascript; charset=utf-8",
         headers={
-            "Cache-Control": "public, max-age=300",
-            "ETag": f'"{manifest[module]}"',
+            "Cache-Control": cache_control,
+            "ETag": f'"{expected_sha}"',
         },
     )
+
+
+@app.get("/drpys/rule/{module_file}")
+async def drpys_rule_path_alias(
+    module_file: str,
+    v: str | None = Query(None, max_length=32),
+):
+    """路径别名：兼容 /drpys/rule/{module}.js，避免历史订阅路径 404。"""
+    raw_name = module_file[:-3] if module_file.endswith(".js") else module_file
+    return await drpys_rule(name=raw_name, v=v)
 
 
 _JX_RATE_BUCKETS: dict[str, list[float]] = {}
@@ -688,13 +707,30 @@ def _check_jx_rate_limit(client_ip: str, *, now: float | None = None, limit: int
     return True
 
 
-_TRUSTED_PROXY_NETS = ("127.0.0.1", "::1", "172.", "10.", "192.168.")
+import ipaddress as _ipaddress
+
+_TRUSTED_PROXY_NETS = (
+    _ipaddress.ip_network("127.0.0.0/8"),
+    _ipaddress.ip_network("::1/128"),
+    _ipaddress.ip_network("10.0.0.0/8"),
+    _ipaddress.ip_network("172.16.0.0/12"),
+    _ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_trusted_proxy_ip(peer: str) -> bool:
+    if not peer:
+        return False
+    try:
+        addr = _ipaddress.ip_address(peer.strip("[]"))
+    except ValueError:
+        return False
+    return any(addr in net_obj for net_obj in _TRUSTED_PROXY_NETS)
 
 
 def _extract_client_ip(request: Request) -> str:
     peer = (request.client.host if request.client else "").strip()
-    is_trusted_proxy = any(peer == p or peer.startswith(p) for p in _TRUSTED_PROXY_NETS)
-    if is_trusted_proxy:
+    if _is_trusted_proxy_ip(peer):
         real_ip = request.headers.get("x-real-ip", "").strip()
         if real_ip:
             return real_ip
@@ -1288,16 +1324,19 @@ async def provide_vod(
                 return None
 
             if picked:
-                try:
-                    ep_results = await asyncio.wait_for(
-                        asyncio.gather(
-                            *(_resolve_episode(ep) for ep in picked),
-                            return_exceptions=True,
-                        ),
-                        timeout=20.0,
-                    )
-                except asyncio.TimeoutError:
-                    ep_results = []
+                tasks = [asyncio.create_task(_resolve_episode(ep)) for ep in picked]
+                done, pending = await asyncio.wait(tasks, timeout=20.0)
+                if pending:
+                    for t in pending:
+                        t.cancel()
+                    await asyncio.gather(*pending, return_exceptions=True)
+                ep_results = []
+                for t in tasks:
+                    if t in done and not t.cancelled():
+                        try:
+                            ep_results.append(t.result())
+                        except Exception:
+                            pass
                 episodes_str_list = [e for e in ep_results if isinstance(e, str) and e]
                 if episodes_str_list:
                     vod_play_url = "#".join(episodes_str_list)

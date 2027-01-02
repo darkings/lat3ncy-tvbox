@@ -438,8 +438,10 @@ public final class AppUpdateChecker {
             return handle;
         }
         if (!DOWNLOAD_IN_FLIGHT.compareAndSet(false, true)) {
-            if (callback != null) callback.onError("已有下载任务正在进行中");
-            return handle;
+            if (callback != null) {
+                MAIN_HANDLER.post(() -> callback.onError("已有下载任务正在进行中"));
+            }
+            return null;
         }
         final File apkDir = resolveApkDir(activity);
         final File target = new File(apkDir, UPDATE_APK_NAME);

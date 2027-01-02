@@ -285,53 +285,14 @@ public class PlayFragment extends BaseLazyFragment {
                     markPlaybackStarted();
                     hideTipOnUiThread();
                 }
-                if (!previewMode && mVodInfo != null && mVideoView != null) {
+                if (mVodInfo != null && mVideoView != null) {
                     long dur = mVideoView.getDuration();
-                    VodInfo.VodSeries vs = getCurrentSeries(mVodInfo.playFlag, mVodInfo.playIndex);
-                    java.util.List<VodInfo.VodSeries> list = VodPlayData.getSeriesList(mVodInfo, mVodInfo.playFlag);
-                    boolean isSeries = list != null && list.size() > 1;
                     mVodInfo.playPosition = Math.max(0L, progress);
                     if (dur > 0) {
                         mVodInfo.playDuration = dur;
                     }
-                    if (dur > 0 && progress > 0 && !TextUtils.isEmpty(mVodInfo.sourceKey) && !TextUtils.isEmpty(mVodInfo.id)) {
-                        long nowElapsed = android.os.SystemClock.elapsedRealtime();
-                        if (nowElapsed - lastHistoryProgressPersistMs >= 15000L
-                                || lastHistoryPersistedPos < 0L
-                                || Math.abs(progress - lastHistoryPersistedPos) >= 15000L) {
-                            lastHistoryProgressPersistMs = nowElapsed;
-                            lastHistoryPersistedPos = progress;
-                            final String sk = mVodInfo.sourceKey;
-                            final VodInfo snapshot = mVodInfo.copy();
-                            snapshot.playNote = vs == null ? "" : vs.name;
-                            snapshot.playPosition = Math.max(0L, progress);
-                            snapshot.playDuration = dur;
-                            if (!historyProgressExecutor.isShutdown()) {
-                                try {
-                                    historyProgressExecutor.execute(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            try {
-                                                com.github.tvbox.osc.cache.RoomDataManger.insertVodRecord(sk, snapshot);
-                                            } catch (Throwable ignored) {
-                                            }
-                                        }
-                                    });
-                                } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                                }
-                            }
-                            com.github.tvbox.osc.util.TvWatchNextHelper.publishOrUpdate(
-                                    getContext(),
-                                    mVodInfo.sourceKey,
-                                    mVodInfo.id,
-                                    mVodInfo.name,
-                                    vs == null ? "" : vs.name,
-                                    mVodInfo.pic,
-                                    progress,
-                                    dur,
-                                    isSeries
-                            );
-                        }
+                    if (!previewMode) {
+                        persistVodHistoryProgress(progress, dur, false);
                     }
                 }
             }
@@ -1307,7 +1268,8 @@ public class PlayFragment extends BaseLazyFragment {
         }
         try {
             if (!mVodPlayerCfg.has("pl")) {
-                mVodPlayerCfg.put("pl", (sourceBean.getPlayerType() == -1) ? (int)Hawk.get(HawkConfig.PLAY_TYPE, 1) : sourceBean.getPlayerType());
+                int defaultPlayType = Hawk.get(HawkConfig.PLAY_TYPE, 1);
+                mVodPlayerCfg.put("pl", (sourceBean == null || sourceBean.getPlayerType() == -1) ? defaultPlayType : sourceBean.getPlayerType());
             }
             if (!mVodPlayerCfg.has("pr")) {
                 mVodPlayerCfg.put("pr", Hawk.get(HawkConfig.PLAY_RENDER, HawkConfig.DEFAULT_PLAY_RENDER));
@@ -1380,6 +1342,81 @@ public class PlayFragment extends BaseLazyFragment {
 
     private boolean mUserPaused = false;
 
+    private void persistVodHistoryProgress(long progress, long dur, boolean force) {
+        if (mVodInfo == null || dur <= 0 || progress <= 0
+                || TextUtils.isEmpty(mVodInfo.sourceKey) || TextUtils.isEmpty(mVodInfo.id)) {
+            return;
+        }
+        long nowElapsed = android.os.SystemClock.elapsedRealtime();
+        if (!force
+                && nowElapsed - lastHistoryProgressPersistMs < 15000L
+                && lastHistoryPersistedPos >= 0L
+                && Math.abs(progress - lastHistoryPersistedPos) < 15000L) {
+            return;
+        }
+        lastHistoryProgressPersistMs = nowElapsed;
+        lastHistoryPersistedPos = progress;
+        VodInfo.VodSeries vs = getCurrentSeries(mVodInfo.playFlag, mVodInfo.playIndex);
+        java.util.List<VodInfo.VodSeries> list = VodPlayData.getSeriesList(mVodInfo, mVodInfo.playFlag);
+        boolean isSeries = list != null && list.size() > 1;
+        final String sk = mVodInfo.sourceKey;
+        final VodInfo snapshot = mVodInfo.copy();
+        snapshot.playNote = vs == null ? "" : vs.name;
+        snapshot.playPosition = Math.max(0L, progress);
+        snapshot.playDuration = dur;
+        if (!historyProgressExecutor.isShutdown()) {
+            try {
+                historyProgressExecutor.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            com.github.tvbox.osc.cache.RoomDataManger.insertVodRecord(sk, snapshot);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            }
+        }
+        try {
+            com.github.tvbox.osc.util.TvWatchNextHelper.publishOrUpdate(
+                    getContext(),
+                    mVodInfo.sourceKey,
+                    mVodInfo.id,
+                    mVodInfo.name,
+                    vs == null ? "" : vs.name,
+                    mVodInfo.pic,
+                    progress,
+                    dur,
+                    isSeries
+            );
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void flushCurrentPlaybackProgress() {
+        try {
+            if (mVodInfo == null) return;
+            long pos = mVodInfo.playPosition;
+            long dur = mVodInfo.playDuration;
+            if (mVideoView != null) {
+                long curPos = mVideoView.getCurrentPosition();
+                long curDur = mVideoView.getDuration();
+                if (curPos > 0) pos = curPos;
+                if (curDur > 0) dur = curDur;
+            }
+            if (pos > 0 && !TextUtils.isEmpty(progressKey)) {
+                CacheManager.save(MD5.string2MD5(progressKey), pos);
+            }
+            mVodInfo.playPosition = Math.max(0L, pos);
+            if (dur > 0) mVodInfo.playDuration = dur;
+            if (!previewMode && dur > 0 && pos > 0) {
+                persistVodHistoryProgress(pos, dur, true);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     public void onPause() {
         super.onPause();
@@ -1387,6 +1424,7 @@ public class PlayFragment extends BaseLazyFragment {
             try { mSysWebView.onPause(); } catch (Throwable ignored) {}
         }
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
+        flushCurrentPlaybackProgress();
         if (mVideoView != null) {
             if (exitingPreview) {
                 mVideoView.setMute(true);
@@ -1457,7 +1495,7 @@ public class PlayFragment extends BaseLazyFragment {
     public void onDestroyView() {
         if (audioFocusHelper != null) audioFocusHelper.abandonFocus();
         preloadExecutor.shutdownNow();
-        historyProgressExecutor.shutdownNow();
+        flushCurrentPlaybackProgress();
         super.onDestroyView();
         ApiConfig.get().setCurrentPlaySourceKey("");
         cancelPlayTimeout();
@@ -1472,6 +1510,7 @@ public class PlayFragment extends BaseLazyFragment {
             mVideoView.release();
             mVideoView = null;
         }
+        historyProgressExecutor.shutdown();
         stopLoadWebView(true);
         stopParse();
         mHandler.removeCallbacksAndMessages(null);
@@ -1787,6 +1826,7 @@ public class PlayFragment extends BaseLazyFragment {
 
     void autoRetryFromLoadFoundVideoUrls() {
         String videoUrl = loadFoundVideoUrls.poll();
+        if (TextUtils.isEmpty(videoUrl)) return;
         HashMap<String,String> header = loadFoundVideoUrlsHeader.get(videoUrl);
         playUrl(videoUrl, header);
     }
@@ -1849,6 +1889,8 @@ public class PlayFragment extends BaseLazyFragment {
         stopParse();
         playbackStarted = false;
         playTimeoutBasePosition = 0;
+        lastHistoryProgressPersistMs = 0L;
+        lastHistoryPersistedPos = -1L;
         webPlayUrl = null;
         webHeaderMap = null;
         initParseLoadFound();
@@ -2451,8 +2493,7 @@ public class PlayFragment extends BaseLazyFragment {
                     JSONObject rs = ApiConfig.get().jsonExt(pb.getUrl(), jxs, webUrl);
                     if (extSessionId != mParseSessionId) return;
                     if (rs == null || !rs.has("url") || rs.optString("url").isEmpty()) {
-//                        errorWithRetry("解析错误", false);
-                        setTip("解析错误", false, true);
+                        runOnUiThreadSafely(() -> errorWithRetry("解析错误", false));
                     } else {
                         HashMap<String, String> headers = getHeaders(rs);
                         if (rs.has("jxFrom")) {
@@ -2737,8 +2778,7 @@ public class PlayFragment extends BaseLazyFragment {
                     JSONObject rs = ApiConfig.get().jsonExtMix(parseFlag + "111", pb.getUrl(), finalExtendName, jxs, webUrl);
                     if (mixSessionId != mParseSessionId) return;
                     if (rs == null || !rs.has("url") || rs.optString("url").isEmpty()) {
-//                        errorWithRetry("解析错误", false);
-                        setTip("解析错误", false, true);
+                        runOnUiThreadSafely(() -> errorWithRetry("解析错误", false));
                     } else {
                         if (rs.has("parse") && rs.optInt("parse", 0) == 1) {
                             if (rs.has("ua")) {
@@ -2769,7 +2809,7 @@ public class PlayFragment extends BaseLazyFragment {
         JSONObject rs = SuperParse.parse(jxs, parseFlag + "123", webUrl);
         if (sessionId != mParseSessionId) return;
         if (rs == null || !rs.has("url") || rs.optString("url").isEmpty()) {
-            setTip("解析错误", false, true);
+            runOnUiThreadSafely(() -> errorWithRetry("解析错误", false));
             return;
         }
         if (rs.has("parse") && rs.optInt("parse", 0) == 1) {
@@ -2895,8 +2935,22 @@ public class PlayFragment extends BaseLazyFragment {
         });
     }
 
+    public static boolean shouldDispatchSniffedUrl(int sniffGen, int currentGen, boolean isAdded) {
+        return isAdded && sniffGen == currentGen;
+    }
+
+    void stopLoadWebViewKeepSession() {
+        stopLoadWebViewInternal(false, false);
+    }
+
     void stopLoadWebView(boolean destroy) {
-        mWebViewSniffSessionId.incrementAndGet();
+        stopLoadWebViewInternal(destroy, true);
+    }
+
+    private void stopLoadWebViewInternal(boolean destroy, boolean invalidateSession) {
+        if (invalidateSession) {
+            mWebViewSniffSessionId.incrementAndGet();
+        }
         if (!destroy && (mActivity == null || !isAdded())) return;
         new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
             @Override
@@ -2939,7 +2993,7 @@ public class PlayFragment extends BaseLazyFragment {
             if (url.contains("url=http") || url.contains(".html")) {
                 return false;
             }
-            if (sourceBean.getType() == 3) {
+            if (sourceBean != null && sourceBean.getType() == 3) {
                 Spider sp = ApiConfig.get().getCSP(sourceBean);
                 if (sp != null && sp.manualVideoCheck()){
                     return sp.isVideoFormat(url);
@@ -3135,7 +3189,7 @@ public class PlayFragment extends BaseLazyFragment {
                     loadFoundVideoUrlsHeader.put(url, headers);
                     LOG.i("echo-loadFoundVideoUrl:" + url );
                     if (loadFoundCount.incrementAndGet() == 1) {
-                        stopLoadWebView(false);
+                        stopLoadWebViewKeepSession();
                         SuperParse.stopJsonJx();
                         final String foundUrl = loadFoundVideoUrls.poll();
                         if (!TextUtils.isEmpty(foundUrl)) {
@@ -3144,7 +3198,7 @@ public class PlayFragment extends BaseLazyFragment {
                             if (!TextUtils.isEmpty(cookie)) headers.put("Cookie", " " + cookie);
                             final HashMap<String, String> foundHeaders = new HashMap<>(headers);
                             mHandler.post(() -> {
-                                if (!isAdded() || sniffGen != mWebViewSniffSessionId.get()) return;
+                                if (!shouldDispatchSniffedUrl(sniffGen, mWebViewSniffSessionId.get(), isAdded())) return;
                                 playUrl(foundUrl, foundHeaders);
                             });
                         }
@@ -3335,13 +3389,19 @@ public class PlayFragment extends BaseLazyFragment {
                     loadFoundVideoUrlsHeader.put(url, webHeaders);
                     LOG.i("echo-loadFoundVideoUrl:" + url );
                     if (loadFoundCount.incrementAndGet() == 1) {
-                        stopLoadWebView(false);
+                        stopLoadWebViewKeepSession();
                         SuperParse.stopJsonJx();
                         mHandler.removeMessages(MSG_PARSE_TIMEOUT);
                         url = loadFoundVideoUrls.poll();
-                        String cookie = CookieManager.getInstance().getCookie(url);
-                        if(!TextUtils.isEmpty(cookie))webHeaders.put("Cookie", " " + cookie);//携带cookie
-                        playUrl(url, webHeaders);
+                        if (!TextUtils.isEmpty(url)) {
+                            String cookie = CookieManager.getInstance().getCookie(url);
+                            if(!TextUtils.isEmpty(cookie))webHeaders.put("Cookie", " " + cookie);//携带cookie
+                            final String foundUrl = url;
+                            mHandler.post(() -> {
+                                if (!shouldDispatchSniffedUrl(sniffGen, mWebViewSniffSessionId.get(), isAdded())) return;
+                                playUrl(foundUrl, webHeaders);
+                            });
+                        }
                     }
                 }
             }

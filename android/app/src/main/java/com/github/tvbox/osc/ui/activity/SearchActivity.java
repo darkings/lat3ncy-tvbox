@@ -494,6 +494,9 @@ public class SearchActivity extends BaseActivity {
             @Override
             public boolean onKey(View v, int keyCode, KeyEvent event) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    if (keyboard != null && keyboard.requestFirstKeyFocus()) {
+                        return true;
+                    }
                     tvSearch.requestFocus();
                     return true;
                 }
@@ -960,6 +963,7 @@ public class SearchActivity extends BaseActivity {
                 .execute(new AbsCallback<String>() {
                     @Override
                     public void onSuccess(Response<String> response) {
+                        if (isFinishing() || isDestroyed()) return;
                         try {
                             ArrayList<String> data = new ArrayList<String>();
                             JsonArray itemList = JsonParser.parseString(response.body()).getAsJsonObject().get("subjects").getAsJsonArray();
@@ -984,6 +988,7 @@ public class SearchActivity extends BaseActivity {
                     @Override
                     public void onError(Response<String> response) {
                         super.onError(response);
+                        if (isFinishing() || isDestroyed()) return;
                         useDefaultHotWords();
                     }
 
@@ -1449,9 +1454,14 @@ public class SearchActivity extends BaseActivity {
     private void finishSearchIfDone() {
         if (allRunCount.get() > 0) return;
         searchPaused = false;
-        if (searchAdapter.getData().size() <= 0) {
-            showSearchEmpty();
-        }
+        runWhenGridIdle(mGridView, currentSearchToken, new Runnable() {
+            @Override
+            public void run() {
+                if (searchAdapter.getData().size() <= 0) {
+                    showSearchEmpty();
+                }
+            }
+        });
         cancel();
         if (searchTimeoutExecutor != null) {
             searchTimeoutExecutor.shutdownNow();

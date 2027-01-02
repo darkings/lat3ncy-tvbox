@@ -24,7 +24,8 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
-from ponyo_source_manager.core.source_filters import is_adult_source
+from ponyo_source_manager.core.db import connect as db_connect
+from ponyo_source_manager.core.source_filters import canonical_api_key, is_adult_source
 from ponyo_source_manager.discovery.discover_sources import check_url_safety
 from ponyo_source_manager.discovery.maccms_collector import (
     DEFAULT_KEYWORDS,
@@ -79,15 +80,44 @@ class MediaCandidate:
 
 
 def load_candidates(db_path: str | Path) -> list[MediaCandidate]:
-    """Return one latest/best MacCMS probe per non-denied fingerprint."""
-    with sqlite3.connect(db_path) as con:
-        source_rows = con.execute(
-            "SELECT r.id,r.name,r.api,COALESCE(r.ext,''),n.fingerprint,"
-            "COALESCE(ls.state,'candidate') "
-            "FROM raw_source r JOIN norm_source n ON n.raw_id=r.id "
-            "LEFT JOIN list_state ls ON ls.fingerprint=n.fingerprint "
-            "WHERE COALESCE(ls.state,'candidate')<>'deny'"
-        ).fetchall()
+    """Return one latest/best MacCMS probe per non-denied dedup-group primary fingerprint."""
+    with db_connect(db_path) as con:
+        has_dedup_group = (
+            con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dedup_group'"
+            ).fetchone()
+            is not None
+        )
+        has_dedup_rows = has_dedup_group and (
+            con.execute("SELECT 1 FROM dedup_group LIMIT 1").fetchone() is not None
+        )
+        allow_canonical_keys: set[str] = set()
+        for (allow_api,) in con.execute(
+            "SELECT r.api FROM list_state ls "
+            "JOIN norm_source n ON n.fingerprint = ls.fingerprint "
+            "JOIN raw_source r ON r.id = n.raw_id "
+            "WHERE ls.state = 'allow'"
+        ).fetchall():
+            ck = canonical_api_key(str(allow_api or ""))
+            if ck:
+                allow_canonical_keys.add(ck)
+        if has_dedup_rows:
+            source_rows = con.execute(
+                "SELECT r.id,r.name,r.api,COALESCE(r.ext,''),dg.fingerprint,"
+                "COALESCE(ls.state,'candidate') "
+                "FROM dedup_group dg "
+                "JOIN raw_source r ON r.id=dg.primary_raw_id "
+                "LEFT JOIN list_state ls ON ls.fingerprint=dg.fingerprint "
+                "WHERE COALESCE(ls.state,'candidate')<>'deny'"
+            ).fetchall()
+        else:
+            source_rows = con.execute(
+                "SELECT r.id,r.name,r.api,COALESCE(r.ext,''),n.fingerprint,"
+                "COALESCE(ls.state,'candidate') "
+                "FROM raw_source r JOIN norm_source n ON n.raw_id=r.id "
+                "LEFT JOIN list_state ls ON ls.fingerprint=n.fingerprint "
+                "WHERE COALESCE(ls.state,'candidate')<>'deny'"
+            ).fetchall()
         probe_rows = con.execute(
             "SELECT id,endpoint,keyword,search_ok,keyword_hit,detail_ok,"
             "playable_url_count,failure_stage,evidence_json,probed_at "
@@ -104,8 +134,11 @@ def load_candidates(db_path: str | Path) -> list[MediaCandidate]:
         ).fetchall())
 
     endpoints: dict[str, list[tuple[int, str, str]]] = {}
-    for raw_id, name, api, ext, fingerprint, _state in source_rows:
+    for raw_id, name, api, ext, fingerprint, state in source_rows:
         if is_adult_source(str(name or ""), str(api or "")):
+            continue
+        ck = canonical_api_key(str(api or ""))
+        if state != "allow" and ck and ck in allow_canonical_keys:
             continue
         endpoint = normalize_endpoint(str(api or ""))
         if endpoint:
@@ -480,12 +513,14 @@ class MacCMSMediaBridge:
                 final_quality["duration_pass"] = int(bool(final_quality.get("duration_pass", 0)))
                 final_quality["duration_reason"] = final_quality.get("duration_reason") or "playback_quality_fallback"
                 final_quality["ffprobe_success"] = int(bool(_pb.get("ffprobe_valid")))
-                # 该源清晰度证据来自播放验证, 标记 success 使其计入 accepted
+                # 该源清晰度证据来自播放验证, 标记 success 使其计入 accepted；
+                # 仅在尚无实测 duration_s 时才写 via_playback_*，避免覆盖正常时长证据
                 if _pb.get("success"):
                     final_quality["success"] = 1
-                    final_quality["error"] = (
-                        f"via_playback_{'ffprobe' if _pb.get('video_width') else 'm3u8_label'}"
-                    )
+                    if final_quality.get("duration_s") is None:
+                        final_quality["error"] = (
+                            f"via_playback_{'ffprobe' if _pb.get('video_width') else 'm3u8_label'}"
+                        )
                     if final_quality.get("duration_pass"):
                         result["success"] = True
                         result["failure_stage"] = None

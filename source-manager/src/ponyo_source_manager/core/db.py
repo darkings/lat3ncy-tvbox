@@ -237,20 +237,43 @@ def prune_old_history(
 
     if _table_exists(con, "security_finding"):
         has_list_state = _table_exists(con, "list_state")
+        has_norm_source = _table_exists(con, "norm_source")
+        has_norm_rows = has_norm_source and (
+            con.execute("SELECT 1 FROM norm_source LIMIT 1").fetchone() is not None
+        )
+        sf_cols = {
+            r[1] for r in con.execute("PRAGMA table_info(security_finding)").fetchall()
+        }
+        group_cols = (
+            "fingerprint, target_url, rule_id"
+            if "rule_id" in sf_cols
+            else "fingerprint, target_url"
+        )
+        latest_sql = (
+            f"SELECT MAX(id) FROM security_finding GROUP BY {group_cols}"
+        )
+        clauses = [
+            f"(scanned_at < ? AND id NOT IN ({latest_sql}))"
+        ]
+        sec_params_list: list = [sec_cutoff]
         if has_list_state:
-            where_sql = (
+            clauses.append(
                 "(EXISTS (SELECT 1 FROM list_state ls "
                 "    WHERE ls.fingerprint = security_finding.fingerprint AND ls.state = 'deny') "
-                "  AND (scanned_at < ? OR id NOT IN (SELECT MAX(id) FROM security_finding GROUP BY fingerprint, target_url))) "
-                "OR (scanned_at < ? AND id NOT IN (SELECT MAX(id) FROM security_finding GROUP BY fingerprint, target_url))"
+                f"  AND (scanned_at < ? OR id NOT IN ({latest_sql})))"
             )
-            sec_params: tuple = (sec_cutoff, sec_cutoff)
-        else:
-            where_sql = (
-                "scanned_at < ? AND "
-                "id NOT IN (SELECT MAX(id) FROM security_finding GROUP BY fingerprint, target_url)"
+            sec_params_list.append(sec_cutoff)
+            clauses.append(
+                "(scanned_at < ? AND NOT EXISTS (SELECT 1 FROM list_state ls "
+                "    WHERE ls.fingerprint = security_finding.fingerprint AND ls.state = 'allow'))"
             )
-            sec_params = (sec_cutoff,)
+            sec_params_list.append(sec_cutoff)
+        if has_norm_rows:
+            clauses.append(
+                "NOT EXISTS (SELECT 1 FROM norm_source n WHERE n.fingerprint = security_finding.fingerprint)"
+            )
+        where_sql = " OR ".join(clauses)
+        sec_params = tuple(sec_params_list)
         if dry_run:
             cnt = con.execute(
                 f"SELECT COUNT(*) FROM security_finding WHERE {where_sql}", sec_params

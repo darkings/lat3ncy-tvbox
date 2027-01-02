@@ -1107,10 +1107,15 @@ public class FastSearchActivity extends BaseActivity {
     private void finishSearchIfDone() {
         if (allRunCount.get() > 0) return;
         searchPaused = false;
-        updateSearchStatus();
-        if (searchAdapter.getData().size() == 0) {
-            showFastSearchEmpty();
-        }
+        runWhenGridIdle(mGridView, currentSearchToken, new Runnable() {
+            @Override
+            public void run() {
+                updateSearchStatus();
+                if (searchAdapter.getData().size() == 0) {
+                    showFastSearchEmpty();
+                }
+            }
+        });
         cancel();
         if (searchTimeoutExecutor != null) {
             searchTimeoutExecutor.shutdownNow();

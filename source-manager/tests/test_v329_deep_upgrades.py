@@ -124,12 +124,12 @@ def test_children_poster_title_clean_and_proxy_ip_trust():
     assert children._extract_client_ip(_make_req("172.19.0.1", "198.51.100.7")) == "198.51.100.7"
 
 
-def test_jx_parse_server_uses_lock_safe_acquire_and_25s_cap():
+def test_jx_parse_server_uses_lock_safe_acquire_and_28s_cap():
     jx = _load_script("jx_parse_server")
     assert hasattr(jx, "_acquire_browser")
     assert hasattr(jx, "_release_active_page")
     src = (SCRIPTS_DIR / "jx_parse_server.py").read_text(encoding="utf-8")
-    assert "min(float(timeout), 25.0)" in src
+    assert "min(float(timeout), 28.0)" in src
 
 
 def test_cleanup_expired_jar_files_keeps_active_and_spider(tmp_path: Path):

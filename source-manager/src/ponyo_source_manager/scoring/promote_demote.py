@@ -71,15 +71,28 @@ def get_latest_scores(con: sqlite3.Connection, fp: str,
 
 
 def get_observation_days(con: sqlite3.Connection, fp: str) -> int:
-    """计算源被观察的天数。"""
-    row = con.execute(
+    """计算源被观察的天数（取 score_snapshot 与 raw_source.first_seen_at 中更早的时间，避免裁剪重置）。"""
+    timestamps: list[datetime] = []
+    for sql in (
         "SELECT MIN(scored_at) FROM score_snapshot WHERE fingerprint=?",
-        (fp,)).fetchone()
-    if not row or not row[0]:
+        "SELECT MIN(r.first_seen_at) FROM norm_source n "
+        "JOIN raw_source r ON r.id = n.raw_id WHERE n.fingerprint=?",
+    ):
+        try:
+            row = con.execute(sql, (fp,)).fetchone()
+        except sqlite3.OperationalError:
+            continue
+        if row and row[0]:
+            try:
+                dt = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                timestamps.append(dt)
+            except ValueError:
+                continue
+    if not timestamps:
         return 0
-    first = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
-    if first.tzinfo is None:
-        first = first.replace(tzinfo=timezone.utc)
+    first = min(timestamps)
     now = datetime.now(timezone.utc)
     return max(0, (now - first).days)
 

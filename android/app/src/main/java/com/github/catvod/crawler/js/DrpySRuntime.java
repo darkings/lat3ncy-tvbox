@@ -94,8 +94,14 @@ public class DrpySRuntime {
             "        var scheme = base.match(/^(https?:\\/\\/[^\\/]+)/i);\n" +
             "        var origin = scheme ? scheme[1] : '';\n" +
             "        if (to.charAt(0) === '/') return origin ? origin + to : to;\n" +
-            "        var path = base.replace(/\\?.*$/, '').replace(/[^\\/]*$/, '');\n" +
-            "        return origin ? origin + path + to : (path + to);\n" +
+            "        var clean = base.replace(/[?#].*$/, '');\n" +
+            "        if (origin) {\n" +
+            "            var rest = clean.slice(origin.length);\n" +
+            "            var dir = rest.indexOf('/') >= 0 ? rest.replace(/[^\\/]*$/, '') : '/';\n" +
+            "            return origin + dir + to;\n" +
+            "        }\n" +
+            "        var path = clean.replace(/[^\\/]*$/, '');\n" +
+            "        return path + to;\n" +
             "    } catch (e) { return to == null ? '' : String(to); }\n" +
             "};\n" +
             "globalThis.input = '';\n" +
@@ -409,20 +415,15 @@ public class DrpySRuntime {
             return null;
         }
         if (!f.isFile()) return null;
-        try {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
             byte[] bytes = new byte[(int) f.length()];
-            java.io.FileInputStream in = new java.io.FileInputStream(f);
-            try {
-                int off = 0;
-                while (off < bytes.length) {
-                    int r = in.read(bytes, off, bytes.length - off);
-                    if (r < 0) break;
-                    off += r;
-                }
-            } finally {
-                in.close();
+            int off = 0;
+            while (off < bytes.length) {
+                int r = in.read(bytes, off, bytes.length - off);
+                if (r < 0) break;
+                off += r;
             }
-            return new String(bytes, "UTF-8");
+            return new String(bytes, 0, off, java.nio.charset.StandardCharsets.UTF_8);
         } catch (Throwable e) {
             return null;
         }

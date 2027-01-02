@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import CONFIG_DIR, DATA_DIR, REPORT_DIR
-from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 from ponyo_source_manager.discovery.audit_types import audit_source
 
 
@@ -185,7 +185,7 @@ def classify_capabilities(
 ) -> dict:
     now = now or _now()
     keyword_map = _keyword_capabilities(keywords_path)
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     con.row_factory = sqlite3.Row
     source_rows = con.execute(
         "SELECT r.id,r.origin,r.site_key,r.name,r.type,r.api,r.ext,r.raw_json,"

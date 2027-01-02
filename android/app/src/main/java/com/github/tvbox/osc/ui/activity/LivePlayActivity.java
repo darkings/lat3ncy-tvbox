@@ -277,8 +277,12 @@ public class LivePlayActivity extends BaseActivity {
     SimpleDateFormat timeFormat = new SimpleDateFormat("yyyy-MM-dd");
     private View backcontroller;
     private CountDownTimer countDownTimer3;
-    private final int videoWidth = 1920;
-    private final int videoHeight = 1080;
+    private int getPlayButtonSizePx() {
+        int h = (mVideoView != null && mVideoView.getHeight() > 0)
+                ? mVideoView.getHeight()
+                : getResources().getDisplayMetrics().heightPixels;
+        return Math.max(48, h / 7);
+    }
     private TextView tv_currentpos;
     private TextView tv_duration;
     private SeekBar sBar;
@@ -1892,7 +1896,7 @@ public class LivePlayActivity extends BaseActivity {
 
                         @Override
                         public void onResumeForAudioFocus() {
-                            if (mVideoView != null) {
+                            if (mVideoView != null && !mUserPaused) {
                                 mVideoView.resume();
                             }
                         }
@@ -2853,8 +2857,9 @@ public class LivePlayActivity extends BaseActivity {
                     });
                     shiyi_time_c = (int) computeCatchupDurationSec(getTime(formatDate.format(nowday) +" " + selectedData.start + ":" +"30", formatDate.format(nowday) +" " + selectedData.end + ":" +"30"));
                     ViewGroup.LayoutParams lp =  iv_play.getLayoutParams();
-                    lp.width=videoHeight/7;
-                    lp.height=videoHeight/7;
+                    int btnSize = getPlayButtonSizePx();
+                    lp.width = btnSize;
+                    lp.height = btnSize;
                     sBar = (SeekBar) findViewById(R.id.pb_progressbar);
                     sBar.setMax(safeTimeMs((long) shiyi_time_c * 1000));
                     sBar.setProgress(safeTimeMs(mVideoView.getCurrentPosition()));
@@ -2970,8 +2975,9 @@ public class LivePlayActivity extends BaseActivity {
                     });
                     shiyi_time_c = (int) computeCatchupDurationSec(getTime(formatDate.format(nowday) +" " + selectedData.start + ":" +"00", formatDate.format(nowday) +" " + selectedData.end + ":" +"00"));
                     ViewGroup.LayoutParams lp =  iv_play.getLayoutParams();
-                    lp.width=videoHeight/7;
-                    lp.height=videoHeight/7;
+                    int btnSize = getPlayButtonSizePx();
+                    lp.width = btnSize;
+                    lp.height = btnSize;
                     sBar = (SeekBar) findViewById(R.id.pb_progressbar);
                     sBar.setMax(safeTimeMs((long) shiyi_time_c * 1000));
                     sBar.setProgress(safeTimeMs(mVideoView.getCurrentPosition()));
@@ -4051,7 +4057,12 @@ public class LivePlayActivity extends BaseActivity {
                     });
                 }
             };
-            snapshotExecutor.execute(waitResponse);
+            if (!isFinishing() && !isDestroyed() && !snapshotExecutor.isShutdown()) {
+                try {
+                    snapshotExecutor.execute(waitResponse);
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                }
+            }
         }else {
             OkGo.<String>get(url).tag("live_list").execute(new AbsCallback<String>() {
 
@@ -4780,7 +4791,7 @@ public class LivePlayActivity extends BaseActivity {
         currentLiveLookBackIndex = -1;
         currentLiveChangeSourceTimes = 0;
         liveChannelGroupList.clear();
-        ApiConfig.get().getChannelGroupList().clear();
+        ApiConfig.get().invalidateLiveConfig();
         mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
         mHandler.removeCallbacks(mLoadEpgRun);
         hideSwitchChannelSnapshot();

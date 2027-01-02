@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
+from ponyo_source_manager.core.db import connect as db_connect
 from ponyo_source_manager.core.source_filters import canonical_api_key, is_maccms_http_source
 
 
@@ -30,7 +31,7 @@ def _table_exists(con: sqlite3.Connection, table_name: str) -> bool:
 def run_dedupe(db_path, policy_path, report_path) -> dict:
     policy = _load(policy_path)
     vrank = policy.get("verdict_rank", {})
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     con.row_factory = sqlite3.Row
     try:
         has_list_state = _table_exists(con, "list_state")

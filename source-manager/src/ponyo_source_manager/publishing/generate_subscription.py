@@ -765,11 +765,12 @@ def _sanitize_published_site(site: dict[str, Any]) -> dict[str, Any] | None:
     if "127.0.0.1:5758" in api or "localhost:5758" in api:
         return None
     if "127.0.0.1:5757/api/" in api or "localhost:5757/api/" in api:
+        from urllib.parse import quote as _quote
         mod_part = api.split("/api/", 1)[1].split("?", 1)[0].strip("/")
         if not mod_part:
             return None
         rewritten = dict(site)
-        rewritten["api"] = f"https://api.ponyo.fun/drpys/rule/{mod_part}.js"
+        rewritten["api"] = f"https://api.ponyo.fun/drpys/rule?name={_quote(mod_part, safe='')}"
         rewritten["type"] = 3
         return rewritten
     if "127.0.0.1:5757" in api or "localhost:5757" in api:

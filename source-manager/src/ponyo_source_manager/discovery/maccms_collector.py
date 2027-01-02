@@ -23,6 +23,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
+from ponyo_source_manager.core.db import connect as db_connect
 from ponyo_source_manager.core.source_filters import is_adult_source
 from ponyo_source_manager.discovery.discover_sources import check_url_safety
 
@@ -177,7 +178,7 @@ def _is_private_or_loopback_host(url: str) -> bool:
 
 def load_endpoints_from_db(db_path: str | Path) -> list[str]:
     """Read only likely MacCMS APIs; discovery must not alter source state."""
-    with sqlite3.connect(db_path) as con:
+    with db_connect(db_path) as con:
         rows = con.execute(
             "SELECT DISTINCT name, api FROM raw_source WHERE api IS NOT NULL AND api <> ''"
         ).fetchall()
@@ -193,7 +194,7 @@ def load_endpoints_from_db(db_path: str | Path) -> list[str]:
     # Fair rotation: never-probed endpoints first, then the oldest evidence.
     # Structurally-failed endpoints (ssrf/dead links) are pushed to the back
     # so the per-run budget is not consumed by links that can never pass.
-    with sqlite3.connect(db_path) as con:
+    with db_connect(db_path) as con:
         last_probed = dict(
             con.execute(
                 "SELECT endpoint, MAX(probed_at) FROM maccms_probe_result GROUP BY endpoint"
@@ -301,7 +302,7 @@ class MacCMSCollector:
     ) -> None:
         timestamp = self.now()
         scope = urlsplit(endpoint).hostname or endpoint
-        with sqlite3.connect(self.db_path) as con:
+        with db_connect(self.db_path) as con:
             if not probes:
                 # 空 probes（ssrf / unsupported_endpoint）：写一条 header 记录，
                 # 让结构性失败的端点不再被当作 never-probed 每轮占用预算。

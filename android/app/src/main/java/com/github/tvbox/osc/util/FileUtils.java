@@ -35,27 +35,45 @@ import java.util.regex.Pattern;
 public class FileUtils {
 
     public static boolean writeSimple(byte[] data, File dst) {
+        if (data == null || dst == null) return false;
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        File tmp = new File(parent, dst.getName() + ".tmp." + Thread.currentThread().getId());
         try {
-            if (dst.exists())
-                dst.delete();
-            BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(dst));
-            bos.write(data);
-            bos.close();
+            try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(tmp))) {
+                bos.write(data);
+                bos.flush();
+            }
+            if (tmp.renameTo(dst)) {
+                return true;
+            }
+            if (dst.exists()) dst.delete();
+            if (tmp.renameTo(dst)) {
+                return true;
+            }
+            try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(dst))) {
+                bos.write(data);
+                bos.flush();
+            }
+            tmp.delete();
             return true;
         } catch (IOException e) {
+            tmp.delete();
             e.printStackTrace();
         }
         return false;
     }
 
     public static byte[] readSimple(File src) {
-        try {
-            BufferedInputStream bis = new BufferedInputStream(new FileInputStream(src));
-            int len = bis.available();
-            byte[] data = new byte[len];
-            bis.read(data);
-            bis.close();
-            return data;
+        if (src == null || !src.isFile()) return null;
+        try (BufferedInputStream bis = new BufferedInputStream(new FileInputStream(src));
+             java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = bis.read(buf)) >= 0) {
+                baos.write(buf, 0, n);
+            }
+            return baos.toByteArray();
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -90,11 +108,14 @@ public class FileUtils {
     }
 
     public static void recursiveDelete(File file) {
-        if (!file.exists())
+        if (file == null || !file.exists())
             return;
         if (file.isDirectory()) {
-            for (File f : file.listFiles()) {
-                recursiveDelete(f);
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File f : children) {
+                    recursiveDelete(f);
+                }
             }
         }
         file.delete();
@@ -232,12 +253,10 @@ public class FileUtils {
     }
 
     public static String read(String path) {
-        try {
-            BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(getLocal(path))));
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(getLocal(path)), "UTF-8"))) {
             StringBuilder sb = new StringBuilder();
             String text;
             while ((text = br.readLine()) != null) sb.append(text).append("\n");
-            br.close();
             return sb.toString();
         } catch (Exception e) {
             return "";
@@ -276,18 +295,37 @@ public class FileUtils {
         return lastDotIndex > lastSlashIndex && lastDotIndex < path.length() - 1;
     }
 
-    public static void saveCache(File cache,String json){
+    public static void saveCache(File cache, String json) {
+        if (cache == null || json == null) return;
+        File cacheDir = cache.getParentFile();
+        if (cacheDir != null && !cacheDir.exists()) {
+            cacheDir.mkdirs();
+        }
+        File tmp = new File(cacheDir, cache.getName() + ".tmp." + Thread.currentThread().getId());
+        byte[] bytes;
         try {
-            File cacheDir = cache.getParentFile();
-            if (!cacheDir.exists())
-                cacheDir.mkdirs();
-            if (cache.exists())
-                cache.delete();
-            FileOutputStream fos = new FileOutputStream(cache);
-            fos.write(json.getBytes("UTF-8"));
-            fos.flush();
-            fos.close();
+            bytes = json.getBytes("UTF-8");
         } catch (Throwable th) {
+            th.printStackTrace();
+            return;
+        }
+        try {
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            if (!tmp.renameTo(cache)) {
+                if (cache.exists()) cache.delete();
+                if (!tmp.renameTo(cache)) {
+                    try (FileOutputStream fos = new FileOutputStream(cache)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                    tmp.delete();
+                }
+            }
+        } catch (Throwable th) {
+            tmp.delete();
             th.printStackTrace();
         }
     }
@@ -355,7 +393,7 @@ public class FileUtils {
             LOG.i("echo-读取AssetsList");
             try {
                 String[] list = App.getInstance().getAssets().list(dir);
-                files = new HashSet<>(Arrays.asList(list));
+                files = list == null ? Collections.emptySet() : new HashSet<>(Arrays.asList(list));
             } catch (IOException e) {
                 files = Collections.emptySet();
             }

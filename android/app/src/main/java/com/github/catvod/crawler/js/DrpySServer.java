@@ -63,12 +63,16 @@ public class DrpySServer extends NanoHTTPD {
         return lock;
     }
 
-    public void startQuietly() {
+    public synchronized void startQuietly() {
+        if (isAlive()) return;
         try {
             start(10000, false);
             LOG.i("echo-drpys-server-started 5757");
         } catch (IOException e) {
             LOG.i("echo-drpys-server-start-error " + e.getMessage());
+            try {
+                stop();
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -252,18 +256,13 @@ public class DrpySServer extends NanoHTTPD {
     }
 
     private String readFile(File f) {
-        try {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
             byte[] bytes = new byte[(int) f.length()];
-            java.io.FileInputStream in = new java.io.FileInputStream(f);
-            try {
-                int off = 0, n;
-                while (off < bytes.length && (n = in.read(bytes, off, bytes.length - off)) >= 0) {
-                    off += n;
-                }
-            } finally {
-                in.close();
+            int off = 0, n;
+            while (off < bytes.length && (n = in.read(bytes, off, bytes.length - off)) >= 0) {
+                off += n;
             }
-            return new String(bytes, "UTF-8");
+            return new String(bytes, 0, off, java.nio.charset.StandardCharsets.UTF_8);
         } catch (Throwable e) {
             return null;
         }

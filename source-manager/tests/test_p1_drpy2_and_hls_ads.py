@@ -112,7 +112,7 @@ def test_sanitize_published_site_blocks_loopback_canary():
         {"key": "k", "type": 4, "api": "http://127.0.0.1:5757/api/demo?pwd=abc"}
     )
     assert rewritten is not None
-    assert rewritten["api"] == "https://api.ponyo.fun/drpys/rule/demo.js"
+    assert rewritten["api"] == "https://api.ponyo.fun/drpys/rule?name=demo"
     assert rewritten["type"] == 3
 
 

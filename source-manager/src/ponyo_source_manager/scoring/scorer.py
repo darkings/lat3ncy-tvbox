@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ponyo_source_manager.core.common import PONYO_HOME as HERE
-from ponyo_source_manager.core.db import utc_cutoff_iso
+from ponyo_source_manager.core.db import connect as db_connect, utc_cutoff_iso
 from ponyo_source_manager.core.source_filters import is_adult_source, is_maccms_http_source
 
 WEIGHTS = {
@@ -301,7 +301,7 @@ def compute_quality(con: sqlite3.Connection, fp: str, days: int = 7) -> dict:
     # 只统计真实完成时长测量的记录，避免单次超时锁死健康源 7 天。
     duration_rows = [
         r for r in rows
-        if not str(r[3] or "").startswith("via_playback_")
+        if not (str(r[3] or "").startswith("via_playback_") and r[5] is None)
         and (
             (not has_ffprobe_ok and not has_duration_s)
             or r[4] == 1
@@ -388,6 +388,32 @@ def compute_timeslot_completeness(
     }
 
 
+def _is_inherited_jar_exempt_source(con: sqlite3.Connection, fp: str) -> bool:
+    """Return True iff every raw_source mapped to fp is pure HTTP MacCMS, type=4 drpyS, or HTTP spider."""
+    try:
+        rows = con.execute(
+            "SELECT r.type, r.api FROM norm_source n "
+            "JOIN raw_source r ON r.id = n.raw_id "
+            "WHERE n.fingerprint = ?",
+            (fp,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return False
+    if not rows:
+        return False
+    http_spider_apis = {"csp_AppYsV2", "csp_AppYs", "csp_AppGet", "csp_XBPQ"}
+    for raw_type, raw_api in rows:
+        api_s = str(raw_api or "").strip()
+        if is_maccms_http_source(raw_type, raw_api):
+            continue
+        if raw_type == 4:
+            continue
+        if raw_type == 3 and api_s in http_spider_apis:
+            continue
+        return False
+    return True
+
+
 def _is_pure_http_maccms(con: sqlite3.Connection, fp: str) -> bool:
     """Return True iff every raw_source mapped to fp is a pure HTTP MacCMS site (type 0/1)."""
     try:
@@ -421,7 +447,7 @@ def compute_dependency_gate(
         return {"complete": True, "jar_total": 0, "statuses": {}, "exempted_inherited_jar": False}
     exempt_inherited = _has_column(
         con, "dependency_asset_evidence", "inherited_from_root"
-    ) and _is_pure_http_maccms(con, fp)
+    ) and _is_inherited_jar_exempt_source(con, fp)
     if exempt_inherited:
         rows = con.execute(
             "SELECT validation_status,lower(content_sha256) "
@@ -447,12 +473,14 @@ def compute_dependency_gate(
     ).fetchone()
     approvals = {}
     if approval_table:
+        has_approved_by = _has_column(con, "dependency_asset_approval", "approved_by")
+        approved_by_expr = "approved_by" if has_approved_by else "''"
         approvals = {
             row[0]: row[1:]
             for row in con.execute(
                 "SELECT lower(content_sha256),status,expires_at,"
                 "upstream_repo,upstream_commit,upstream_path,git_blob_sha,"
-                "provenance_verified_at FROM dependency_asset_approval"
+                f"provenance_verified_at,{approved_by_expr} FROM dependency_asset_approval"
             ).fetchall()
         }
     now = now or datetime.now(timezone.utc)
@@ -465,7 +493,7 @@ def compute_dependency_gate(
         gate_status = "not_approved"
         approval = approvals.get(sha256 or "")
         if approval:
-            status, expires_at, repo, commit, path, blob_sha, verified_at = approval
+            status, expires_at, repo, commit, path, blob_sha, verified_at, approved_by = approval
             gate_status = str(status)
             if status == "approved":
                 try:
@@ -484,7 +512,13 @@ def compute_dependency_gate(
                         and len(str(blob_sha)) == 40
                         and verified_at
                     )
-                    if expiry > now and identity_complete:
+                    is_self_hosted_ok = bool(
+                        str(commit or "") == "self-hosted"
+                        and str(approved_by or "") == "generate_temp_subscription"
+                        and blob_sha is None
+                        and verified_at
+                    )
+                    if expiry > now and (identity_complete or is_self_hosted_ok):
                         gate_status = "approved_valid"
                         if validation_status == "review_required":
                             passed += 1
@@ -697,7 +731,7 @@ def run_scoring(
 ) -> dict:
     """对所有活跃指纹执行评分。"""
     now = now or _now()
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     con.row_factory = sqlite3.Row
 
     fps = [

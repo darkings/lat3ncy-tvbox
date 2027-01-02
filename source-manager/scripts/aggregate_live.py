@@ -1211,7 +1211,16 @@ def _publish_m3u_to_cdn(serve_path: Path) -> None:
         print("[publish] /opt/ponyo-publish 不存在，跳过 GitHub/CDN 同步")
         return
     target = publish_repo / "subscription" / "aggregated-live.m3u"
+    lock_path = PONYO_ROOT / "data" / "publish_repo.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_fh = None
     try:
+        try:
+            import fcntl as _fcntl
+            lock_fh = open(lock_path, "a+", encoding="utf-8")
+            _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_EX)
+        except ImportError:
+            lock_fh = None
         subprocess.run(["git", "-C", str(publish_repo), "fetch", "--depth", "1", "origin", "main"], check=True, timeout=60)
         subprocess.run(["git", "-C", str(publish_repo), "reset", "--hard", "origin/main"], check=True, timeout=30)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1234,6 +1243,14 @@ def _publish_m3u_to_cdn(serve_path: Path) -> None:
             print(f"[publish] 已推送 GitHub 并刷新 jsDelivr CDN (HTTP {resp.status})")
     except Exception as exc:
         print(f"WARN: [publish] GitHub/CDN 即时推送跳过: {exc}")
+    finally:
+        if lock_fh is not None:
+            try:
+                import fcntl as _fcntl
+                _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_UN)
+            except Exception:
+                pass
+            lock_fh.close()
 
 
 def build_channel(norm: str, routes: list[tuple[str, str, str]],
@@ -1374,7 +1391,8 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
                 "source_key": c.get("source_key") or "",
             }
             for c in cached_good
-            if c["url"] in tested_urls and c["url"] not in blocked_urls
+            if c.get("last_ok_at")
+            and c["url"] in tested_urls and c["url"] not in blocked_urls
             and not (registry is not None and registry.is_banned_or_dead(norm, c["url"]))
         ]
         if grace_fallbacks:
@@ -1388,29 +1406,6 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
             else:
                 print(f"    [{norm}] 无实测可播线路（仅候选/推测），不收录")
                 return None
-
-    if not results:
-        if cached_good:
-            grace_after_cross = [
-                {
-                    "url": c["url"],
-                    "latency_ms": int(c.get("latency_ms") or 9999),
-                    "res_tier": int(c.get("res_tier") or RES_TIER["720"]),
-                    "res_label": c.get("res_label") or "720p",
-                    "status": "candidate",
-                    "official_cdn": bool(c.get("official_cdn")),
-                    "fingerprint": "",
-                    "source_key": c.get("source_key") or "",
-                }
-                for c in cached_good
-                if c["url"] not in blocked_urls
-                and not (registry is not None and registry.is_banned_or_dead(norm, c["url"]))
-            ]
-            if grace_after_cross:
-                print(f"    [{norm}] 跨台过滤后无剩余线路，保留 {len(grace_after_cross)} 条宽容期历史已验证线路")
-                results = grace_after_cross
-        if not results:
-            return None
 
     def sort_key(r: dict) -> tuple:
         # verified 直连最优先；官方国内 CDN 优先于裸 IP / udpxy / .php 中转；>3s 高延迟降权
@@ -1481,7 +1476,7 @@ def build_channel(norm: str, routes: list[tuple[str, str, str]],
                     "source_key": c.get("source_key") or "",
                 }
                 for c in cached_good
-                if c["url"] not in blocked_urls
+                if c.get("last_ok_at") and c["url"] not in blocked_urls
                 and not (registry is not None and registry.is_banned_or_dead(norm, c["url"]))
             ]
             if grace_after_cross:
@@ -1621,6 +1616,32 @@ def build_channel_logo_url(channel_name: str) -> str:
     if (TV_LOGO_LOCAL_DIR / f"{logo_key}.png").is_file():
         return f"https://api.ponyo.fun/assets/tv-logos/{encoded}.png"
     return f"https://gcore.jsdelivr.net/gh/fanmingming/live@main/tv/{encoded}.png"
+
+
+def deduplicate_cross_channel_fingerprints(built: list[dict]) -> list[dict]:
+    """按给定频道优先级顺序（央视优先）确定性执行内容指纹跨台去重，防止小台误杀 CCTV1。"""
+    owner_by_fp: dict[str, str] = {}
+    cleaned: list[dict] = []
+    for ch in built:
+        cname = str(ch.get("channel") or "")
+        kept = []
+        dropped = 0
+        for rt in ch.get("routes") or []:
+            fp = str(rt.get("fingerprint") or "").strip()
+            if fp:
+                owner = owner_by_fp.get(fp)
+                if owner is not None and owner != cname:
+                    dropped += 1
+                    continue
+                owner_by_fp.setdefault(fp, cname)
+            kept.append(rt)
+        if dropped:
+            print(f"    [跨台指纹去重] {cname}: 丢弃 {dropped} 条与高优先级台同指纹线路")
+        if kept:
+            new_ch = dict(ch)
+            new_ch["routes"] = kept
+            cleaned.append(new_ch)
+    return cleaned
 
 
 def deduplicate_cross_channel_urls(built: list[dict]) -> list[dict]:
@@ -1809,7 +1830,7 @@ def main() -> None:
                     build_channel,
                     norm, routes, ch_max_keep, args.workers,
                     max_probe=ch_max_probe, per_source=args.per_source,
-                    global_fp=global_fp, prev_included=prev_included,
+                    global_fp=None, prev_included=prev_included,
                     max_latency_ms=args.max_latency_ms,
                     host_tracker=host_tracker,
                     registry=registry,
@@ -1858,8 +1879,9 @@ def main() -> None:
                 max_zero_yield=int(gates["source_max_zero_yield"]),
             )
 
-    built = deduplicate_cross_channel_urls(built)
     built = order_channels(built, default_channels=targets)
+    built = deduplicate_cross_channel_fingerprints(built)
+    built = deduplicate_cross_channel_urls(built)
     gate_ok, gate_reason = check_publish_gate(
         built,
         out_path,

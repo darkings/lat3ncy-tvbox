@@ -251,10 +251,51 @@ async def _release_active_page() -> None:
 _DEFAULT_URLOPEN = urllib.request.urlopen
 
 
+_SSRF_HOST_CACHE: dict[str, tuple[bool, float]] = {}
+_SSRF_HOST_CACHE_TTL_S = 120.0
+
+
+def _check_public_url_cached(url: str, timeout: float = 3.0) -> bool:
+    """Async-friendly wrapper around net.check_public_url with short per-host TTL cache."""
+    if _is_private_or_local_url(url):
+        return False
+    try:
+        parts = urlsplit(str(url or ""))
+        scheme = parts.scheme.lower()
+        if scheme not in ("http", "https"):
+            return scheme in ("about", "data", "blob")
+        host = (parts.hostname or "").lower().strip("[]")
+        if not host:
+            return False
+        now_m = time.monotonic()
+        cached = _SSRF_HOST_CACHE.get(host)
+        if cached is not None and cached[1] > now_m:
+            return cached[0]
+        from ponyo_source_manager.core import net as _net
+        _net.check_public_url(url, timeout=timeout)
+        if len(_SSRF_HOST_CACHE) > 2048:
+            _SSRF_HOST_CACHE.clear()
+        _SSRF_HOST_CACHE[host] = (True, now_m + _SSRF_HOST_CACHE_TTL_S)
+        return True
+    except Exception:
+        try:
+            host = (urlsplit(str(url or "")).hostname or "").lower().strip("[]")
+            if host:
+                _SSRF_HOST_CACHE[host] = (False, time.monotonic() + 30.0)
+        except Exception:
+            pass
+        return False
+
+
 def _probe_direct_duration_s(url: str, timeout: float = 5.0) -> float | None:
     """Probe real duration of a direct media URL via ffprobe; return None if unavailable."""
     import subprocess as _sp
 
+    try:
+        from ponyo_source_manager.core import net as _net
+        safe_url = _net.check_public_url(url, timeout=min(timeout, 3.0))
+    except Exception:
+        return None
     try:
         r = _sp.run(
             [
@@ -263,7 +304,7 @@ def _probe_direct_duration_s(url: str, timeout: float = 5.0) -> float | None:
                 "-protocol_whitelist", "http,https,tcp,tls,crypto",
                 "-show_entries", "format=duration",
                 "-of", "default=noprint_wrappers=1:nokey=1",
-                "-i", url,
+                "-i", safe_url,
             ],
             capture_output=True,
             text=True,
@@ -335,7 +376,15 @@ def _probe_direct_media(url: str, timeout: float = 5.0) -> bool:
                 print(f"[jx] skip direct non-media body {url[:160]}", flush=True)
                 return False
             if not use_mocked_urlopen or _probe_direct_duration_s is not _DEFAULT_PROBE_DIRECT_DURATION:
-                dur = _probe_direct_duration_s(safe_url, timeout=min(timeout, 6.0))
+                probe_target = safe_url
+                if not use_mocked_urlopen:
+                    final_url = str(getattr(resp, "geturl", lambda: safe_url)() or safe_url)
+                    try:
+                        probe_target = _net.check_public_url(final_url, timeout=min(timeout, 3.0))
+                    except Exception as e:
+                        print(f"[jx] skip direct redirect ssrf={type(e).__name__} {final_url[:160]}", flush=True)
+                        return False
+                dur = _probe_direct_duration_s(probe_target, timeout=min(timeout, 6.0))
                 if dur is not None and dur < _MIN_DIRECT_DURATION_S:
                     print(f"[jx] skip direct short_dur={dur:.2f}s {url[:160]}", flush=True)
                     return False
@@ -413,9 +462,15 @@ async def _probe(parser_url: str, vip_url: str, timeout: float) -> str | None:
 
     async def _route_guard(route):
         try:
-            if _is_private_or_local_url(route.request.url):
+            req_url = str(route.request.url or "")
+            if _is_private_or_local_url(req_url):
                 await route.abort()
                 return
+            if req_url.lower().startswith(("http://", "https://")):
+                ok = await asyncio.to_thread(_check_public_url_cached, req_url, 3.0)
+                if not ok:
+                    await route.abort()
+                    return
             await route.continue_()
         except Exception:
             try:
@@ -467,7 +522,7 @@ async def _parse(vip_url: str, timeout: float = 12.0,
     parsers = _filter_parsers(_load_parsers(), names, flag)
     if not parsers:
         return None
-    capped_timeout = min(float(timeout), 25.0)
+    capped_timeout = min(float(timeout), 28.0)
     # 使用全局信号量限制整个服务的 Chromium 并发页数，防止 tab 爆炸 OOM
     async def run(p: dict) -> str | None:
         async with _GLOBAL_PAGE_SEM:

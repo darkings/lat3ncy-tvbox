@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
+from ponyo_source_manager.core.db import connect as db_connect
 from ponyo_source_manager.core.source_filters import canonical_api_key, is_adult_source, strip_github_proxy
 
 ADAPTER_VERSION = "cloud-probe-v1"
@@ -250,7 +251,7 @@ def probe_cloud_source(
 
 def load_cloud_candidates(db_path: str | Path, limit: int = 60) -> list[dict[str, Any]]:
     placeholders = ",".join("?" for _ in CLOUD_APIS)
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     try:
         allow_keys: set[str] = set()
         for a_api, a_ext in con.execute(
@@ -350,9 +351,26 @@ def run_cloud_probe(
                 now,
             )
         )
+        if res.get("success"):
+            rows_to_insert.append(
+                (
+                    item["fingerprint"],
+                    "search",
+                    "",
+                    1,
+                    int(res.get("share_urls_found") or 1),
+                    res.get("latency_ms"),
+                    None,
+                    None,
+                    run_id,
+                    ADAPTER_VERSION,
+                    json.dumps(entry, ensure_ascii=False),
+                    now,
+                )
+            )
 
     if rows_to_insert:
-        con = sqlite3.connect(str(db_path))
+        con = db_connect(db_path)
         try:
             con.executemany(
                 "INSERT INTO drpy_test_result "

@@ -256,10 +256,14 @@ public class HlsCacheProxy {
             public void run() {
                 try {
                     Request.Builder rb = new Request.Builder().url(upstream);
-                    String ua = upHeaders == null ? null : upHeaders.get("User-Agent");
+                    String ua = findHeaderValue(upHeaders, "User-Agent");
                     rb.header("User-Agent", TextUtils.isEmpty(ua) ? UA : ua);
-                    String ref = upHeaders == null ? null : upHeaders.get("Referer");
+                    String ref = findHeaderValue(upHeaders, "Referer");
                     if (!TextUtils.isEmpty(ref)) rb.header("Referer", ref);
+                    String origin = findHeaderValue(upHeaders, "Origin");
+                    if (!TextUtils.isEmpty(origin)) rb.header("Origin", origin);
+                    String cookie = findHeaderValue(upHeaders, "Cookie");
+                    if (!TextUtils.isEmpty(cookie)) rb.header("Cookie", cookie);
                     // 只取响应头不读 body 也能完成握手，但读 body 才能确保连接完整可用；
                     // 列表很小（几 KB），直接读完丢弃。
                     Response resp = OkHttp.client(SERVE_TIMEOUT_MS).newCall(rb.build()).execute();
@@ -279,9 +283,21 @@ public class HlsCacheProxy {
         return sb.toString();
     }
 
+    public static String findHeaderValue(Map<String, String> headers, String targetKey) {
+        if (headers == null || TextUtils.isEmpty(targetKey)) return null;
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(targetKey)) {
+                String v = entry.getValue();
+                if (v == null) return null;
+                String trimmed = v.trim();
+                return trimmed.isEmpty() ? null : trimmed;
+            }
+        }
+        return null;
+    }
+
     private static void appendHeader(StringBuilder sb, Map<String, String> headers, String from, String to) {
-        if (headers == null) return;
-        String v = headers.get(from);
+        String v = findHeaderValue(headers, from);
         if (TextUtils.isEmpty(v)) return;
         sb.append('&').append(to).append('=').append(enc(v));
     }

@@ -237,47 +237,69 @@ public class ApiConfig {
 
     private static final long CONFIG_CACHE_TTL_MS = 6L * 60 * 60 * 1000L;
 
+    private void postCallbackSuccess(final LoadConfigCallback callback) {
+        if (callback == null) return;
+        mainHandler.post(callback::success);
+    }
+
+    private void postCallbackError(final LoadConfigCallback callback, final String msg) {
+        if (callback == null) return;
+        mainHandler.post(() -> callback.error(msg));
+    }
+
     public void loadConfig(boolean useCache, LoadConfigCallback callback, Activity activity) {
         String apiUrl = Hawk.get(HawkConfig.API_URL, "");
         if (apiUrl.isEmpty()) {
-            callback.error("-1");
+            postCallbackError(callback, "-1");
             return;
         }
-        File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(apiUrl));
-        boolean cacheFresh = cache.exists()
-                && (System.currentTimeMillis() - cache.lastModified()) < CONFIG_CACHE_TTL_MS;
-        if (useCache && cacheFresh) {
-            try {
-                String json = readConfigFile(cache);
-                if (switchApiCollectionIfNeeded(apiUrl, json)) {
-                    loadConfig(false, callback, activity);
-                    return;
+        final File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(apiUrl));
+        if (useCache) {
+            configLoadExecutor.execute(() -> {
+                boolean cacheFresh = cache.exists()
+                        && (System.currentTimeMillis() - cache.lastModified()) < CONFIG_CACHE_TTL_MS;
+                if (cacheFresh) {
+                    try {
+                        String json = readConfigFile(cache);
+                        if (switchApiCollectionIfNeeded(apiUrl, json)) {
+                            mainHandler.post(() -> loadConfig(false, callback, activity));
+                            return;
+                        }
+                        clearApiLinesIfUnmatched(apiUrl);
+                        parseJson(apiUrl, json);
+                        postCallbackSuccess(callback);
+                        return;
+                    } catch (Throwable th) {
+                        th.printStackTrace();
+                    }
                 }
-                clearApiLinesIfUnmatched(apiUrl);
-                parseJson(apiUrl, json);
-                callback.success();
-                return;
-            } catch (Throwable th) {
-                th.printStackTrace();
-            }
+                loadConfigWithoutCache(apiUrl, cache, callback, activity);
+            });
+            return;
         }
+        loadConfigWithoutCache(apiUrl, cache, callback, activity);
+    }
+
+    private void loadConfigWithoutCache(String apiUrl, File cache, LoadConfigCallback callback, Activity activity) {
         ConfigUrlResult resolvedConfig = resolveConfigUrl(apiUrl);
         String configUrl = resolvedConfig.url;
         if (configUrl.startsWith("assets://")) {
-            try {
-                String json = FileUtils.getAsOpen(configUrl.substring(9));
-                if (TextUtils.isEmpty(json)) {
-                    callback.error("内置配置为空");
-                    return;
+            configLoadExecutor.execute(() -> {
+                try {
+                    String json = FileUtils.getAsOpen(configUrl.substring(9));
+                    if (TextUtils.isEmpty(json)) {
+                        postCallbackError(callback, "内置配置为空");
+                        return;
+                    }
+                    clearApiLinesIfUnmatched(apiUrl);
+                    parseJson(apiUrl, json);
+                    FileUtils.saveCache(cache, json);
+                    postCallbackSuccess(callback);
+                } catch (Throwable th) {
+                    th.printStackTrace();
+                    postCallbackError(callback, "内置配置解析失败");
                 }
-                clearApiLinesIfUnmatched(apiUrl);
-                parseJson(apiUrl, json);
-                FileUtils.saveCache(cache, json);
-                callback.success();
-            } catch (Throwable th) {
-                th.printStackTrace();
-                callback.error("内置配置解析失败");
-            }
+            });
             return;
         }
 
@@ -286,71 +308,74 @@ public class ApiConfig {
         fetchConfigAsync(apiUrl, configUrl, configKey, new ConfigFetchCallback() {
             @Override
             public void success(String json) {
-                try {
-//                            LOG.longI("echo-ConfigJson", json);
-                    if (switchApiCollectionIfNeeded(apiUrl, json)) {
-                        FileUtils.saveCache(cache,json);
-                        loadConfig(false, callback, activity);
-                        return;
+                configLoadExecutor.execute(() -> {
+                    try {
+                        if (switchApiCollectionIfNeeded(apiUrl, json)) {
+                            FileUtils.saveCache(cache, json);
+                            mainHandler.post(() -> loadConfig(false, callback, activity));
+                            return;
+                        }
+                        clearApiLinesIfUnmatched(apiUrl);
+                        parseJson(apiUrl, json);
+                        FileUtils.saveCache(cache, json);
+                        postCallbackSuccess(callback);
+                    } catch (Throwable th) {
+                        th.printStackTrace();
+                        // G01: 网络成功但解析失败时，回退到缓存或内置配置，与网络错误分支一致
+                        if (cache.exists()) {
+                            try {
+                                String cachedJson = readConfigFile(cache);
+                                clearApiLinesIfUnmatched(apiUrl);
+                                parseJson(apiUrl, cachedJson);
+                                postCallbackSuccess(callback);
+                                return;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        try {
+                            String fallbackJson = FileUtils.getAsOpen("ponyo.json");
+                            if (!TextUtils.isEmpty(fallbackJson)) {
+                                parseJson("assets://ponyo.json", fallbackJson);
+                                postCallbackSuccess(callback);
+                                return;
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        postCallbackError(callback, "配置解析失败");
                     }
-                    clearApiLinesIfUnmatched(apiUrl);
-                    parseJson(apiUrl, json);
-                    FileUtils.saveCache(cache,json);
-                    callback.success();
-                } catch (Throwable th) {
-                    th.printStackTrace();
-                    // G01: 网络成功但解析失败时，回退到缓存或内置配置，与网络错误分支一致
+                });
+            }
+
+            @Override
+            public void error(String error) {
+                configLoadExecutor.execute(() -> {
                     if (cache.exists()) {
                         try {
-                            String cachedJson = readConfigFile(cache);
+                            String json = readConfigFile(cache);
+                            if (switchApiCollectionIfNeeded(apiUrl, json)) {
+                                mainHandler.post(() -> loadConfig(false, callback, activity));
+                                return;
+                            }
                             clearApiLinesIfUnmatched(apiUrl);
-                            parseJson(apiUrl, cachedJson);
-                            callback.success();
+                            parseJson(apiUrl, json);
+                            postCallbackSuccess(callback);
                             return;
-                        } catch (Throwable ignored) {
+                        } catch (Throwable th) {
+                            th.printStackTrace();
                         }
                     }
                     try {
                         String fallbackJson = FileUtils.getAsOpen("ponyo.json");
                         if (!TextUtils.isEmpty(fallbackJson)) {
                             parseJson("assets://ponyo.json", fallbackJson);
-                            callback.success();
+                            postCallbackSuccess(callback);
                             return;
                         }
-                    } catch (Throwable ignored) {
-                    }
-                    callback.error("配置解析失败");
-                }
-            }
-
-            @Override
-            public void error(String error) {
-                if (cache.exists()) {
-                    try {
-                        String json = readConfigFile(cache);
-                        if (switchApiCollectionIfNeeded(apiUrl, json)) {
-                            loadConfig(false, callback, activity);
-                            return;
-                        }
-                        clearApiLinesIfUnmatched(apiUrl);
-                        parseJson(apiUrl, json);
-                        callback.success();
-                        return;
                     } catch (Throwable th) {
                         th.printStackTrace();
                     }
-                }
-                try {
-                    String fallbackJson = FileUtils.getAsOpen("ponyo.json");
-                    if (!TextUtils.isEmpty(fallbackJson)) {
-                        parseJson("assets://ponyo.json", fallbackJson);
-                        callback.success();
-                        return;
-                    }
-                } catch (Throwable th) {
-                    th.printStackTrace();
-                }
-                callback.error("拉取配置失败\n" + error);
+                    postCallbackError(callback, "拉取配置失败\n" + error);
+                });
             }
         });
     }
@@ -668,7 +693,48 @@ public class ApiConfig {
         String jarUrl = urls[0];
         String md5 = urls.length > 1 ? urls[1].trim() : "";
         final boolean trustedMain = isTrustedSelfHostedMainJar(jarUrl, md5);
-        File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/csp/"+MD5.string2MD5(jarUrl)+".jar");
+        final File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/csp/" + MD5.string2MD5(jarUrl) + ".jar");
+        final String finalJarUrl = jarUrl;
+        final String finalMd5 = md5;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            jarLoadExecutor.execute(() -> {
+                if (!finalMd5.isEmpty() || useCache) {
+                    boolean md5Ok = finalMd5.isEmpty() || (cache.exists() && MD5.getFileMd5(cache).equalsIgnoreCase(finalMd5));
+                    if (cache.exists() && md5Ok && (useCache || !finalMd5.isEmpty())) {
+                        boolean ok = jarLoader.load(cache.getAbsolutePath(), trustedMain);
+                        mainHandler.post(() -> {
+                            if (ok) callback.success();
+                            else callback.error("md5缓存失效");
+                        });
+                        return;
+                    }
+                } else if (Boolean.parseBoolean(jarCache) && cache.exists() && !FileUtils.isWeekAgo(cache)) {
+                    LOG.i("echo-load jar jarCache:" + finalJarUrl);
+                    boolean ok = jarLoader.load(cache.getAbsolutePath(), trustedMain);
+                    if (ok) {
+                        mainHandler.post(callback::success);
+                        return;
+                    }
+                    try {
+                        if (cache.exists()) {
+                            cache.setWritable(true);
+                            cache.delete();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    mainHandler.post(() -> {
+                        if (retryCount < LOAD_JAR_MAX_RETRY) {
+                            loadJar(false, spider, callback, retryCount + 1);
+                        } else {
+                            callback.error("JAR加载失败");
+                        }
+                    });
+                    return;
+                }
+                mainHandler.post(() -> startDownloadJar(spider, finalJarUrl, finalMd5, cache, trustedMain, callback, retryCount));
+            });
+            return;
+        }
 
         if (!md5.isEmpty() || useCache) {
             boolean md5Ok = md5.isEmpty() || (cache.exists() && MD5.getFileMd5(cache).equalsIgnoreCase(md5));
@@ -726,6 +792,10 @@ public class ApiConfig {
                 }
             }
         }
+        startDownloadJar(spider, jarUrl, md5, cache, trustedMain, callback, retryCount);
+    }
+
+    private void startDownloadJar(String spider, String jarUrl, String md5, File cache, boolean trustedMain, LoadConfigCallback callback, int retryCount) {
 
         boolean isJarInImg = jarUrl.startsWith("img+");
         jarUrl = jarUrl.replace("img+", "");

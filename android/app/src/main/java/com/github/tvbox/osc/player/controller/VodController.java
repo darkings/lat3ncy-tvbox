@@ -1785,7 +1785,9 @@ public class VodController extends BaseController {
                 }
             }
             if (et > 0 && episodeHasNext) {
-                if (!skipOutroCountdownActive && position + ((et + 5) * 1000) >= duration && position + (et * 1000) < duration) {
+                if (position + ((et + 5) * 1000) < duration) {
+                    skipOutroCountdownActive = false;
+                } else if (!skipOutroCountdownActive && position + (et * 1000) < duration) {
                     skipOutroCountdownActive = true;
                     ToastUtil.info(getContext(), "5 秒后跳过片尾进入下一集，按返回键取消");
                 }
@@ -1794,10 +1796,6 @@ public class VodController extends BaseController {
                     skipOutroCountdownActive = false;
                     listener.playNext(true);
                 }
-            } else if (et > 0 && episodeHasNext && position + (et * 1000) >= duration) {
-                skipEnd = false;
-                skipOutroCountdownActive = false;
-                listener.playNext(true);
             }
         }
         mCurrentTime.setText(stringForTime(position));

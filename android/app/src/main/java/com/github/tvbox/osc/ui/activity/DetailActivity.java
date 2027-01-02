@@ -584,13 +584,16 @@ public class DetailActivity extends BaseActivity {
             public void onItemClick(BaseQuickAdapter adapter, View view, int position) {
                 FastClickCheckUtil.check(view);
                 List<VodInfo.VodSeries> seriesList = getCurrentSeriesList();
-                if (vodInfo != null && !seriesList.isEmpty() && position >= 0 && position < seriesList.size()) {
+                List<VodInfo.VodSeries> adapterData = seriesAdapter.getData();
+                if (vodInfo != null && !seriesList.isEmpty() && adapterData != null
+                        && position >= 0 && position < seriesList.size() && position < adapterData.size()) {
                     boolean reload = false;
                     int prevSelected = -1;
-                    for (int j = 0; j < seriesList.size(); j++) {
-                        if (seriesAdapter.getData().get(j).selected) {
+                    int loopCount = Math.min(seriesList.size(), adapterData.size());
+                    for (int j = 0; j < loopCount; j++) {
+                        if (adapterData.get(j).selected) {
                             prevSelected = j;
-                            seriesAdapter.getData().get(j).selected = false;
+                            adapterData.get(j).selected = false;
                         }
                     }
                     if (prevSelected >= 0 && prevSelected != position) {
@@ -598,14 +601,14 @@ public class DetailActivity extends BaseActivity {
                     }
                     //解决倒叙不刷新
                     if (vodInfo.playIndex != position) {
-                        seriesAdapter.getData().get(position).selected = true;
+                        adapterData.get(position).selected = true;
                         seriesAdapter.notifyItemChanged(position);
                         vodInfo.playIndex = position;
 
                         reload = true;
                     }
                     //解决当前集不刷新的BUG
-                    if (!preFlag.isEmpty() && !vodInfo.playFlag.equals(preFlag)) {
+                    if (!TextUtils.isEmpty(preFlag) && !TextUtils.equals(vodInfo.playFlag, preFlag)) {
                         reload = true;
                     }
                     boolean isCurrentPlaying = !showPreview || isCurrentPreviewPlaying(position);
@@ -613,13 +616,15 @@ public class DetailActivity extends BaseActivity {
                         reload = true;
                     }
 
-                    seriesAdapter.getData().get(vodInfo.playIndex).selected = true;
-                    seriesAdapter.notifyItemChanged(vodInfo.playIndex);
+                    if (vodInfo.playIndex >= 0 && vodInfo.playIndex < adapterData.size()) {
+                        adapterData.get(vodInfo.playIndex).selected = true;
+                        seriesAdapter.notifyItemChanged(vodInfo.playIndex);
+                    }
                     // ===== 选集交互改造 =====
                     // 点击未选中的集：仅切换选中并留在详情页（小窗预览换集播），不进全屏；
                     // 再次点击当前已选中的集（reload=false：同集同线路且预览正在播这集）：进全屏。
                     // 原逻辑是点任意集直接 enterFullPreview()，用户无法在详情页对比切换集。
-                    if (showPreview && !fullWindows && !reload && previewVodInfo != null && TextUtils.equals(vodInfo.playFlag, previewVodInfo.playFlag) && playFragment != null && playFragment.getPlayer() != null && playFragment.getPlayer().isPlaying()) enterFullPreview();
+                    if (showPreview && !fullWindows && !reload && previewVodInfo != null && TextUtils.equals(vodInfo.playFlag, previewVodInfo.playFlag) && playFragment != null && playFragment.isPreviewPlaybackActive()) enterFullPreview();
                     if (!showPreview || reload) {
                         jumpToPlay();
                         firstReverse=false;
@@ -1916,7 +1921,7 @@ public class DetailActivity extends BaseActivity {
     @Override
     public void onBackPressed() {
         if (fullWindows) {
-            if (playFragment.onBackPressed())
+            if (playFragment != null && playFragment.onBackPressed())
                 return;
             exitFullPreview();
             return;
