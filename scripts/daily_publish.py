@@ -217,6 +217,60 @@ def refresh_children_cache() -> None:
         print("[children] children_cache.db refreshed")
     except Exception as exc:
         print(f"WARN: children_aggregate skipped: {exc}", file=sys.stderr)
+        try:
+            send_webhook_alert("儿童缓存刷新失败", str(exc)[:300], level="warn")
+        except Exception:
+            pass
+
+
+def check_scoring_marker_freshness(max_age_hours: float = 36.0) -> bool:
+    """检查 scoring_success.marker 新鲜度，过期或缺失时发出告警。"""
+    marker = SM_DIR / "data" / "scoring_success.marker"
+    if not marker.is_file():
+        msg = f"scoring_success.marker 缺失: {marker}"
+        print(f"WARN: {msg}", file=sys.stderr)
+        try:
+            send_webhook_alert("评分完成标记缺失", msg, level="warn")
+        except Exception:
+            pass
+        return False
+    age_h = (time.time() - marker.stat().st_mtime) / 3600.0
+    if age_h > max_age_hours:
+        msg = f"scoring_success.marker 已过期 ({age_h:.1f}h > {max_age_hours:.0f}h)"
+        print(f"WARN: {msg}", file=sys.stderr)
+        try:
+            send_webhook_alert("评分完成标记过期", msg, level="warn")
+        except Exception:
+            pass
+        return False
+    return True
+
+
+def _acquire_publish_lock():
+    """与 aggregate_live 共享发布仓库排他锁，防止并发 git reset/commit 冲突。"""
+    lock_path = SM_DIR / "data" / "publish_repo.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(lock_path, "a+", encoding="utf-8")
+    try:
+        import fcntl
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+    except ImportError:
+        pass
+    return fh
+
+
+def _release_publish_lock(fh) -> None:
+    if fh is None:
+        return
+    try:
+        import fcntl
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    except Exception:
+        pass
+    try:
+        fh.close()
+    except Exception:
+        pass
 
 
 def run_daily_health_summary() -> None:
@@ -293,10 +347,8 @@ def main() -> None:
     force_publish = "--force" in sys.argv
     t0 = time.time()
     refresh_children_cache()
+    check_scoring_marker_freshness()
     ensure_repo()
-    # 先硬对齐远端（PUBLISH_REPO 为只写发布镜像，避免历史分叉导致 fast-forward 失败）
-    sh(["git", "-C", str(PUBLISH_REPO), "fetch", "--depth", "1", "origin", "main"])
-    sh(["git", "-C", str(PUBLISH_REPO), "reset", "--hard", "origin/main"])
     n = count_approved_vod()
     limit = TARGET_VOD if n >= TARGET_VOD else TEMP_LIMIT
     mode = "正式版" if limit == TARGET_VOD else "临时版"
@@ -350,41 +402,51 @@ def main() -> None:
     )
     final_json = json.dumps(final_data, ensure_ascii=False, indent=2)
 
-    # 原子写入对外服务文件（api.ponyo.fun 即时生效）与 git 仓库（jsDelivr 备份）
+    # 原子写入对外服务文件（api.ponyo.fun 即时生效）
     _atomic_write_text(SERVE_TARGET, final_json)
     # 仅在对外目录缺失时从旧路径兜底同步聚合直播 M3U
     if not AGG_M3U_SERVE.is_file() and AGG_M3U_LEGACY_SRC.is_file() and AGG_M3U_LEGACY_SRC.stat().st_size > 100:
         shutil.copyfile(AGG_M3U_LEGACY_SRC, AGG_M3U_SERVE)
-    # 同步聚合直播 M3U 到发布仓库（GitHub + jsDelivr 备份同步刷新）
-    git_agg_target = PUBLISH_REPO / "subscription" / "aggregated-live.m3u"
-    if AGG_M3U_SERVE.is_file() and AGG_M3U_SERVE.stat().st_size > 100:
-        git_agg_target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(AGG_M3U_SERVE, git_agg_target)
-    _atomic_write_text(GIT_TARGET, final_json)
 
-    # 把依赖文件一并加入 git（subscription 目录下所有变化）
-    sh(["git", "-C", str(PUBLISH_REPO), "add", "subscription/"])
-    changed = sh(
-        ["git", "-C", str(PUBLISH_REPO), "diff", "--cached", "--name-only"]
-    ).strip()
-    if not changed:
-        print("订阅内容无变化，跳过提交/推送")
-        run_daily_health_summary()
-        log(limit, desc, False, False)
-        print(f"完成，耗时 {time.time() - t0:.1f}s")
-        return
-
-    msg = f"订阅日更：{desc}（limit={limit}）\n\n已通过源 {n}，采用{mode}（limit={limit}）"
-    sh(["git", "-C", str(PUBLISH_REPO), "commit", "-m", msg])
+    # 使用与 aggregate_live 共享的排他锁保护 /opt/ponyo-publish git 操作
+    lock_fh = _acquire_publish_lock()
     pushed = False
-    if do_push:
-        sh(["git", "-C", str(PUBLISH_REPO), "push", "origin", "main"])
-        pushed = True
-        try:
-            status = purge_cdn()
-            print(f"CDN purge: {status}")
-        except Exception as purge_exc:
-            print(f"WARN: CDN purge failed (non-fatal): {purge_exc}", file=sys.stderr)
+    changed = ""
+    try:
+        # 先硬对齐远端（PUBLISH_REPO 为只写发布镜像，避免历史分叉导致 fast-forward 失败）
+        sh(["git", "-C", str(PUBLISH_REPO), "fetch", "--depth", "1", "origin", "main"])
+        sh(["git", "-C", str(PUBLISH_REPO), "reset", "--hard", "origin/main"])
+        # 同步聚合直播 M3U 到发布仓库（GitHub + jsDelivr 备份同步刷新）
+        git_agg_target = PUBLISH_REPO / "subscription" / "aggregated-live.m3u"
+        if AGG_M3U_SERVE.is_file() and AGG_M3U_SERVE.stat().st_size > 100:
+            git_agg_target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(AGG_M3U_SERVE, git_agg_target)
+        _atomic_write_text(GIT_TARGET, final_json)
+
+        # 把依赖文件一并加入 git（subscription 目录下所有变化）
+        sh(["git", "-C", str(PUBLISH_REPO), "add", "subscription/"])
+        changed = sh(
+            ["git", "-C", str(PUBLISH_REPO), "diff", "--cached", "--name-only"]
+        ).strip()
+        if not changed:
+            print("订阅内容无变化，跳过提交/推送")
+            run_daily_health_summary()
+            log(limit, desc, False, False)
+            print(f"完成，耗时 {time.time() - t0:.1f}s")
+            return
+        msg = f"订阅日更：{desc}（limit={limit}）\n\n已通过源 {n}，采用{mode}（limit={limit}）"
+        sh(["git", "-C", str(PUBLISH_REPO), "commit", "-m", msg])
+        if do_push:
+            sh(["git", "-C", str(PUBLISH_REPO), "push", "origin", "main"])
+            pushed = True
+            try:
+                status = purge_cdn()
+                print(f"CDN purge: {status}")
+            except Exception as purge_exc:
+                print(f"WARN: CDN purge failed (non-fatal): {purge_exc}", file=sys.stderr)
+    finally:
+        _release_publish_lock(lock_fh)
+
     run_daily_health_summary()
     log(limit, desc, pushed, True)
     print(

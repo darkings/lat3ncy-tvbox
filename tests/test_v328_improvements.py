@@ -180,8 +180,9 @@ def test_self_host_custom_jars_rewrites_safe_and_skips_dangerous(tmp_path: Path)
     )
     assert stats["rewritten"] == 1
     assert stats["skipped_danger"] == 1
+    assert stats["dropped_danger"] == 1
+    assert len(sites) == 1
     assert sites[0]["jar"] == f"https://api.ponyo.fun/assets/jar/{sha256}.jar;md5;{md5}"
-    assert sites[1]["jar"] == "https://third.example/evil.jar"
     assert (tmp_path / "data" / "approved-assets" / "jar" / f"{sha256}.jar").read_bytes() == fake_jar
     row = con.execute(
         "SELECT status FROM dependency_asset_approval WHERE content_sha256=?", (sha256,)

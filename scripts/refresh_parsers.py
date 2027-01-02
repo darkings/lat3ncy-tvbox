@@ -118,19 +118,19 @@ def _ctx():
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "ponyo-drpy-node"}
 
 
-def fetch(url: str, timeout: float = 12.0) -> tuple[int, str, str]:
-    """返回 (status, body, final_url)；异常返回 (-1, '', err)。"""
+def fetch(url: str, timeout: float = 12.0, max_bytes: int = 2 * 1024 * 1024) -> tuple[int, str, str]:
+    """返回 (status, body, final_url)；异常返回 (-1, '', err)。限制最大读取字节数防止内存爆炸。"""
     try:
         host = (urllib.parse.urlsplit(str(url or "")).hostname or "").lower()
         req = urllib.request.Request(url, headers={"User-Agent": UA_DESKTOP})
         if host in _LOOPBACK_HOSTS:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.status, r.read().decode("utf-8", "replace"), r.geturl()
+                return r.status, r.read(max_bytes).decode("utf-8", "replace"), r.geturl()
         from ponyo_source_manager.core import net as _net
         safe_url = _net.check_public_url(url, timeout=timeout)
         req = urllib.request.Request(safe_url, headers={"User-Agent": UA_DESKTOP})
         with _net._ssrf_opener.open(req, timeout=timeout) as r:
-            return r.status, r.read().decode("utf-8", "replace"), r.geturl()
+            return r.status, r.read(max_bytes).decode("utf-8", "replace"), r.geturl()
     except Exception as e:
         return -1, "", str(e)[:80]
 
@@ -362,9 +362,36 @@ def pw_m3u8_test(parsers: list[dict], vips: list[str]) -> dict[str, list[str]] |
 
             async def probe(p):
                 async with sem:
+                    target_p_url = str(p.get("url") or "")
+                    allow_self_prefix = SELF_JX["url"]
                     for flag, vip in vips:
                         found = []
-                        page = await browser.new_page()
+                        context = await browser.new_context()
+
+                        async def _route_guard(route, _self_prefix=allow_self_prefix):
+                            try:
+                                ru = str(route.request.url or "")
+                                if ru.startswith(_self_prefix):
+                                    await route.continue_()
+                                    return
+                                low_ru = ru.lower()
+                                if not low_ru.startswith(("http://", "https://")):
+                                    if low_ru.startswith(("about:", "data:", "blob:")):
+                                        await route.continue_()
+                                    else:
+                                        await route.abort()
+                                    return
+                                from ponyo_source_manager.core import net as _net
+                                await asyncio.to_thread(_net.check_public_url, ru, 3.0)
+                                await route.continue_()
+                            except Exception:
+                                try:
+                                    await route.abort()
+                                except Exception:
+                                    pass
+
+                        await context.route("**/*", _route_guard)
+                        page = await context.new_page()
                         async def on_resp(resp):
                             u = resp.url
                             if re.search(r"\.(m3u8|mp4|ts)(\?|$)", u, re.I) and "404" not in u and "player" not in u and "styles" not in u:
@@ -379,7 +406,6 @@ def pw_m3u8_test(parsers: list[dict], vips: list[str]) -> dict[str, list[str]] |
                                 pass
                         page.on("response", on_resp)
                         try:
-                            target_p_url = str(p.get("url") or "")
                             if target_p_url != SELF_JX["url"]:
                                 from ponyo_source_manager.core import net as _net
                                 await asyncio.to_thread(_net.check_public_url, target_p_url, 5.0)
@@ -394,6 +420,10 @@ def pw_m3u8_test(parsers: list[dict], vips: list[str]) -> dict[str, list[str]] |
                         finally:
                             try:
                                 await page.close()
+                            except Exception:
+                                pass
+                            try:
+                                await context.close()
                             except Exception:
                                 pass
                         if found:

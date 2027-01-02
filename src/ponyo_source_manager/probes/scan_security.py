@@ -842,7 +842,9 @@ def run_scan(
     # 后续串行循环命中缓存后不再打网络，业务逻辑完全不变。
     # 记录本轮实际扫描过的 (fp, target_url) 和 inline:raw_json 指纹，
     # 仅替换本轮实际重扫过的记录，绝不擦除因冷却/退避/预算跳过的历史安全告警。
-    scanned_url_pairs: set[tuple[str, str]] = set()
+    scanned_url_pairs: set[tuple[str, str]] = {
+        (k[0], k[1]) for k in seen_issues if k[2] == "dependency-unresolved"
+    }
     scanned_inline_fps: set[str] = set()
     recorded_url_states: set[tuple[str, str]] = set()
 

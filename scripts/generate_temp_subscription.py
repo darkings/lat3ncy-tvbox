@@ -34,6 +34,7 @@ from ponyo_source_manager.publishing.generate_subscription import (
     _is_pure_adult_categories as _is_pure_adult_categories,
 )
 from ponyo_source_manager.core import net
+from ponyo_source_manager.core.db import connect as db_connect
 from ponyo_source_manager.publishing import generate_subscription as _gs
 
 _DEFAULT_URLOPEN = urllib.request.urlopen
@@ -905,7 +906,7 @@ def _upsert_approved_jar_row(con: sqlite3.Connection | None, sha256: str, origin
             "(content_sha256,asset_type,upstream_repo,upstream_commit,status,"
             "review_reason,approved_by,approved_at,expires_at,revoked_at,"
             "created_at,updated_at,upstream_path,git_blob_sha,provenance_verified_at) "
-            "VALUES(?, 'jar', ?, 'self-hosted', 'approved', ?, 'generate_temp_subscription', ?, ?, NULL, ?, ?, '', '', ?) "
+            "VALUES(?, 'jar', ?, 'self-hosted', 'approved', ?, 'generate_temp_subscription', ?, ?, NULL, ?, ?, NULL, NULL, ?) "
             "ON CONFLICT(content_sha256) DO UPDATE SET "
             "status='approved',expires_at=excluded.expires_at,revoked_at=NULL,updated_at=excluded.updated_at",
             (sha256, origin_url[:240], "auto self-hosted safe custom jar", now_iso, expires_iso, now_iso, now_iso, now_iso),
@@ -923,12 +924,26 @@ def _self_host_custom_jars(
     base_url: str = "https://api.ponyo.fun",
     fetch_fn=None,
     danger_fn=None,
+    native_guard_fn=None,
     spider_classes: set[str] | None = None,
 ) -> dict[str, int]:
-    """Mirror safe external site JARs under data/approved-assets/jar/{sha256}.jar and rewrite URLs."""
+    """Mirror safe external site JARs under data/approved-assets/jar/{sha256}.jar and rewrite URLs.
+
+    Danger/native-guard JARs are NEVER left pointing at external URLs: if the main
+    spider.jar provides the spider class, strip ``jar`` to rescue the site; otherwise drop it.
+    """
     import urllib.error as _uerr
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
-    stats = {"rewritten": 0, "cached": 0, "skipped_danger": 0, "failed": 0, "rescued_404": 0, "dropped_404": 0}
+    stats = {
+        "rewritten": 0,
+        "cached": 0,
+        "skipped_danger": 0,
+        "rescued_danger": 0,
+        "dropped_danger": 0,
+        "failed": 0,
+        "rescued_404": 0,
+        "dropped_404": 0,
+    }
     jar_dir = sm_root / "data" / "approved-assets" / "jar"
     jar_dir.mkdir(parents=True, exist_ok=True)
     map_path = jar_dir / "custom_jar_map.json"
@@ -953,6 +968,22 @@ def _self_host_custom_jars(
             danger_fn = _a3.is_dangerous_jar_bytes
         except Exception:
             danger_fn = lambda _b: (False, False, False)
+    if native_guard_fn is None:
+        try:
+            import audit_type3_sources as _a3
+            native_guard_fn = _a3.is_native_guard_jar_bytes
+        except Exception:
+            native_guard_fn = lambda _b: False
+
+    def _handle_danger(site: dict[str, Any]) -> None:
+        stats["skipped_danger"] += 1
+        api_name = str(site.get("api") or "").strip()
+        if spider_classes and api_name.startswith("csp_") and api_name[4:] in spider_classes:
+            site.pop("jar", None)
+            stats["rescued_danger"] += 1
+            keep_sites.append(site)
+        else:
+            stats["dropped_danger"] += 1
 
     now = _dt.now(_tz.utc)
     now_iso = now.isoformat()
@@ -977,8 +1008,7 @@ def _self_host_custom_jars(
             keep_sites.append(s)
             continue
         if any(pat in low for pat in DANGEROUS_EXTERNAL_JAR_PATTERNS):
-            stats["skipped_danger"] += 1
-            keep_sites.append(s)
+            _handle_danger(s)
             continue
 
         if clean_url not in session_cache:
@@ -987,9 +1017,19 @@ def _self_host_custom_jars(
             if isinstance(mapped, dict) and mapped.get("sha256") and mapped.get("md5"):
                 local_file = jar_dir / f"{mapped['sha256']}.jar"
                 if local_file.is_file() and local_file.stat().st_size > 0:
-                    _upsert_approved_jar_row(con, mapped["sha256"], clean_url, now_iso, expires_iso)
-                    session_cache[clean_url] = (mapped["sha256"], mapped["md5"])
-                    stats["cached"] += 1
+                    try:
+                        cached_bytes = local_file.read_bytes()
+                        h_init, h_kill, h_pkg = danger_fn(cached_bytes)
+                        if (h_init and (h_kill or h_pkg)) or native_guard_fn(cached_bytes):
+                            session_cache[clean_url] = ("__DANGER__", "")
+                        else:
+                            _upsert_approved_jar_row(con, mapped["sha256"], clean_url, now_iso, expires_iso)
+                            session_cache[clean_url] = (mapped["sha256"], mapped["md5"])
+                            stats["cached"] += 1
+                    except Exception:
+                        _upsert_approved_jar_row(con, mapped["sha256"], clean_url, now_iso, expires_iso)
+                        session_cache[clean_url] = (mapped["sha256"], mapped["md5"])
+                        stats["cached"] += 1
                     reused = True
             if not reused:
                 try:
@@ -1000,9 +1040,8 @@ def _self_host_custom_jars(
                         session_cache[clean_url] = None
                     else:
                         has_init, has_kill, has_pkg = danger_fn(jar_bytes)
-                        if has_init and (has_kill or has_pkg):
-                            stats["skipped_danger"] += 1
-                            session_cache[clean_url] = None
+                        if (has_init and (has_kill or has_pkg)) or native_guard_fn(jar_bytes):
+                            session_cache[clean_url] = ("__DANGER__", "")
                         else:
                             sha256 = hashlib.sha256(jar_bytes).hexdigest()
                             md5 = hashlib.md5(jar_bytes).hexdigest()
@@ -1026,6 +1065,9 @@ def _self_host_custom_jars(
                     session_cache[clean_url] = None
 
         entry = session_cache.get(clean_url)
+        if entry == ("__DANGER__", ""):
+            _handle_danger(s)
+            continue
         if entry == ("__DEAD_404__", ""):
             api = str(s.get("api") or "").strip()
             if spider_classes and api.startswith("csp_") and api[4:] in spider_classes:
@@ -1416,7 +1458,7 @@ def main() -> None:
     args = p.parse_args()
 
     template = json.loads(Path(args.template).read_text(encoding="utf-8"))
-    con = sqlite3.connect(args.db)
+    con = db_connect(args.db)
     con.row_factory = sqlite3.Row
 
     # 1. 工具源：仅豆瓣推荐（从模板提取）
@@ -1608,11 +1650,24 @@ def main() -> None:
                 _dead_http_keys.add(str(s.get("key", "")))
                 cache.pop(api, None)
                 continue
-            # 接口故障/无分类：仅回退通过白名单校验的缓存
+            # 接口故障/无分类：仅回退 72h 内且通过白名单校验的缓存
+            cache_fresh = False
+            if isinstance(entry, dict) and entry.get("at"):
+                try:
+                    from datetime import datetime as _cdt, timezone as _ctz
+                    _at_dt = _cdt.fromisoformat(str(entry["at"]).replace("Z", "+00:00"))
+                    if _at_dt.tzinfo is None:
+                        _at_dt = _at_dt.replace(tzinfo=_ctz.utc)
+                    _now_dt = _cdt.fromisoformat(str(_now_iso).replace("Z", "+00:00"))
+                    if _now_dt.tzinfo is None:
+                        _now_dt = _now_dt.replace(tzinfo=_ctz.utc)
+                    cache_fresh = (_now_dt - _at_dt).total_seconds() <= 72 * 3600
+                except Exception:
+                    cache_fresh = False
             fallback_cats = (
                 list(entry.get("cats") or [])
-                if isinstance(entry, dict)
-                else (list(entry) if isinstance(entry, list) else [])
+                if (isinstance(entry, dict) and cache_fresh)
+                else []
             )
             if fallback_cats:
                 allowed_set = _MUSIC_CATS if is_music else _ALLOWED_OUT_CATS
@@ -1620,7 +1675,7 @@ def main() -> None:
                 bad_fb, _ = _is_adult_cat_list(fallback_cats, is_music_exempt=is_music) if fallback_cats else (True, "empty")
                 if not bad_fb and fallback_cats:
                     s["categories"] = fallback_cats
-                    s["category_provenance"] = "cache" if isinstance(entry, dict) else "cache-legacy"
+                    s["category_provenance"] = "cache"
                 else:
                     cache.pop(api, None)
                     _pure_adult_keys.add(str(s.get("key", "")))
@@ -1667,10 +1722,10 @@ def main() -> None:
         ):
             continue
         _normalize_site_type(_s)
-        if _s.get("type") == 1:
+        if _s.get("type") in (0, 1):
             _cats = _s.get("categories")
             if not isinstance(_cats, list) or not [c for c in _cats if str(c).strip()]:
-                print(f"[cms-nocat-gate] 剔除无分类 type=1 源: {_s.get('name')} ({_s.get('key')})")
+                print(f"[cms-nocat-gate] 剔除无分类 type={_s.get('type')} 源: {_s.get('name')} ({_s.get('key')})")
                 continue
         if _s.get("type") in (0, 1) and _s.get("searchable") is None:
             _s["searchable"] = 1

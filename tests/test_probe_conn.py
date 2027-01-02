@@ -417,9 +417,11 @@ def test_run_probe_rotates_one_fourth_of_recent_ok_urls(tmp_path):
             "probed_at": "2026-07-25T10:00:00Z",
         }
 
-    # noon 时段：hash % 4 == 1 的 URL 应被轮转重测
+    # 按日期滚动分片：noon 时段 (hash + day_ord) % 4 == 1 的 URL 应被轮转重测
+    from datetime import datetime as _dt, timezone as _tz
+    day_ord = _dt.now(_tz.utc).date().toordinal()
     expected_rotate = [
-        u for u in urls if int(_hl.md5(u.encode()).hexdigest(), 16) % 4 == 1
+        u for u in urls if (int(_hl.md5(u.encode()).hexdigest(), 16) + day_ord) % 4 == 1
     ]
     res = run_probe(
         db_path,
@@ -435,9 +437,9 @@ def test_run_probe_rotates_one_fourth_of_recent_ok_urls(tmp_path):
     assert res["probed"] == 1
     assert res["skipped_recent_ok"] == 3
 
-    # night 时段：hash % 4 == 3 的 URL 被轮转重测
+    # night 时段：(hash + day_ord) % 4 == 3 的 URL 被轮转重测
     expected_night = [
-        u for u in urls if int(_hl.md5(u.encode()).hexdigest(), 16) % 4 == 3
+        u for u in urls if (int(_hl.md5(u.encode()).hexdigest(), 16) + day_ord) % 4 == 3
     ]
     res_night = run_probe(
         db_path,

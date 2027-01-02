@@ -82,6 +82,27 @@ def _sync_one(channel: str, out_dir: Path, force: bool = False) -> tuple[str, st
     return key, "missing"
 
 
+def _normalize_channel_name(name: str) -> str:
+    """与 aggregate_live 保持一致的频道名归一化，避免台标 key 出现 CCTV-1/CCTV1 重复。"""
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    try:
+        import sys as _sys
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in _sys.path:
+            _sys.path.insert(0, scripts_dir)
+        from aggregate_live import _normalize_channel_name as _agg_norm
+        return _agg_norm(raw)
+    except Exception:
+        upper = raw.upper()
+        if upper in ("CCTV5P", "CCTV5+", "CCTV-5+"):
+            return "CCTV5+"
+        if upper.startswith("CCTV-"):
+            return "CCTV" + upper[5:]
+        return raw
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--m3u", default=str(ROOT / "subscription" / "aggregated-live.m3u"))
@@ -93,26 +114,27 @@ def main() -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    names: set[str] = set()
+    raw_names: set[str] = set()
     m3u_path = Path(args.m3u)
     if m3u_path.is_file():
         text = m3u_path.read_text(encoding="utf-8", errors="replace")
-        names.update(re.findall(r'tvg-name="([^"]+)"', text))
+        raw_names.update(re.findall(r'tvg-name="([^"]+)"', text))
     plan_path = Path(args.plan)
     if plan_path.is_file():
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         for grp in (plan.get("channels") or []):
             if isinstance(grp, str):
-                names.add(grp)
+                raw_names.add(grp)
             elif isinstance(grp, dict) and grp.get("name"):
-                names.add(str(grp["name"]))
+                raw_names.add(str(grp["name"]))
         tiers = plan.get("tiers") or {}
         if isinstance(tiers, dict):
             for tier_val in tiers.values():
                 if isinstance(tier_val, dict):
                     for ch in (tier_val.get("channels") or []):
                         if isinstance(ch, str) and ch.strip():
-                            names.add(ch.strip())
+                            raw_names.add(ch.strip())
+    names = {n for raw in raw_names if (n := _normalize_channel_name(raw))}
 
     stats = {"cached": 0, "downloaded": 0, "missing": 0, "skip": 0}
     missing: list[str] = []

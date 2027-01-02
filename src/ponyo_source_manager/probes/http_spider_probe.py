@@ -24,6 +24,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from ponyo_source_manager.core import net
 from ponyo_source_manager.core.common import DATA_DIR, REPORT_DIR
+from ponyo_source_manager.core.db import connect as db_connect
 from ponyo_source_manager.core.source_filters import canonical_api_key, is_adult_source, strip_github_proxy
 from ponyo_source_manager.probes import media_quality, playback
 
@@ -277,7 +278,7 @@ def probe_xbpq(
 
 def load_http_spider_candidates(db_path: str | Path, limit: int = 80) -> list[dict[str, Any]]:
     placeholders = ",".join("?" for _ in SUPPORTED_APIS)
-    con = sqlite3.connect(str(db_path))
+    con = db_connect(db_path)
     try:
         allow_keys: set[str] = set()
         for a_api, a_ext in con.execute(
@@ -363,6 +364,10 @@ def run_http_spider_probe(
         if res.get("success"):
             passed += 1
             pb = res.get("playback") or {}
+            if pb.get("first_frame_ms") is not None:
+                res["first_frame_ms"] = pb.get("first_frame_ms")
+            if "ad_suspected" in pb:
+                res["ad_suspected"] = bool(pb.get("ad_suspected"))
             if pb.get("success") and (pb.get("video_width") or pb.get("m3u8_width")):
                 w = int(pb.get("video_width") or pb.get("m3u8_width") or 0)
                 h = int(pb.get("video_height") or pb.get("m3u8_height") or 0)
@@ -373,9 +378,18 @@ def run_http_spider_probe(
                 try:
                     dur_s = pb.get("hls_duration_s")
                     ff_ok = 0 if dur_s is None else int(bool(pb.get("ffprobe_valid") or pb.get("video_width")))
+                    target_media_url = str(pb.get("final_url") or pb.get("url") or res.get("play_url") or "")
+                    if dur_s is None and target_media_url and ".m3u8" not in target_media_url.lower():
+                        try:
+                            probed_mp = media_quality.probe_media(target_media_url)
+                            if probed_mp and probed_mp.get("duration_s") is not None:
+                                dur_s = probed_mp.get("duration_s")
+                                ff_ok = int(bool(probed_mp.get("ffprobe_success", 1)))
+                        except Exception:
+                            pass
                     dur_pass = 1 if (dur_s is not None and float(dur_s) >= 180.0) else 0
                     mp_error = "via_playback_http_spider" if dur_s is None else None
-                    con_mq = sqlite3.connect(str(db_path))
+                    con_mq = db_connect(db_path)
                     try:
                         con_mq.execute(
                             "INSERT INTO media_probe "
@@ -451,7 +465,7 @@ def run_http_spider_probe(
                 )
 
     if rows_to_insert:
-        con = sqlite3.connect(str(db_path))
+        con = db_connect(db_path)
         try:
             con.executemany(
                 "INSERT INTO drpy_test_result "

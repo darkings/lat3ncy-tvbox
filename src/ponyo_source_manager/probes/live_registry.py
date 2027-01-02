@@ -286,6 +286,7 @@ class LiveRegistry:
                        latency_ms, res_tier, res_label, official_cdn
                 FROM live_stream_routes
                 WHERE channel = ? AND status IN ('verified', 'grace')
+                  AND last_ok_at IS NOT NULL AND TRIM(last_ok_at) <> ''
                 ORDER BY
                     CASE status WHEN 'verified' THEN 0 ELSE 1 END,
                     official_cdn DESC,
@@ -296,7 +297,7 @@ class LiveRegistry:
             out = []
             for row in rows:
                 last_ok = _parse_iso(row["last_ok_at"])
-                if last_ok is not None and last_ok < cutoff:
+                if last_ok is None or last_ok < cutoff:
                     continue
                 out.append(dict(row))
             return out

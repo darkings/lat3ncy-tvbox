@@ -656,8 +656,10 @@ async def direct_resolve(title, ep_name=None, ep_index=None, lang=None):
 
     task = asyncio.create_task(_do_direct_resolve(norm_t, lang_bucket, season, ep_index, cache_key))
     _DIRECT_INFLIGHT[cache_key] = task
-    try:
-        return await task
-    finally:
-        if _DIRECT_INFLIGHT.get(cache_key) is task:
-            _DIRECT_INFLIGHT.pop(cache_key, None)
+
+    def _cleanup_inflight(finished: asyncio.Task, key: str = cache_key) -> None:
+        if _DIRECT_INFLIGHT.get(key) is finished:
+            _DIRECT_INFLIGHT.pop(key, None)
+
+    task.add_done_callback(_cleanup_inflight)
+    return await asyncio.shield(task)

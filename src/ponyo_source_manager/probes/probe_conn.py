@@ -327,8 +327,12 @@ def run_probe(
         slot_index = {"morning": 0, "noon": 1, "evening": 2, "night": 3}.get(
             timeslot, 0
         )
+        try:
+            day_ord = datetime.fromisoformat(str(now).replace("Z", "+00:00")).date().toordinal()
+        except Exception:
+            day_ord = datetime.now(timezone.utc).date().toordinal()
         for url in recent_ok:
-            if int(hashlib.md5(url.encode("utf-8")).hexdigest(), 16) % 4 == slot_index:
+            if (int(hashlib.md5(url.encode("utf-8")).hexdigest(), 16) + day_ord) % 4 == slot_index:
                 rotated_reprobe.add(url)
             else:
                 skip_ok_urls.add(url)
